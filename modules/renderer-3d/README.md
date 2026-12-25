@@ -19,8 +19,15 @@ import { buildScene } from "@plandl/3d";
 import { PlanViewer3D } from "@plandl/3d/viewer";
 
 const { plan } = resolveSource(source); // the plan's JSON, as text
-const viewer = new PlanViewer3D(document.querySelector("#model")); // a <div> with a height
+const viewer = new PlanViewer3D(document.querySelector("#model")); // a <div>
 viewer.show(buildScene(plan));
+```
+
+The canvas takes its size from your styles, and follows it when it changes:
+
+```css
+#model { height: 600px; }
+#model canvas { display: block; width: 100%; height: 100%; }
 ```
 
 `three` is a peer dependency (`^0.187.0`), so an app has one copy of it. For a viewer with its controls, the 2D drawing and the Sun panel, use [`@plandl/viewer`](https://www.npmjs.com/package/@plandl/viewer).
