@@ -11,15 +11,15 @@ npm install @plandl/3d three
 | Import | What it has | three.js |
 | --- | --- | --- |
 | `@plandl/3d` | `buildScene(plan)` (the model as plain solids, `Scene3D`), `sunPosition`, `daylight`, `sunPatches`, `seasonAt`, the walking world, door keys | no |
-| `@plandl/3d/viewer` | `PlanViewer3D`: the model in a `<canvas>`, with a camera to turn, the sky, shadows, walking and doors | yes |
+| `@plandl/3d/viewer` | `PlanViewer3D`: the model on a canvas it adds to an element of yours, with a camera to turn, the sky, shadows, walking and doors | yes |
 
 ```js
 import { resolveSource } from "@plandl/core";
 import { buildScene } from "@plandl/3d";
 import { PlanViewer3D } from "@plandl/3d/viewer";
 
-const { plan } = resolveSource(source);
-const viewer = new PlanViewer3D(document.querySelector("#model"));
+const { plan } = resolveSource(source); // the plan's JSON, as text
+const viewer = new PlanViewer3D(document.querySelector("#model")); // a <div> with a height
 viewer.show(buildScene(plan));
 ```
 
