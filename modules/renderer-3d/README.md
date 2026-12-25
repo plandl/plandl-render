@@ -25,4 +25,4 @@ viewer.show(buildScene(plan));
 
 `three` is a peer dependency (`^0.187.0`), so an app has one copy of it. For a viewer with its controls, the 2D drawing and the Sun panel, use [`@plandl/viewer`](https://www.npmjs.com/package/@plandl/viewer).
 
-MIT. Released with [`@plandl/core`](https://www.npmjs.com/package/@plandl/core), with the same version.
+MIT. `@plandl/svg`, `@plandl/3d` and `@plandl/viewer` are released together from [plandl/plandl-render](https://github.com/plandl/plandl-render), with one version of their own. They read plans with [`@plandl/core`](https://www.npmjs.com/package/@plandl/core), any release of the same major version.

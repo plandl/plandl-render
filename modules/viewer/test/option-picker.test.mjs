@@ -1,16 +1,16 @@
 // node --test modules/viewer/test/*.test.mjs (after npm run build) — the Options menu: its sections, and the selection a
-// press makes, for a plan with options (examples/options.plandl.json).
+// press makes, for a plan with options (test/plans/options.plandl.json).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { parseLines, resolvePlan } from "@plandl/core/internal";
-import { buildingOf, parseAny, resolveAny } from "../../core/test/plans.mjs";
+import { buildingOf, parseAny, resolveAny } from "../../../test/plans.mjs";
 
 const { isDefaultSelection, optionLabel, optionSections, selectionFor, toggledSelection } = await import("../dist/option-picker.js");
 const { parseViewQuery, viewQuery } = await import("../dist/link.js");
 const { controlsMarkup } = await import("../dist/controls-template.js");
 
-const { document } = parseAny(readFileSync("examples/options.plandl.json", "utf8"));
+const { document } = parseAny(readFileSync("test/plans/options.plandl.json", "utf8"));
 const resolved = (selection) => resolvePlan(document, [], { selection });
 
 test("a group's LABEL or name heads its section, radio buttons or checkboxes, and options in no group come last", () => {

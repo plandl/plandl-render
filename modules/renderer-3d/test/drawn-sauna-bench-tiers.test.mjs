@@ -1,4 +1,4 @@
-// How the drawings show what modules/core/test/sauna-bench-tiers.test.mjs checks.
+// How the drawings show what plandl/plandl checks in modules/core/test/sauna-bench-tiers.test.mjs.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { FURNITURE_HEIGHTS, parseLines, resolvePlan } from "@plandl/core/internal";

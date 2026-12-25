@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { resolveSource } from "@plandl/core/internal";
 import { renderSvg } from "@plandl/svg";
 
-const { plan } = resolveSource(readFileSync(new URL("../../../examples/townhouse.plandl.json", import.meta.url), "utf8"));
+const { plan } = resolveSource(readFileSync(new URL("../../../test/plans/townhouse.plandl.json", import.meta.url), "utf8"));
 const groups = (storey) => [...renderSvg(plan, { storey }).matchAll(/<g class="plandl-stair">(.*?)<\/g>/gs)].map(([, text]) => text);
 const treads = (text) => [...text.matchAll(/<line x1="([-\d.]+)" y1="([-\d.]+)" x2="([-\d.]+)" y2="([-\d.]+)"/g)].map((match) => Number(match[2]));
 

@@ -5,7 +5,7 @@ import { parseLines } from "@plandl/core/internal";
 import { readFileSync } from "node:fs";
 import { resolvePlan, spaceContains, WINDOW_HEAD, WINDOW_SILL } from "@plandl/core/internal";
 import { area, CITIES, daylight, nightToNight, NIGHT_DEPTH, solarPosition, sunInstant, sunPatches, sunPosition, sunVector } from "@plandl/3d";
-import { buildingOf, parseAny, resolveAny } from "../../core/test/plans.mjs";
+import { buildingOf, parseAny, resolveAny } from "../../../test/plans.mjs";
 
 const close = (actual, expected, tolerance, label) =>
   assert.ok(Math.abs(actual - expected) <= tolerance, `${label}: ${actual} is not within ${tolerance} of ${expected}`);
@@ -95,7 +95,7 @@ test("lower sun at a slant: the patch is cut where it reaches the far wall", () 
 });
 
 test("a window in a diagonal wall lights the half room behind it, and nothing past the diagonal", () => {
-  const parsed = parseAny(readFileSync("examples/diagonal-walls.plandl.json", "utf8"));
+  const parsed = parseAny(readFileSync("test/plans/diagonal-walls.plandl.json", "utf8"));
   const plan = resolvePlan(parsed.document, parsed.diagnostics);
   const bay = plan.rooms.find((room) => room.name === "Bay");
   const living = plan.rooms.find((room) => room.name === "Living");

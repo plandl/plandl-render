@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { resolveSource, TREE_FORMS } from "@plandl/core/internal";
 import { buildScene, coverGrid, underCover, WalkWorld } from "@plandl/3d";
 
-const EXAMPLE = JSON.parse(readFileSync("examples/courtyard-house.plandl.json", "utf8"));
+const EXAMPLE = JSON.parse(readFileSync("test/plans/courtyard-house.plandl.json", "utf8"));
 const sceneOf = (json) => buildScene(resolveSource(JSON.stringify(json)).plan);
 const scene = sceneOf(EXAMPLE);
 /** The house on a plot, its lower left outer corner at (3000, 4000). */

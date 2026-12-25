@@ -73,4 +73,4 @@ The styles read `--plandl-*` custom properties, each falling back to the page's 
 
 How to put a plan on a page, every way: [Embed a plan](https://plandl.org/docs/embed/).
 
-MIT. Released with [`@plandl/core`](https://www.npmjs.com/package/@plandl/core), with the same version.
+MIT. `@plandl/svg`, `@plandl/3d` and `@plandl/viewer` are released together from [plandl/plandl-render](https://github.com/plandl/plandl-render), with one version of their own. They read plans with [`@plandl/core`](https://www.npmjs.com/package/@plandl/core), any release of the same major version.

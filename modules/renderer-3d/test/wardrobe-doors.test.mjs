@@ -8,7 +8,7 @@ import { resolvePlan } from "@plandl/core/internal";
 import { area, buildScene, clipConvex, doorGroup, doorKey, opensForWalkers, WalkWorld } from "@plandl/3d";
 import { wardrobeLeaves } from "../dist/furniture.js";
 import { shaped } from "../dist/mesh.js";
-import { buildingOf, parseAny, resolveAny } from "../../core/test/plans.mjs";
+import { buildingOf, parseAny, resolveAny } from "../../../test/plans.mjs";
 
 function load(source) {
   const parsed = parseAny(source);
@@ -155,7 +155,7 @@ test("a leaf opens only as far as the wall or furniture in front of it lets it, 
   for (const leaf of wardrobeIn(bed, bedScene).leaves) assert.ok(Math.abs(leaf.hinge.angle) < Math.PI / 2, `${leaf.id}: stopped by the bed`);
   // In the three-bedroom example's walk-in, the corner leaves of the top wardrobe run into the one on the right wall: they
   // stay shut, plain parts of the wardrobe that a click does not take hold of; the rest open a quarter turn.
-  const example = load(readFileSync(new URL("../../../examples/three-bedroom-house.plandl.json", import.meta.url), "utf8"));
+  const example = load(readFileSync(new URL("../../../test/plans/three-bedroom-house.plandl.json", import.meta.url), "utf8"));
   const exampleScene = buildScene(example);
   const top = wardrobeIn(example, exampleScene, 3);
   assert.equal(top.item.width, 2455);

@@ -1,4 +1,4 @@
-// How the drawings show what modules/core/test/open-corners.test.mjs checks.
+// How the drawings show what plandl/plandl checks in modules/core/test/open-corners.test.mjs.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { openCorners, resolveSource } from "@plandl/core/internal";

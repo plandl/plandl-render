@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { parseLines } from "@plandl/core/internal";
 import { resolvePlan, resolveLines } from "@plandl/core/internal";
 import { buildScene, DOOR_SWING, doorKey, DoorStates, swing, swingEase, WalkWorld } from "@plandl/3d";
-import { buildingOf, parseAny, resolveAny } from "../../core/test/plans.mjs";
+import { buildingOf, parseAny, resolveAny } from "../../../test/plans.mjs";
 
 function sceneOf(source) {
   const parsed = parseAny(source);
@@ -67,8 +67,8 @@ test("a click takes hold of a door's handles anywhere in a box round both of the
 
 test("a garage door is taken hold of by its panel; a gate is not a door that shuts", () => {
   // The plot spec with its house plugged into its socket.
-  const house = buildingOf("examples/sauna-pool-garage.plandl.json");
-  const scene = buildScene(resolveAny(readFileSync("examples/sauna-pool-garage.plandl.json", "utf8"), (hash) => (hash ? { source: house, origin: "house.plandl" } : undefined)).plan);
+  const house = buildingOf("test/plans/sauna-pool-garage.plandl.json");
+  const scene = buildScene(resolveAny(readFileSync("test/plans/sauna-pool-garage.plandl.json", "utf8"), (hash) => (hash ? { source: house, origin: "house.plandl" } : undefined)).plan);
   const garage = scene.solids.find((solid) => solid.id === "House/door@59");
   assert.ok(garage.open && garage.grip && !garage.hinge);
   // The grip covers the panel, and stands 30mm proud of it on its inside.

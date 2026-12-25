@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { resolveSource } from "@plandl/core/internal";
 import { renderSvg } from "@plandl/svg";
 
-const EXAMPLE = JSON.parse(readFileSync("examples/courtyard-house.plandl.json", "utf8"));
+const EXAMPLE = JSON.parse(readFileSync("test/plans/courtyard-house.plandl.json", "utf8"));
 const drawn = (json) => renderSvg(resolveSource(JSON.stringify(json)).plan);
 
 test("a garden terrace is filled with the plot's green and a paved one is not", () => {

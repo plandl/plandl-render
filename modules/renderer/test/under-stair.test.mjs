@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { resolveSource } from "@plandl/core/internal";
 import { renderSvg } from "@plandl/svg";
 
-const source = readFileSync(new URL("../../../examples/wc-under-stairs.plandl.json", import.meta.url), "utf8");
+const source = readFileSync(new URL("../../../test/plans/wc-under-stairs.plandl.json", import.meta.url), "utf8");
 const draw = (text, storey) => {
   const { plan } = resolveSource(text);
   assert.deepEqual(plan.diagnostics.filter(({ severity }) => severity === "error"), []);

@@ -1,0 +1,122 @@
+{
+  "version":"1.0",
+  "plan:House":{
+    "note":"Bathroom furniture: a family bathroom, a WC with a squat toilet, a shower room, a sauna and two bathrooms with corner baths, off one hall. A toilet, bidet, shower or bathtub belongs in a room of type bathroom or wc. A bathroom needs a sink and a shower or a bathtub.",
+    "grid":{"lines_x":[3200,4600,7000],"lines_y":[2400,5200,7800]},
+    "room:Hall":{
+      "type":"circulation",
+      "x":[1,2],
+      "y":[0,3],
+      "window":{"wall":"top","offset":300,"width":800}
+    },
+    "room:Bathroom":{
+      "type":"bathroom",
+      "x":[0,1],
+      "y":[1,2],
+      "window":{"wall":"left","offset":1200,"width":1000},
+      "bathtub":{
+        "note":"A bath along the top wall, then a bidet and a seated toilet side by side, a basin with a mirror over it, and a washing machine. A bidet stands on the floor on its own foot. It keeps an activity space 800mm wide, the toilet one 760mm wide, centred, and the two may overlap; the bidet's runs back to the wall, so its neighbours stand at least 220mm away. A mirror takes no floor: it hangs over the basin, about as wide.",
+        "wall":"top",
+        "offset":0,
+        "width":1600
+      },
+      "bidet":{"wall":"top","offset":1830,"width":360},
+      "toilet":{"wall":"top","offset":2450,"width":500},
+      "sink":{"wall":"left","offset":100,"width":600,"depth":450},
+      "mirror:1":{"wall":"left","offset":100,"width":600},
+      "washer":{"wall":"bottom","offset":1100,"width":600}
+    },
+    "room:WC":{
+      "type":"wc",
+      "x":[0,1],
+      "y":[0,1],
+      "window":{"wall":"bottom","offset":1800,"width":600},
+      "toilet":{
+        "note":"A squat toilet: a pan set in the floor, its hooded end toward the wall, with a footrest each side. It keeps 800mm clear beside it right back to the wall, so it stands at least 175mm from a side wall. A small basin by the door.",
+        "wall":"top",
+        "offset":500,
+        "width":450,
+        "type":"squat"
+      },
+      "sink":{"wall":"bottom","offset":600,"width":500,"depth":400},
+      "mirror:1":{"wall":"bottom","offset":600,"width":500}
+    },
+    "room:ShowerRoom":{
+      "label":"Shower room",
+      "type":"bathroom",
+      "x":[2,3],
+      "y":[0,1],
+      "shower":{
+        "note":"A shower tray with a door along its front, a basin and a mirror. The shaped enclosures, quadrant, pentagon, corner and walk-in, are on the shower shapes page.",
+        "wall":"top",
+        "offset":1400,
+        "width":900
+      },
+      "sink":{"wall":"bottom","offset":1200,"width":600,"depth":450},
+      "mirror:1":{"wall":"bottom","offset":1200,"width":600}
+    },
+    "room:Sauna":{
+      "type":"sauna",
+      "x":[2,3],
+      "y":[1,2],
+      "bench":{
+        "note":"A sauna needs a bench and a heater, and no window. In a sauna a bench has two tiers, 1050mm deep: an upper bench against the wall and a lower one in front of it (\"tiers\":1 for a single bench). The heater keeps 500mm in front free.",
+        "wall":"top",
+        "offset":0,
+        "width":2300
+      },
+      "heater":{"wall":"right","offset":200,"padding":100,"width":450}
+    },
+    "room:CornerBath":{
+      "label":"Corner bath",
+      "type":"bathroom",
+      "x":[0,1],
+      "y":[2,3],
+      "window":{"wall":"top","offset":1800,"width":800},
+      "bathtub":{
+        "note":"Corner baths stand in a room's corner, the end they name in it. A \"quadrant\" bath has a curved front, a \"pentagon\" one a straight one across the corner. A symmetric bath is as deep as it is wide. Each keeps a 700mm square in front of its front.",
+        "wall":"top",
+        "offset":0,
+        "width":1400,
+        "quadrant":"start"
+      },
+      "bidet":{
+        "note":"Beside it a wall-hung bidet, \"type\":\"wall_hung\", and a toilet, as far apart as the floor-standing pair. A wall-hung toilet stands out from the wall on a box with its cistern; \"boxed\":true puts the bidet on one too, to line them up.",
+        "wall":"top",
+        "offset":1630,
+        "width":360,
+        "type":"wall_hung",
+        "boxed":true
+      },
+      "toilet":{"wall":"top","offset":2250,"width":500},
+      "sink":{"wall":"bottom","offset":800,"width":600,"depth":450}
+    },
+    "room:OffsetBath":{
+      "label":"Offset bath",
+      "type":"bathroom",
+      "x":[2,3],
+      "y":[2,3],
+      "window":{"wall":"right","offset":600,"width":600},
+      "bathtub":{
+        "note":"With \"depth\" written it is an offset bath, longer along one wall: here 1.5m by 1m, its corner at the high end.",
+        "wall":"top",
+        "offset":800,
+        "width":1500,
+        "depth":1000,
+        "pentagon":"end"
+      },
+      "sink":{"wall":"bottom","offset":1400,"width":600,"depth":450}
+    },
+    "door:outside-Hall":{"between":["outside","Hall"],"side":"bottom","width":1000,"at":"center"},
+    "door:Hall-Bathroom":{"between":["Hall","Bathroom"],"width":800},
+    "door:Hall-WC":{"between":["Hall","WC"],"width":800,"at":"end"},
+    "door:Hall-ShowerRoom":{"between":["Hall","ShowerRoom"],"width":800},
+    "door:Hall-CornerBath":{"between":["Hall","CornerBath"],"width":800},
+    "door:Hall-OffsetBath":{"between":["Hall","OffsetBath"],"width":800},
+    "door:Sauna-ShowerRoom":{
+      "note":"A sauna door opens outward, so list the sauna first. The room it opens into has the shower a sauna needs.",
+      "between":["Sauna","ShowerRoom"],
+      "width":700
+    }
+  }
+}

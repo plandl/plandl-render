@@ -8,7 +8,7 @@ import { renderSvg } from "@plandl/svg";
 const RAILING = /<polygon points="[^"]*" fill="white" stroke="#4a5568" stroke-width="12"\/>/g;
 
 test("the opening onto the void is drawn with its railing, once, and the opening at the head of the stair without", () => {
-  const { plan } = resolveSource(readFileSync(new URL("../../../examples/storeys.plandl.json", import.meta.url), "utf8"));
+  const { plan } = resolveSource(readFileSync(new URL("../../../test/plans/storeys.plandl.json", import.meta.url), "utf8"));
   assert.equal([...renderSvg(plan, { storey: "Upper" }).matchAll(RAILING)].length, 1);
   assert.equal([...renderSvg(plan, { storey: "Ground" }).matchAll(RAILING)].length, 0);
 });

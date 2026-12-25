@@ -17,10 +17,10 @@
   "homepage": "https://plandl.org",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/plandl/plandl.git",
+    "url": "git+https://github.com/plandl/plandl-render.git",
     "directory": "modules/viewer"
   },
-  "bugs": "https://github.com/plandl/plandl/issues",
+  "bugs": "https://github.com/plandl/plandl-render/issues",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -68,7 +68,7 @@
     "!dist/.tsbuildinfo"
   ],
   "dependencies": {
-    "@plandl/core": "0.14.0",
+    "@plandl/core": "^0.14.0",
     "@plandl/svg": "0.14.0",
     "@plandl/3d": "0.14.0"
   },

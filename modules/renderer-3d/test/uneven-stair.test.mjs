@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { resolveSource } from "@plandl/core/internal";
 import { buildScene, WalkWorld } from "@plandl/3d";
 
-const source = readFileSync(new URL("../../../examples/uneven-stair.plandl.json", import.meta.url), "utf8");
+const source = readFileSync(new URL("../../../test/plans/uneven-stair.plandl.json", import.meta.url), "utf8");
 const { plan } = resolveSource(source);
 const scene = buildScene(plan);
 const boundsOf = ({ footprint }) => ({ minX: Math.min(...footprint.map(({ x }) => x)), maxX: Math.max(...footprint.map(({ x }) => x)), minY: Math.min(...footprint.map(({ y }) => y)), maxY: Math.max(...footprint.map(({ y }) => y)) });

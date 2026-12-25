@@ -1,4 +1,4 @@
-// How the drawings show what modules/core/test/corner-bath.test.mjs checks.
+// How the drawings show what plandl/plandl checks in modules/core/test/corner-bath.test.mjs.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseLines, resolvePlan } from "@plandl/core/internal";

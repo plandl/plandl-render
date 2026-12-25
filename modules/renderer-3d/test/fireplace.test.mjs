@@ -5,10 +5,10 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { parseLines, resolvePlan, shaftStacks } from "@plandl/core/internal";
 import { buildScene } from "@plandl/3d";
-import { buildingOf, parseAny, resolveAny } from "../../core/test/plans.mjs";
+import { buildingOf, parseAny, resolveAny } from "../../../test/plans.mjs";
 
 function example(name) {
-  const parsed = parseAny(readFileSync(new URL(`../../../examples/${name}.plandl.json`, import.meta.url), "utf8"));
+  const parsed = parseAny(readFileSync(new URL(`../../../test/plans/${name}.plandl.json`, import.meta.url), "utf8"));
   return resolvePlan(parsed.document, parsed.diagnostics);
 }
 

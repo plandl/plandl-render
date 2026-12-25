@@ -9,7 +9,7 @@ const { elementAt, jsonValueRange } = await import("../dist/pick.js");
 const { diagnosticText } = await import("../dist/diagnostic-text.js");
 
 const root = new URL("../../../", import.meta.url).pathname;
-const source = readFileSync(`${root}examples/options.plandl.json`, "utf8");
+const source = readFileSync(`${root}test/plans/options.plandl.json`, "utf8");
 const parsed = parsePlan(source);
 const plan = resolvePlan(parsed.document, parsed.diagnostics);
 const map = parsed.document.json;
@@ -73,7 +73,7 @@ test("a diagnostic's text has its line, column and JSON Pointer; one about the w
 });
 
 test("a press on the floor a room takes under a stair picks the room; on the first flight, the stair", () => {
-  const text = readFileSync(`${root}examples/wc-under-stairs.plandl.json`, "utf8");
+  const text = readFileSync(`${root}test/plans/wc-under-stairs.plandl.json`, "utf8");
   const { document, diagnostics } = parsePlan(text);
   const under = resolvePlan(document, diagnostics);
   const pointer = (x, y, storey) => document.json.pointers[elementAt(under, { x, y }, storey).location.line - 1];

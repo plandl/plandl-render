@@ -3,21 +3,21 @@
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { hashOf } from "@plandl/cli";
+import { hashOf } from "plandl/node";
 import { parseLines, resolvePlan, resolveLines } from "@plandl/core/internal";
 import { buildScene, FESTIVE, festiveDay, seasonAt, SUMMER } from "@plandl/3d";
-import { buildingOf, parseAny, resolveAny } from "../../core/test/plans.mjs";
+import { buildingOf, parseAny, resolveAny } from "../../../test/plans.mjs";
 
 /** An example, a plot spec with the buildings in its folder plugged into its sockets. */
 const scene = (name) => {
-  const folder = `examples/${name}`;
+  const folder = `test/plans/${name}`;
   const buildings = existsSync(folder) ? readdirSync(folder).filter((file) => file.endsWith(".plandl.json")).map((file) => readFileSync(`${folder}/${file}`, "utf8")) : [];
   const find = (hash) => {
     if (!hash) return undefined;
     const text = buildings.find((building) => hashOf(building) === hash);
     return text ? { source: text, origin: name } : { missing: `in ${folder}` };
   };
-  return buildScene(resolveAny(readFileSync(`examples/${name}.plandl.json`, "utf8"), find).plan);
+  return buildScene(resolveAny(readFileSync(`test/plans/${name}.plandl.json`, "utf8"), find).plan);
 };
 const bulbs = (string) => string.bulbs.length / 3;
 
