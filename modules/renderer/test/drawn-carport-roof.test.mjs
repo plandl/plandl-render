@@ -1,14 +1,14 @@
 // How the drawing shows what plandl/plandl checks in modules/core/test/carport-roof.test.mjs: a plot's carport with a
-// roof of its own.
+// roof of its own, and carport-cars.test.mjs: one car, or two side by side.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parsePlan } from "@plandl/core";
 import { resolvePlan } from "@plandl/core/internal";
 import { renderSvg } from "@plandl/svg";
 
-/** A plot with one carport of 3.5 x 6m, with this roof. */
-const drawn = (roof) => {
-  const { document, diagnostics } = parsePlan(JSON.stringify({ version: "1.0", "plot:Lot": { points: [[0, 0], [20000, 0], [20000, 20000], [0, 20000]], "carport:Cars": { width: 3500, depth: 6000, at: [8000, 5000], ...(roof ? { roof } : {}) } } }));
+/** A plot with one carport 6m deep, 3.5m wide unless given, with this roof. */
+const drawn = (roof, width = 3500) => {
+  const { document, diagnostics } = parsePlan(JSON.stringify({ version: "1.0", "plot:Lot": { points: [[0, 0], [20000, 0], [20000, 20000], [0, 20000]], "carport:Cars": { width, depth: 6000, at: [8000, 5000], ...(roof ? { roof } : {}) } } }));
   const plan = resolvePlan(document, diagnostics);
   assert.deepEqual(plan.diagnostics.filter(({ severity }) => severity === "error"), []);
   return renderSvg(plan);
@@ -29,4 +29,9 @@ test("a carport's roof is drawn by its edge, dashed, out past the ground where i
     assert.equal(drawn({ type, overhang: 300 }), svg, `${type}: 300mm is the default`);
     assert.notEqual(drawn({ type, overhang: 600 }), svg);
   }
+});
+
+test("a carport wide enough for two cars draws both", () => {
+  const cars = (width) => (drawn(undefined, width).match(/data-furniture="CAR"/g) ?? []).length;
+  assert.deepEqual([cars(5400), cars(5500), cars(9000)], [1, 2, 2]);
 });
