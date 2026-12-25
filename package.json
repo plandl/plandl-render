@@ -2,7 +2,7 @@
   "name": "plandl-render",
   "version": "0.0.0",
   "license": "MIT",
-  "author": "Dmitry Degtyarev <contact@plandl.org> (https://www.linkedin.com/in/mitek/)",
+  "author": "Dmitry Degtyarev <contact@plandl.com> (https://www.linkedin.com/in/mitek/)",
   "private": true,
   "description": "2D and 3D drawing of PlanDL floor plans: @plandl/svg, @plandl/3d and @plandl/viewer",
   "type": "module",
