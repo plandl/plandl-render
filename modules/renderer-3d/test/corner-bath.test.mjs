@@ -7,7 +7,7 @@ import { buildScene } from "@plandl/3d";
 test("a corner bath stands on its outline, its bowl open above its floor", () => {
   for (const shape of ["QUADRANT", "PENTAGON"]) {
     for (const [end, offset] of [["START", 0], ["END", 1600]]) {
-      const parsed = parseLines(`VERSION 1.0\nGRID LINES_X=[3.1m] LINES_Y=[3m]\nROOM NAME=B X=[0,1] Y=[0,1]\nBATHTUB WALL=B_TOP OFFSET=${offset}mm WIDTH=1.4m ${shape}=${end}`);
+      const parsed = parseLines(`VERSION 1.0\nGRID LINES_X=[3.1m] LINES_Y=[3m]\nROOM NAME=B X=[0,1] Y=[0,1]\nBATHTUB WALL=B_TOP OFFSET=${offset}mm WIDTH=1.4m SHAPE=${shape} CORNER=${end}`);
       const plan = resolvePlan(parsed.document, parsed.diagnostics);
       const bath = buildScene(plan).solids.find((solid) => solid.id === "furniture@4");
       const tenths = (points) => points.map((point) => [Math.round(point.x * 10), Math.round(point.y * 10)]);

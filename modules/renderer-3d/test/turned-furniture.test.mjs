@@ -10,8 +10,7 @@ const plan = (rotate, furniture = {}) => resolveSource(JSON.stringify({
   version: "1.0",
   "plan:House": {
     grid: { lines_x: [6000], lines_y: [5000] },
-    "room:Living": { x: [0, 1], y: [0, 1], armchair: { wall: "left", offset: 2000, padding: 1000, width: 850, rotate }, ...furniture },
-    "door:Entry": { wall: "Living.right", offset: 300, width: 900 }
+    "room:Living": { x: [0, 1], y: [0, 1], armchair: { wall: "left", offset: 2000, padding: 1000, width: 850, rotate }, ...furniture, "door:Entry": { wall: "right", offset: 300, width: 900 } }
   }
 })).plan;
 const solid = (scene) => scene.solids.find((entry) => entry.id.startsWith("furniture"));
@@ -66,9 +65,9 @@ test("a turned bed takes its foot bench with it, and a cot turns, in the model a
       "room:Bed": {
         type: "bedroom", x: [0, 1], y: [0, 1],
         bed: { wall: "top", offset: 1500, padding: 900, width: 1600, foot_bench: true, rotate },
-        cot: { wall: "bottom", offset: 5000, padding: 500, width: 1250, rotate }
-      },
-      "door:Entry": { wall: "Bed.right", offset: 300, width: 900 }
+        cot: { wall: "bottom", offset: 5000, padding: 500, width: 1250, rotate },
+        "door:Entry": { wall: "right", offset: 300, width: 900 }
+      }
     }
   })).plan;
   const [square, turned] = [made(0), made(30)];

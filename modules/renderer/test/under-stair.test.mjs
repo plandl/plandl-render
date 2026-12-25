@@ -38,7 +38,7 @@ test("a cupboard door from the floor inside an L is not taken for the way onto t
     version: "1.0",
     "plan:House": {
       grid: { lines_x: [4000, 6200, 7200], lines_y: [1200, 2200, 5200] },
-      "storey:Ground": {
+      "storey:Ground": { level: 0,
         height: 3000,
         "room:Hall": { type: "circulation", x: [0, 3], y: [0, 1] },
         "stair:Stair": { x: [1, 3], y: [1, 3], up: "right", shape: "l", turn: "left" },
@@ -47,7 +47,7 @@ test("a cupboard door from the floor inside an L is not taken for the way onto t
         "opening:Hall-Stair": { between: ["Hall", "Stair"], width: 800, at: "start" },
         ...door
       },
-      "storey:Upper": { height: 2700, "room:Landing": { type: "circulation", x: [0, 3], y: [0, 1] } }
+      "storey:Upper": { level: 1, height: 2700, "room:Landing": { type: "circulation", x: [0, 3], y: [0, 1] } }
     }
   });
   const route = (svg) => /<polyline points="([^"]*)"/.exec(group(svg, "plandl-stair"))[1];

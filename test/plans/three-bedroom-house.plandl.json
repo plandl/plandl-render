@@ -122,7 +122,8 @@
         "offset":0,
         "width":800,
         "depth":800,
-        "quadrant":"start"
+        "shape":"quadrant",
+        "corner":"start"
       },
       "toilet":{"wall":"top","offset":1165,"width":520,"depth":560},
       "bathtub":{"wall":"right","offset":0,"width":1500,"depth":700},
@@ -161,7 +162,7 @@
       "x":[2,3],
       "y":[1,2],
       "door":{"wall":"left","offset":290,"width":770,"hinge":"left"},
-      "shower":{"wall":"top","offset":1555,"width":900,"quadrant":"end"},
+      "shower":{"wall":"top","offset":1555,"width":900,"shape":"quadrant","corner":"end"},
       "toilet":{"wall":"right","offset":275,"width":540,"depth":560},
       "sink":{"wall":"top","offset":300,"width":600,"depth":450},
       "mirror:1":{"wall":"top","offset":300,"width":600}

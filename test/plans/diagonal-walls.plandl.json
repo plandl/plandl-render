@@ -27,7 +27,7 @@
       "x":[3,4],
       "y":[0,1],
       "window":{"wall":"right","offset":2200,"width":800},
-      "shower":{"wall":"top","offset":1000,"width":900,"quadrant":"end"},
+      "shower":{"wall":"top","offset":1000,"width":900,"shape":"quadrant","corner":"end"},
       "toilet":{"wall":"right","offset":200,"width":520},
       "sink":{"wall":"right","offset":1100,"width":600,"depth":450}
     },

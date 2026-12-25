@@ -329,7 +329,7 @@ test("a placed plan's roof moves onto the site with it", async () => {
   const { hashOf } = await import("plandl/node");
   const { resolveLines } = await import("@plandl/core/internal");
   const house = readFileSync(new URL("../../../test/plans/two-storey.plandl.json", import.meta.url), "utf8");
-  const source = ["VERSION 1.0", "PLOT NAME=Lot POINTS=[(0m,0m),(40m,0m),(40m,40m),(0m,40m)]", `BUILDING NAME=House SIZE=[10m,10m] AT=(5m,5m) HASH=${hashOf(house)}`].join("\n") + "\n";
+  const source = ["VERSION 1.0", "PLOT NAME=Lot POINTS=[(0m,0m),(40m,0m),(40m,40m),(0m,40m)]", `BUILDING NAME=House WIDTH=10m DEPTH=10m AT=(5m,5m) HASH=${hashOf(house)}`].join("\n") + "\n";
   const site = resolveAny(source, (hash) => (hash === hashOf(house) ? { source: house, origin: "two-storey.plandl" } : { missing: "here" })).plan;
   const { offset } = site.plans[0];
   const alone = buildScene(site.plans[0].plan).solids.find((solid) => solid.surfaces);

@@ -24,6 +24,7 @@ const tower = (stair, grid = [2300, 3500]) => ({
   "plan:House": {
     grid: { lines_x: [grid[0], 6000], lines_y: [1500, 1500 + grid[1]] },
     ...Object.fromEntries(["Ground", "First", "Second"].map((name, level) => [`storey:${name}`, {
+      level,
       height: 3000,
       [`room:Hall${level}`]: { type: "circulation", x: [0, 2], y: [0, 1] },
       [`room:Room${level}`]: { x: [1, 2], y: [1, 2] },

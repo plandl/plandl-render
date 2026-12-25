@@ -12,7 +12,7 @@ const SIZE = 8000;
 const load = (furniture) => {
   const { plan } = resolveSource(JSON.stringify({
     version: "1.0",
-    "plan:House": { grid: { lines_x: [SIZE], lines_y: [SIZE] }, "room:Office": { type: "office", x: [0, 1], y: [0, 1], ...furniture }, "door:Entry": { wall: "Office.right", offset: 300, width: 900 } }
+    "plan:House": { grid: { lines_x: [SIZE], lines_y: [SIZE] }, "room:Office": { type: "office", x: [0, 1], y: [0, 1], ...furniture, "door:Entry": { wall: "right", offset: 300, width: 900 } } }
   }));
   assert.deepEqual(plan.diagnostics.filter(({ severity }) => severity === "error"), []);
   return { plan, scene: buildScene(plan) };

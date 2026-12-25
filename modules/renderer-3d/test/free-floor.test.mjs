@@ -10,7 +10,7 @@ const plan = (ground, upper, stair = {}, grid = { lines_x: [950, 2800, 6000], li
     version: "1.0",
     "plan:House": {
       grid,
-      "storey:Ground": {
+      "storey:Ground": { level: 0,
         height: 2800,
         "room:Hall": { type: "circulation", x: [0, 3], y: [0, 1], merge: ["Nook"] },
         "room:Nook": { x: [1, 2], y: [1, 2] },
@@ -20,7 +20,7 @@ const plan = (ground, upper, stair = {}, grid = { lines_x: [950, 2800, 6000], li
         "opening:Hall-Stair": { between: ["Hall", "Stair"], width: 850, at: "start" },
         ...ground
       },
-      "storey:Upper": {
+      "storey:Upper": { level: 1,
         height: 2700,
         "room:Landing": { type: "circulation", x: [2, 3], y: [0, 3] },
         "room:Bed": { x: [0, 2], y: [0, 1] },

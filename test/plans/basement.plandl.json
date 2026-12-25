@@ -4,8 +4,8 @@
     "note":"A bungalow over a basement. The basement is a storey below the ground: a storey with \"basement\":true, written first.",
     "grid":{"lines_x":[4400,5600,7200,11200],"lines_y":[1400,5400,9400]},
     "storey:Basement":{
+      "level":-1,
       "height":2700,
-      "basement":true,
       "room:GuestCorner":{
         "note":"The guest room takes the corner beside the stair's head; the lobby runs from the stair's foot down the middle.",
         "x":[1,2],
@@ -66,6 +66,7 @@
     },
     "storey:Ground":{
       "label":"Ground floor",
+      "level":0,
       "height":3000,
       "room:Entry":{"x":[1,2],"y":[0,1]},
       "room:Hall":{"type":"circulation","x":[2,3],"y":[0,3],"merge":["Entry"]},

@@ -4,6 +4,7 @@
     "note":"Five stair shapes round one living room, each rising to its own bedroom: two Ls along the top, two Cs and a U along the bottom.",
     "grid":{"lines_x":[3000,6000,9000],"lines_y":[2500,7500,12500,15000]},
     "storey:Ground":{
+      "level":0,
       "height":2800,
       "room:Bay":{
         "note":"The living room reaches up into a bay between the two L stairs, so each L is entered at its foot.",
@@ -77,6 +78,7 @@
       "opening:Living-UWinders":{"between":["Living","UWinders"],"width":800}
     },
     "storey:Upper":{
+      "level":1,
       "height":2800,
       "room:BedroomA":{
         "type":"bedroom",

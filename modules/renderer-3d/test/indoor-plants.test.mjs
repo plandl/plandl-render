@@ -9,7 +9,7 @@ const load = (pieces, height = 3000) => {
     version: "1.0",
     "plan:Home": {
       grid: { lines_x: [8000], lines_y: [6000] },
-      "storey:Ground": { height, "room:Living": { x: [0, 1], y: [0, 1], ...pieces, "door:1": { wall: "bottom", offset: 200, width: 900 } } }
+      "storey:Ground": { level: 0, height, "room:Living": { x: [0, 1], y: [0, 1], ...pieces, "door:1": { wall: "bottom", offset: 200, width: 900 } } }
     }
   }));
   const plan = resolvePlan(parsed.document, parsed.diagnostics);

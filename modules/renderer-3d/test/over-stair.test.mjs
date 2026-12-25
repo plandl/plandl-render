@@ -10,7 +10,7 @@ const plan = resolveSource(JSON.stringify({
   "plan:House": {
     grid: { lines_x: [1100, 5000], lines_y: [1600, 5600, 7600] },
     "gridline:OverFoot": { y: 2380 },
-    "storey:Ground": {
+    "storey:Ground": { level: 0,
       height: 2800,
       "room:Hall": { type: "circulation", x: [0, 2], y: [0, 1] },
       "stair:Stair": { x: [0, 1], y: [1, 2], up: "top" },
@@ -19,7 +19,7 @@ const plan = resolveSource(JSON.stringify({
       "door:outside-Hall": { between: ["outside", "Hall"], side: "bottom", width: 900 },
       "opening:Hall-Stair": { between: ["Hall", "Stair"], width: 900 }
     },
-    "storey:Upper": {
+    "storey:Upper": { level: 1,
       height: 2700,
       "room:Study": { x: [0, 1], y: [0, "OverFoot"] },
       "room:Head": { type: "circulation", x: [0, 1], y: [2, 3] },

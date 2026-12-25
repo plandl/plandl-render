@@ -8,7 +8,7 @@ import { resolveAny } from "../../../test/plans.mjs";
 
 const load = (rooms, storey) => {
   const plan = { grid: { lines_x: [4000, 8000], lines_y: [3000, 6000] } };
-  const parsed = parsePlan(JSON.stringify({ version: "1.0", "plan:Home": storey ? { ...plan, "storey:Ground": rooms, "storey:Upper": { "room:Loft": { x: [0, 2], y: [0, 2] } } } : { ...plan, ...rooms } }));
+  const parsed = parsePlan(JSON.stringify({ version: "1.0", "plan:Home": storey ? { ...plan, "storey:Ground": { level: 0, ...rooms }, "storey:Upper": { level: 1, "room:Loft": { x: [0, 2], y: [0, 2] } } } : { ...plan, ...rooms } }));
   const resolved = resolvePlan(parsed.document, parsed.diagnostics);
   assert.deepEqual(resolved.diagnostics.filter(({ severity }) => severity === "error"), []);
   return buildScene(resolved);

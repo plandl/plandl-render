@@ -305,7 +305,7 @@ test("sauna and garage: bench and heater blocks, a shut garage door", () => {
 const garden = (...lines) => load(["VERSION 1.0", "PLOT NAME=Garden POINTS=[(0m,0m),(24m,0m),(24m,16m),(0m,16m)]", ...lines].join("\n") + "\n");
 
 test("a plot's POOL lies in a hole in its deck, below it, and the lawn goes round its deck", () => {
-  const scene = buildScene(garden("POOL NAME=Pool SIZE=[8m,4m] AT=(4m,4m) STEPS=START"));
+  const scene = buildScene(garden("POOL NAME=Pool WIDTH=8m DEPTH=4m AT=(4m,4m) STEPS=START"));
   const water = scene.solids.find((solid) => solid.material === "water");
   assert.equal(water.top, -POOL_WATER_DROP);
   assert.equal(water.bottom, -SLAB_THICKNESS);
@@ -324,7 +324,7 @@ test("a plot's POOL lies in a hole in its deck, below it, and the lawn goes roun
 test("a pool's STEPS are treads down into the water at the named end; without STEPS none", () => {
   // The treads: stone parts of the pool that stand below the deck, nearest the deck first.
   const treads = (water) => water.parts.filter((part) => part.material === "stone" && part.top < 0).sort((a, b) => b.top - a.top);
-  const pool = (steps) => buildScene(garden(`POOL NAME=Pool SIZE=[8m,4m] AT=(4m,4m)${steps}`)).solids.find((solid) => solid.material === "water");
+  const pool = (steps) => buildScene(garden(`POOL NAME=Pool WIDTH=8m DEPTH=4m AT=(4m,4m)${steps}`)).solids.find((solid) => solid.material === "water");
   // The water runs x 5200..13200: its START end at x 5200, its END end at x 13200.
   for (const [water, start] of [[pool(" STEPS=START"), 5200], [pool(" STEPS=END"), 13200]]) {
     const steps = treads(water);
@@ -371,7 +371,7 @@ test("garden: a tree is a trunk under a round crown, a bush a round mound, a bar
 test("a plot: lawn round the sockets at the ground floor's level, paths paved, an empty socket a pad, a fence on posts with its gates shut", () => {
   const plan = garden(
     "FENCE EDGE=1 TYPE=OPEN BEYOND=ROAD",
-    "BUILDING NAME=House SIZE=[10m,8m] AT=(7m,5m)",
+    "BUILDING NAME=House WIDTH=10m DEPTH=8m AT=(7m,5m)",
     "GATE NAME=Front EDGE=1 WIDTH=1m",
     "GATE NAME=Drive EDGE=1 OFFSET=1m WIDTH=3m",
     "PATH FROM=Front TO=House",
@@ -401,7 +401,7 @@ test("a plot: lawn round the sockets at the ground floor's level, paths paved, a
 
 test("an open fence is see-through: a railing panel, which casts no shadow, between metal posts; a solid one is boards", () => {
   // An open street fence along edge 1, and board fences on the other edges.
-  const plan = garden("FENCE EDGE=1 TYPE=OPEN BEYOND=ROAD", "BUILDING NAME=House SIZE=[10m,8m] AT=(7m,5m)", "GATE NAME=Front EDGE=1", "PATH FROM=Front TO=House");
+  const plan = garden("FENCE EDGE=1 TYPE=OPEN BEYOND=ROAD", "BUILDING NAME=House WIDTH=10m DEPTH=8m AT=(7m,5m)", "GATE NAME=Front EDGE=1", "PATH FROM=Front TO=House");
   const scene = buildScene(plan);
   const pieces = plan.plot.fence.map((piece, n) => ({ piece, solid: scene.solids.find((solid) => solid.id === `fence:Garden:${n}`) }));
   const open = pieces.filter(({ piece }) => piece.type === "OPEN");
@@ -429,7 +429,7 @@ test("a plot's buildings: every storey in 3D, moved onto the plot, and their sun
   const { sunPatches } = await import("@plandl/3d");
   const { renderSvg } = await import("@plandl/svg");
   const house = readFileSync("test/plans/two-storey.plandl.json", "utf8");
-  const source = ["VERSION 1.0", "PLOT NAME=Lot POINTS=[(0m,0m),(40m,0m),(40m,40m),(0m,40m)]", `BUILDING NAME=House SIZE=[10m,10m] AT=(5m,5m) HASH=${hashOf(house)}`].join("\n") + "\n";
+  const source = ["VERSION 1.0", "PLOT NAME=Lot POINTS=[(0m,0m),(40m,0m),(40m,40m),(0m,40m)]", `BUILDING NAME=House WIDTH=10m DEPTH=10m AT=(5m,5m) HASH=${hashOf(house)}`].join("\n") + "\n";
   const site = resolveAny(source, (hash) => (hash === hashOf(house) ? { source: house, origin: "two-storey.plandl" } : { missing: "here" })).plan;
   assert.deepEqual(site.diagnostics.filter((diagnostic) => diagnostic.severity === "error"), []);
   const placement = site.plans[0];
@@ -455,7 +455,7 @@ test("a plot's buildings: every storey in 3D, moved onto the plot, and their sun
 });
 
 test("a carport's roof, posts and floor cover its socket; a balcony's guard stands at its edge", () => {
-  const plan = garden("CARPORT NAME=Carport SIZE=[3.5m,6m] AT=(2m,2m) ENTRANCE=BOTTOM");
+  const plan = garden("CARPORT NAME=Carport WIDTH=3.5m DEPTH=6m AT=(2m,2m) ENTRANCE=BOTTOM");
   const scene = buildScene(plan);
   const xs = (solid) => solid.footprint.map((point) => point.x);
   const ys = (solid) => solid.footprint.map((point) => point.y);

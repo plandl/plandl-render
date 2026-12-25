@@ -6,6 +6,7 @@
     "storey:Ground":{
       "note":"Each storey is a floor, lowest first; everything in it belongs to it. \"height\" is floor to floor.",
       "label":"Ground floor",
+      "level":0,
       "height":3000,
       "room:Front":{
         "note":"The living room is L-shaped: it merges the front corner beside the stair (see \"merge\").",
@@ -51,6 +52,7 @@
     },
     "storey:Upper":{
       "label":"First floor",
+      "level":1,
       "height":2800,
       "room:Landing":{"type":"circulation","x":[1,2],"y":[1,2]},
       "room:Study":{

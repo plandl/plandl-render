@@ -12,7 +12,8 @@
     "path:1":{"from":"Front","to":"House"},
     "pool:Pool":{
       "note":"The pool: its \"size\" is the water, 7m by 3.5m, with a 1.2m deck all round it, 1.5m behind the house's terrace.",
-      "size":[7000,3500],
+      "width":7000,
+      "depth":3500,
       "from":"House.top_left",
       "at":[1500,1500],
       "steps":"start",

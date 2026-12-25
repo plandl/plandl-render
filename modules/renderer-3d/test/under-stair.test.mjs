@@ -79,7 +79,7 @@ test("you walk into the WC, up to where it is too low; and up the stair to the s
 });
 
 test("a low store's door is made to fit, and a wardrobe under the flight is cut down to it", () => {
-  const { source: text } = applyPatch(source, JSON.stringify({ "plan:House": { "storey:Ground": {
+  const { source: text } = applyPatch(source, JSON.stringify({ "plan:House": { "storey:Ground": { level: 0,
     "room:Utility": { merge: null, cabinet: null, sink: null }, "room:LowStore": { type: "storage", washer: null, wardrobe: { wall: "left", offset: 0, width: 1000 } },
     "door:Utility-LowStore": { between: ["LowStore", "Utility"], width: 700, at: "center", opening: "outward" }
   } } }));
@@ -117,7 +117,7 @@ test("a wardrobe under a flight is built to the slope: every leaf opens from its
 });
 
 test("an opening beside the steps leaves nothing standing there, from the floor to the flight above", () => {
-  const { source: text } = applyPatch(source, JSON.stringify({ "plan:House": { "storey:Ground": { "opening:WC-Stair": { between: ["WC", "Stair"], width: 1800, at: "end" } } } }));
+  const { source: text } = applyPatch(source, JSON.stringify({ "plan:House": { "storey:Ground": { level: 0, "opening:WC-Stair": { between: ["WC", "Stair"], width: 1800, at: "end" } } } }));
   const standing = (model, y) => model.solids.filter((solid) => solid.kind === "wall" && inside(solid, 1150, y) && solid.bottom < 2800 && solid.storey === 0);
   assert.equal(standing(scene, 3000).length, 1);
   assert.deepEqual(standing(sceneOf(text), 3000), []);
@@ -125,7 +125,7 @@ test("an opening beside the steps leaves nothing standing there, from the floor 
 });
 
 test("where the wall beside the steps is taken away, a railing 900mm over the nosings follows them", () => {
-  const { source: text } = applyPatch(source, JSON.stringify({ "plan:House": { "storey:Ground": { "opening:WC-Stair": { between: ["WC", "Stair"], width: 1800, at: "end" } } } }));
+  const { source: text } = applyPatch(source, JSON.stringify({ "plan:House": { "storey:Ground": { level: 0, "opening:WC-Stair": { between: ["WC", "Stair"], width: 1800, at: "end" } } } }));
   const model = sceneOf(text);
   const railing = model.solids.filter(({ kind, storey, footprint }) => kind === "railing" && storey === 0 && footprint.every(({ x }) => x >= 1109 && x <= 1151));
   assert.ok(railing.length >= 6);

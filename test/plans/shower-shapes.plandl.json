@@ -26,7 +26,8 @@
         "wall":"top",
         "offset":0,
         "width":900,
-        "quadrant":"start"
+        "shape":"quadrant",
+        "corner":"start"
       },
       "toilet":{"wall":"top","offset":1350,"width":520,"depth":600},
       "sink":{"wall":"left","offset":100,"width":600,"depth":450}
@@ -41,7 +42,8 @@
         "offset":0,
         "width":1200,
         "depth":800,
-        "quadrant":"start"
+        "shape":"quadrant",
+        "corner":"start"
       },
       "toilet":{"wall":"top","offset":1450,"width":520,"depth":600},
       "sink":{"wall":"left","offset":100,"width":600,"depth":450}
@@ -55,7 +57,8 @@
         "wall":"bottom",
         "offset":0,
         "width":900,
-        "pentagon":"start"
+        "shape":"pentagon",
+        "corner":"start"
       },
       "toilet":{"wall":"bottom","offset":1350,"width":520,"depth":600},
       "sink":{"wall":"left","offset":1600,"width":600,"depth":450}
@@ -69,6 +72,7 @@
         "wall":"bottom",
         "offset":0,
         "width":900,
+        "shape":"corner_entry",
         "corner":"start"
       },
       "toilet":{"wall":"bottom","offset":1350,"width":520,"depth":600},
@@ -84,7 +88,8 @@
         "offset":0,
         "width":1200,
         "depth":900,
-        "walk_in":"start"
+        "shape":"walk_in",
+        "entry":"start"
       },
       "toilet":{"wall":"bottom","offset":1440,"width":520,"depth":600},
       "sink":{"wall":"top","offset":100,"width":600,"depth":450}
