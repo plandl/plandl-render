@@ -23,7 +23,7 @@ three.js and the 3D view load the first time a reader turns 3D on: a bundler spl
 
 `source` · `placed` (the plans a plot spec's buildings name by hash) · `state` (a view to open on) · `controls` (`{ sun, rotate, units, shading, walking, drawing: false }` to leave one out; `source` and `editorLink` to add them) · `gridLabels` · `planKey` (a name to remember the plan's north under) · `alt` · `fullscreen: false` · `storage` (`"memory"` where `localStorage` is not allowed) · `three` (another way to load the 3D view: a function, or the address of `plandl-3d.js`) · `onViewChange`.
 
-The handle: `state()`, `apply(state)`, `setSource(json, placed?)`, `applyPatch(patch)` (a [JSON Merge Patch](https://www.rfc-editor.org/rfc/rfc7396) to the plan shown, which returns the changed plan's text and what changed), `destroy()`. Several viewers on one page share Grid, Labels, Clearances and units, as one reader's choice.
+The handle: `state()`, `apply(state)`, `setSource(json, placed?)`, `applyPatch(patch)` (a [JSON Merge Patch](https://www.rfc-editor.org/rfc/rfc7396) to the plan shown, which returns the changed plan's text and what changed), `walkIn(spot)` (flies down to a spot on the plan and walks from there), `destroy()`. Several viewers on one page share Grid, Labels, Clearances and units, as one reader's choice.
 
 ## Without a bundler
 
@@ -40,6 +40,7 @@ The handle: `state()`, `apply(state)`, `setSource(json, placed?)`, `applyPatch(p
 
 ```js
 import "@plandl/viewer/element";
+import "@plandl/viewer/style.css";
 ```
 
 ```html
