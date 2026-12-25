@@ -11,16 +11,23 @@ npm install @plandl/3d three
 | Import | What it has | three.js |
 | --- | --- | --- |
 | `@plandl/3d` | `buildScene(plan)` (the model as plain solids, `Scene3D`), `sunPosition`, `daylight`, `sunPatches`, `seasonAt`, the walking world, door keys | no |
-| `@plandl/3d/viewer` | `PlanViewer3D`: the model in a `<canvas>`, with a camera to turn, the sky, shadows, walking and doors | yes |
+| `@plandl/3d/viewer` | `PlanViewer3D`: the model on a canvas it adds to an element of yours, with a camera to turn, the sky, shadows, walking and doors | yes |
 
 ```js
 import { resolveSource } from "@plandl/core";
 import { buildScene } from "@plandl/3d";
 import { PlanViewer3D } from "@plandl/3d/viewer";
 
-const { plan } = resolveSource(source);
-const viewer = new PlanViewer3D(document.querySelector("#model"));
+const { plan } = resolveSource(source); // the plan's JSON, as text
+const viewer = new PlanViewer3D(document.querySelector("#model")); // a <div>
 viewer.show(buildScene(plan));
+```
+
+The canvas takes its size from your styles, and follows it when it changes:
+
+```css
+#model { height: 600px; }
+#model canvas { display: block; width: 100%; height: 100%; }
 ```
 
 `three` is a peer dependency (`^0.187.0`), so an app has one copy of it. For a viewer with its controls, the 2D drawing and the Sun panel, use [`@plandl/viewer`](https://www.npmjs.com/package/@plandl/viewer).
