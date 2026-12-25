@@ -11,7 +11,7 @@ const HOUSE = {
   "room:Living": { type: "living", x: [0, 1], y: [0, 1] },
   "door:outside-Living": { between: ["outside", "Living"], side: "bottom", width: 1000 }
 };
-const carport = (x, roof) => ({ width: 3500, depth: 6000, at: [x, 5000], ...(roof ? { roof } : {}) });
+const carport = (x, roof, width = 3500) => ({ width, depth: 6000, at: [x, 5000], ...(roof ? { roof } : {}) });
 const scene = (members, house = false) => {
   const json = { version: "1.0", "plot:Lot": { points: [[0, 0], [30000, 0], [30000, 20000], [0, 20000]], ...(house ? { "building:House": { plan: "House", at: [14000, 5000] } } : {}), ...members }, ...(house ? { "plan:House": HOUSE } : {}) };
   const { document, diagnostics } = parsePlan(JSON.stringify(json));
@@ -80,5 +80,16 @@ test("a carport's roof beside a house stays out of its walls and under its eaves
     const edge = span(house, "x")[0];
     assert.equal(edge, 13600);
     for (const x of [edge, 13800, 13990]) assert.ok(highest(roof, x, 8000) < Math.min(...house.map(({ z }) => z)), `${type} at x ${x}`);
+  }
+});
+
+test("two cars stand side by side under a wide carport's roof, clear of its posts and lower than it", () => {
+  for (const type of ["flat", "hip", "gable", "shed"]) {
+    const model = scene({ "carport:Cars": carport(2000, { type }, 6500) });
+    const parts = model.solids.filter(({ id }) => id.startsWith("Cars/furniture@"));
+    assert.equal(new Set(parts.map(({ id }) => /@\d+/.exec(id)[0])).size, 2, type);
+    const posts = model.solids.filter(({ id }) => /^Cars\/carport:Cars:post:/.test(id));
+    assert.equal(posts.length, 6, type);
+    assert.ok(Math.max(...parts.map(({ top }) => top)) < 2100, type);
   }
 });
