@@ -1,0 +1,14 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "modules/renderer"
+    },
+    {
+      "path": "modules/renderer-3d"
+    },
+    {
+      "path": "modules/viewer"
+    }
+  ]
+}

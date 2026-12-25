@@ -1,4 +1,4 @@
-// How the drawings show what modules/core/test/wall-cabinets-hood.test.mjs checks.
+// How the drawings show what plandl/plandl checks in modules/core/test/wall-cabinets-hood.test.mjs.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseLines } from "@plandl/core/internal";

@@ -47,7 +47,7 @@ const walked = (scene, walking) => {
 };
 const U = { up: "top", shape: "u", turn: "left" };
 
-for (const [name, json] of [["U", tower(U)], ["U with winders", tower({ ...U, winders: true })], ["townhouse", readFileSync(new URL("../../../examples/townhouse.plandl.json", import.meta.url), "utf8")]]) {
+for (const [name, json] of [["U", tower(U)], ["U with winders", tower({ ...U, winders: true })], ["townhouse", readFileSync(new URL("../../../test/plans/townhouse.plandl.json", import.meta.url), "utf8")]]) {
   test(`${name}: up and down both flights, with 2 m over every step of the lower one`, () => {
     const scene = sceneOf(json);
     for (const walking of ["solid", "free"]) walked(scene, walking);
@@ -67,7 +67,7 @@ test("the well is open through the storeys, and closed by no floor", () => {
 });
 
 test("a terrace's floor and the house's wall go on over the upper stair's first steps", () => {
-  const scene = sceneOf(readFileSync(new URL("../../../examples/townhouse.plandl.json", import.meta.url), "utf8"));
+  const scene = sceneOf(readFileSync(new URL("../../../test/plans/townhouse.plandl.json", import.meta.url), "utf8"));
   const over = scene.solids.filter((solid) => holds(solid, { x: 500, y: 2500 }) && solid.storey === 2 && solid.kind === "slab");
   assert.deepEqual(over.map(({ material, top }) => [material, top]), [["terrace", 6000]]);
   // The wall at its edge stands on that storey, over the stair.

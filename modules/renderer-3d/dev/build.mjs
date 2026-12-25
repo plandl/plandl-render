@@ -1,11 +1,11 @@
 // Builds the roof prototype's dev page: node modules/renderer-3d/dev/build.mjs (after npm run build), then open
 // modules/renderer-3d/dev/out/roofs.html in a browser (a file: URL works: one classic script, nothing fetched).
-// Every plan in examples/ and in dev/plans/ is embedded, with the plans a site places, found by hash in their folders.
+// Every plan in test/plans/ and in dev/plans/ is embedded, with the plans a site places, found by hash in their folders.
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
-import { hashOf } from "@plandl/cli";
+import { hashOf } from "plandl/node";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "../../..");
@@ -19,9 +19,9 @@ const add = (folder, label) => {
     plans.push({ name: `${label}${file.replace(/\.plandl\.json$/, "")}`, source: readFileSync(join(folder, file), "utf8") });
   }
 };
-add(join(root, "examples"), "");
+add(join(root, "test/plans"), "");
 add(join(here, "plans"), "dev/");
-for (const folder of [join(root, "examples/site-three-houses")]) {
+for (const folder of [join(root, "test/plans/site-three-houses")]) {
   for (const file of readdirSync(folder).filter((name) => name.endsWith(".plandl.json"))) {
     const text = readFileSync(join(folder, file), "utf8");
     placed[hashOf(text)] = text;

@@ -1,0 +1,9 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.DS_Store
+.claude/
+release/
+
+# Roof dev page build
+modules/renderer-3d/dev/out/

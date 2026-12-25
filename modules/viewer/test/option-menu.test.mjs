@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { parseLines, resolvePlan } from "@plandl/core/internal";
-import { buildingOf, parseAny, resolveAny } from "../../core/test/plans.mjs";
+import { buildingOf, parseAny, resolveAny } from "../../../test/plans.mjs";
 
 /** An element with just what option-picker.ts, menu.ts and controls.ts use. */
 class Element {
@@ -90,7 +90,7 @@ globalThis.document = {
 const { connectOptionsMenu, toggledSelection } = await import("../dist/option-picker.js");
 const { planControls } = await import("../dist/controls.js");
 
-const { document: options } = parseAny(readFileSync("examples/options.plandl.json", "utf8"));
+const { document: options } = parseAny(readFileSync("test/plans/options.plandl.json", "utf8"));
 const plain = resolvePlan(parseAny("VERSION 1.0\nGRID LINES_X=[4m] LINES_Y=[4m]\nROOM NAME=A X=[0,1] Y=[0,1]\n").document);
 
 /** The Options button and its menu in a bar, wired to a plan whose selection the menu changes, as mount.ts does. */

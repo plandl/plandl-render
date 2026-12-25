@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { issuesOf, orientDiagnostic, orientSource, parseLines, resolvePlan } from "@plandl/core/internal";
 import { renderSvg } from "@plandl/svg";
-import { PLACED, UNPLACED } from "../../core/test/fixtures-issues.mjs";
+import { PLACED, UNPLACED } from "../../../test/fixtures-issues.mjs";
 
 function resolve(source) {
   const parsed = parseLines(source);

@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { OPENING_HEAD, RAILING_HEIGHT, resolveSource, SLAB_THICKNESS } from "@plandl/core/internal";
 import { BODY_RADIUS, buildScene, WalkWorld } from "@plandl/3d";
 
-const text = readFileSync(new URL("../../../examples/storeys.plandl.json", import.meta.url), "utf8");
+const text = readFileSync(new URL("../../../test/plans/storeys.plandl.json", import.meta.url), "utf8");
 const key = Object.keys(JSON.parse(text)).find((name) => name.startsWith("plan:"));
 const load = (upper = {}, ground = {}) => {
   const patched = JSON.stringify(JSON.parse(text), (name, value) => name === "storey:Upper" ? { ...value, ...upper } : name === "storey:Ground" ? { ...value, ...ground } : value);

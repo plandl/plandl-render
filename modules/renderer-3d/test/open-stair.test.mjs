@@ -6,7 +6,7 @@ import { applyPatch, resolveSource, STAIR_DEPTH, stairFrame, stairUnderside, und
 import { BODY_HEIGHT, BODY_RADIUS, buildScene, WalkWorld } from "@plandl/3d";
 
 const load = (file) => {
-  const { plan } = resolveSource(readFileSync(new URL(`../../../examples/${file}.plandl.json`, import.meta.url), "utf8"));
+  const { plan } = resolveSource(readFileSync(new URL(`../../../test/plans/${file}.plandl.json`, import.meta.url), "utf8"));
   assert.deepEqual(plan.diagnostics.filter(({ severity }) => severity === "error"), []);
   return { plan, scene: buildScene(plan) };
 };
@@ -141,7 +141,7 @@ test("walking on the floor from under the head of a straight stair, you stop whe
 
 test("a closet under one part of a stair keeps its walls, and the rest of the stair is open underneath", () => {
   // The stair climbs to the left, x 8000 to 4500, y 3200 to 4400: the closet takes the floor under its high end, to x 6000.
-  const example = readFileSync(new URL("../../../examples/storeys.plandl.json", import.meta.url), "utf8");
+  const example = readFileSync(new URL("../../../test/plans/storeys.plandl.json", import.meta.url), "utf8");
   const house = Object.keys(JSON.parse(example)).find((key) => key.startsWith("plan:"));
   const { source } = applyPatch(example, JSON.stringify({ [house]: { "gridline:Closet": { x: 6000 }, "storey:Ground": {
     "room:Closet": { type: "storage", x: [2, "Closet"], y: [1, 2] },

@@ -1,16 +1,16 @@
-// How the drawings show what modules/core/test/plot.test.mjs checks.
+// How the drawings show what plandl/plandl checks in modules/core/test/plot.test.mjs.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { hashOf } from "@plandl/cli";
+import { hashOf } from "plandl/node";
 import { renderSvg } from "@plandl/svg";
-import { parseAny, resolveAny } from "../../core/test/plans.mjs";
+import { parseAny, resolveAny } from "../../../test/plans.mjs";
 
 const plan = (...lines) => ["VERSION 1.0", ...lines].join("\n") + "\n";
 
 // An 8 x 5m house, 8.7 x 5.7m outside its 350mm outer walls, its front door in its bottom wall, with no warnings: the
 // open-plan example as it was written in lines, before 1.0.
-const house = readFileSync(new URL("../../core/test/lines/open-plan.plandl", import.meta.url), "utf8");
+const house = readFileSync(new URL("../../../test/lines/open-plan.plandl", import.meta.url), "utf8");
 const houseHash = hashOf(house);
 // A studio with no door: valid, with warnings.
 const studio = plan("GRID LINES_X=[4m] LINES_Y=[3m]", "ROOM NAME=Studio TYPE=LIVING X=[0,1] Y=[0,1]");

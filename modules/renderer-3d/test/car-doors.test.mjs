@@ -5,9 +5,9 @@ import { test } from "node:test";
 import { parseLines } from "@plandl/core/internal";
 import { CAR_DOOR_SPAN, FURNITURE_CLEARANCES, resolvePlan, resolveLines } from "@plandl/core/internal";
 import { buildScene, doorGroup, doorKey, DoorStates, opensForWalkers, swing, WalkWorld } from "@plandl/3d";
-import { buildingOf, parseAny, resolveAny } from "../../core/test/plans.mjs";
+import { buildingOf, parseAny, resolveAny } from "../../../test/plans.mjs";
 
-const EXAMPLES = new URL("../../../examples/", import.meta.url);
+const EXAMPLES = new URL("../../../test/plans/", import.meta.url);
 // The carport core builds for the example plot's CARPORT, in its own coordinates.
 const house = buildingOf(new URL("carport.plandl.json", EXAMPLES));
 const plot = resolveAny(readFileSync(new URL("carport.plandl.json", EXAMPLES), "utf8"), (hash) => (hash ? { source: house, origin: "house.plandl" } : undefined)).plan;

@@ -1,0 +1,166 @@
+{
+  "version":"1.0",
+  "note":"Roofs: five copies of one L-shaped house, each with a different roof, placed in two rows as the plot's buildings. A roof is drawn in 3D only: turn on 3D under the drawing to see them. Each is built to a plan in this file. A roof goes in its storey, or in the plan when it has no storeys, at most one per storey, and covers every part of that storey with nothing above it.",
+  "plot:Roofs":{
+    "points":[[0,0],[34000,0],[34000,26000],[0,26000]],
+    "fence":"open",
+    "beyond":"field",
+    "fence:1":{"edge":1,"type":"open","beyond":"road"},
+    "gate:Gate":{"edge":1,"width":1200},
+    "building:Hip":{
+      "note":"A roof with \"type\":\"hip\" and \"pitch\":35: the default, sloping up from every eave.",
+      "plan":"Hip",
+      "label":"Hip",
+      "at":[2000,3000]
+    },
+    "building:Gables":{
+      "note":"A roof with \"type\":\"hip\", \"gables\":[\"Living.right\",\"Bedroom.top\"] and \"overhang\":600: a hip roof with gable ends on the walls named.",
+      "plan":"Gables",
+      "label":"Hip with gables",
+      "at":[13000,3000]
+    },
+    "building:Gable":{
+      "note":"A roof with \"type\":\"gable\" and \"pitch\":40: gables at the short ends of each wing.",
+      "plan":"Gable",
+      "label":"Gable",
+      "at":[24000,3000]
+    },
+    "building:Shed":{
+      "note":"A roof with \"type\":\"shed\", \"pitch\":12 and \"down\":\"top\": one slope, falling towards the top of the plan.",
+      "plan":"Shed",
+      "label":"Shed",
+      "at":[2000,16000]
+    },
+    "building:Flat":{
+      "note":"A roof with \"type\":\"flat\": flat, behind a parapet.",
+      "plan":"Flat",
+      "label":"Flat",
+      "at":[13000,16000]
+    },
+    "path:1":{"from":"Gate","to":"Hip"},
+    "path:2":{"from":"Gate","to":"Gables"},
+    "path:3":{"from":"Gate","to":"Gable"},
+    "path:4":{"from":"Gate","to":"Shed"},
+    "path:5":{"from":"Gate","to":"Flat"}
+  },
+  "plan:Hip":{
+    "note":"One of five copies of the same small L-shaped house, placed side by side on the plot in this file. Each has its own roof; this one has a hip roof, the default: it slopes up from every eave. Writing no roof gives the same, at 35 degrees. The plot's building Hip names this plan with \"plan\":\"Hip\".",
+    "grid":{"lines_x":[4000,7500],"lines_y":[4000,7500]},
+    "room:Living":{
+      "label":"Living room",
+      "type":"living",
+      "x":[0,2],
+      "y":[0,1],
+      "window:1":{"wall":"bottom","offset":1200,"width":2000},
+      "window:2":{"wall":"right","offset":1200,"width":1400},
+      "sofa":{"wall":"top","offset":4400,"padding":100,"width":2200},
+      "tv_stand":{"wall":"bottom","offset":4600,"width":1600}
+    },
+    "room:Bedroom":{
+      "type":"bedroom",
+      "x":[0,1],
+      "y":[1,2],
+      "window":{"wall":"left","offset":1000,"width":1400},
+      "bed":{"wall":"top","offset":650,"width":1400,"nightstands":"end"}
+    },
+    "door:outside-Living":{"between":["outside","Living"],"side":"bottom","width":1000,"at":"end"},
+    "door:Living-Bedroom":{"between":["Living","Bedroom"],"width":800,"at":"end"},
+    "roof":{"type":"hip","pitch":35}
+  },
+  "plan:Gables":{
+    "note":"One of five copies of the same small L-shaped house, placed side by side on the plot in this file. Each has its own roof; this one has a hip roof with gable ends on the walls \"gables\" names, here the far end of each wing, and eaves 600mm out. The plot's building Gables names this plan with \"plan\":\"Gables\".",
+    "grid":{"lines_x":[4000,7500],"lines_y":[4000,7500]},
+    "room:Living":{
+      "label":"Living room",
+      "type":"living",
+      "x":[0,2],
+      "y":[0,1],
+      "window:1":{"wall":"bottom","offset":1200,"width":2000},
+      "window:2":{"wall":"right","offset":1200,"width":1400},
+      "sofa":{"wall":"top","offset":4400,"padding":100,"width":2200},
+      "tv_stand":{"wall":"bottom","offset":4600,"width":1600}
+    },
+    "room:Bedroom":{
+      "type":"bedroom",
+      "x":[0,1],
+      "y":[1,2],
+      "window":{"wall":"left","offset":1000,"width":1400},
+      "bed":{"wall":"top","offset":650,"width":1400,"nightstands":"end"}
+    },
+    "door:outside-Living":{"between":["outside","Living"],"side":"bottom","width":1000,"at":"end"},
+    "door:Living-Bedroom":{"between":["Living","Bedroom"],"width":800,"at":"end"},
+    "roof":{"type":"hip","pitch":35,"overhang":600,"gables":["Living.right","Bedroom.top"]}
+  },
+  "plan:Gable":{
+    "note":"One of five copies of the same small L-shaped house, placed side by side on the plot in this file. Each has its own roof; this one has a gable roof: the eaves at the short ends of each wing rise as upright gables. The plot's building Gable names this plan with \"plan\":\"Gable\".",
+    "grid":{"lines_x":[4000,7500],"lines_y":[4000,7500]},
+    "room:Living":{
+      "label":"Living room",
+      "type":"living",
+      "x":[0,2],
+      "y":[0,1],
+      "window:1":{"wall":"bottom","offset":1200,"width":2000},
+      "window:2":{"wall":"right","offset":1200,"width":1400},
+      "sofa":{"wall":"top","offset":4400,"padding":100,"width":2200},
+      "tv_stand":{"wall":"bottom","offset":4600,"width":1600}
+    },
+    "room:Bedroom":{
+      "type":"bedroom",
+      "x":[0,1],
+      "y":[1,2],
+      "window":{"wall":"left","offset":1000,"width":1400},
+      "bed":{"wall":"top","offset":650,"width":1400,"nightstands":"end"}
+    },
+    "door:outside-Living":{"between":["outside","Living"],"side":"bottom","width":1000,"at":"end"},
+    "door:Living-Bedroom":{"between":["Living","Bedroom"],"width":800,"at":"end"},
+    "roof":{"type":"gable","pitch":40}
+  },
+  "plan:Shed":{
+    "note":"One of five copies of the same small L-shaped house, placed side by side on the plot in this file. Each has its own roof; this one has a shed roof: one slope at 12 degrees, falling towards the top of the plan, its other sides gables. The plot's building Shed names this plan with \"plan\":\"Shed\".",
+    "grid":{"lines_x":[4000,7500],"lines_y":[4000,7500]},
+    "room:Living":{
+      "label":"Living room",
+      "type":"living",
+      "x":[0,2],
+      "y":[0,1],
+      "window:1":{"wall":"bottom","offset":1200,"width":2000},
+      "window:2":{"wall":"right","offset":1200,"width":1400},
+      "sofa":{"wall":"top","offset":4400,"padding":100,"width":2200},
+      "tv_stand":{"wall":"bottom","offset":4600,"width":1600}
+    },
+    "room:Bedroom":{
+      "type":"bedroom",
+      "x":[0,1],
+      "y":[1,2],
+      "window":{"wall":"left","offset":1000,"width":1400},
+      "bed":{"wall":"top","offset":650,"width":1400,"nightstands":"end"}
+    },
+    "door:outside-Living":{"between":["outside","Living"],"side":"bottom","width":1000,"at":"end"},
+    "door:Living-Bedroom":{"between":["Living","Bedroom"],"width":800,"at":"end"},
+    "roof":{"type":"shed","pitch":12,"down":"top"}
+  },
+  "plan:Flat":{
+    "note":"One of five copies of the same small L-shaped house, placed side by side on the plot in this file. Each has its own roof; this one has a flat roof behind a parapet, with no eaves. The plot's building Flat names this plan with \"plan\":\"Flat\".",
+    "grid":{"lines_x":[4000,7500],"lines_y":[4000,7500]},
+    "room:Living":{
+      "label":"Living room",
+      "type":"living",
+      "x":[0,2],
+      "y":[0,1],
+      "window:1":{"wall":"bottom","offset":1200,"width":2000},
+      "window:2":{"wall":"right","offset":1200,"width":1400},
+      "sofa":{"wall":"top","offset":4400,"padding":100,"width":2200},
+      "tv_stand":{"wall":"bottom","offset":4600,"width":1600}
+    },
+    "room:Bedroom":{
+      "type":"bedroom",
+      "x":[0,1],
+      "y":[1,2],
+      "window":{"wall":"left","offset":1000,"width":1400},
+      "bed":{"wall":"top","offset":650,"width":1400,"nightstands":"end"}
+    },
+    "door:outside-Living":{"between":["outside","Living"],"side":"bottom","width":1000,"at":"end"},
+    "door:Living-Bedroom":{"between":["Living","Bedroom"],"width":800,"at":"end"},
+    "roof":{"type":"flat"}
+  }
+}

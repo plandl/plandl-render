@@ -5,9 +5,9 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { parseLines, resolvePlan } from "@plandl/core/internal";
 import { renderSvg } from "@plandl/svg";
-import { buildingOf, parseAny, resolveAny } from "../../core/test/plans.mjs";
+import { buildingOf, parseAny, resolveAny } from "../../../test/plans.mjs";
 
-const parsed = parseAny(readFileSync(new URL("../../../examples/three-storey-house.plandl.json", import.meta.url), "utf8"));
+const parsed = parseAny(readFileSync(new URL("../../../test/plans/three-storey-house.plandl.json", import.meta.url), "utf8"));
 const plan = resolvePlan(parsed.document, parsed.diagnostics);
 const count = (svg, type) => svg.split(`data-shaft="${type}"`).length - 1;
 

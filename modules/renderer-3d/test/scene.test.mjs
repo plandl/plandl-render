@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { parseLines } from "@plandl/core/internal";
 import { DOOR_HEAD, FURNITURE_HEIGHTS, POOL_STEP, POOL_STEP_RISE, POOL_STEPS, POOL_WATER_DROP, resolvePlan, SAUNA_UPPER_BENCH, SLAB_THICKNESS, spaceContains, WINDOW_HEAD, WINDOW_SILL } from "@plandl/core/internal";
 import { area, buildScene, clipConvex } from "@plandl/3d";
-import { buildingOf, parseAny, resolveAny } from "../../core/test/plans.mjs";
+import { buildingOf, parseAny, resolveAny } from "../../../test/plans.mjs";
 
 function load(source) {
   const parsed = parseAny(source);
@@ -160,11 +160,11 @@ test("a door's casing: on both faces of an inner wall, inside only on an outer w
 });
 
 test("door casings never run into a wall, and the frame alone is what walking meets", async () => {
-  for (const name of readdirSync("examples").filter((file) => file.endsWith(".plandl.json"))) {
-    const { planFinder } = await import("@plandl/cli");
+  for (const name of readdirSync("test/plans").filter((file) => file.endsWith(".plandl.json"))) {
+    const { planFinder } = await import("plandl/node");
     const { placementOptions } = await import("@plandl/core/internal");
-    const parsed = parseAny(readFileSync(`examples/${name}`, "utf8"));
-    const finder = await planFinder(`examples/${name}`, parsed.document, { offline: true });
+    const parsed = parseAny(readFileSync(`test/plans/${name}`, "utf8"));
+    const finder = await planFinder(`test/plans/${name}`, parsed.document, { offline: true });
     const scene = buildScene(resolvePlan(parsed.document, parsed.diagnostics, finder ? placementOptions(finder) : undefined));
     const walls = scene.solids.filter((solid) => solid.kind === "wall");
     for (const solid of scene.solids.filter((candidate) => candidate.kind === "door" && candidate.material === "frame")) {
@@ -190,7 +190,7 @@ test("furniture is a block at its standard height", () => {
 });
 
 test("two storeys: stacked at their elevations, the stair climbs one riser a step, the stairwell has no floor", () => {
-  const plan = load(readFileSync("examples/two-storey.plandl.json", "utf8"));
+  const plan = load(readFileSync("test/plans/two-storey.plandl.json", "utf8"));
   const scene = buildScene(plan);
   assert.deepEqual(scene.storeys.map((storey) => [storey.name, storey.elevation, storey.height]), [["Ground", 0, 3200], ["Upper", 3200, 2800]]);
   const upperWalls = scene.solids.filter((solid) => solid.kind === "wall" && solid.storey === 1);
@@ -214,13 +214,13 @@ test("two storeys: stacked at their elevations, the stair climbs one riser a ste
 });
 
 test("every example builds: closed, non-empty solids with unique names", async () => {
-  const { planFinder } = await import("@plandl/cli");
+  const { planFinder } = await import("plandl/node");
   const { placementOptions } = await import("@plandl/core/internal");
-  for (const file of readdirSync("examples").filter((name) => name.endsWith(".plandl.json"))) {
-    const source = readFileSync(`examples/${file}`, "utf8");
+  for (const file of readdirSync("test/plans").filter((name) => name.endsWith(".plandl.json"))) {
+    const source = readFileSync(`test/plans/${file}`, "utf8");
     // A site finds its placed plans in the folder next to it, as plandl check does.
     const parsed = parseAny(source);
-    const finder = await planFinder(`examples/${file}`, parsed.document, { offline: true });
+    const finder = await planFinder(`test/plans/${file}`, parsed.document, { offline: true });
     const plan = finder ? resolvePlan(parsed.document, parsed.diagnostics, placementOptions(finder)) : load(source);
     assert.deepEqual(plan.diagnostics.filter((diagnostic) => diagnostic.severity === "error"), [], file);
     const scene = buildScene(plan);
@@ -244,12 +244,12 @@ test("every example builds: closed, non-empty solids with unique names", async (
 });
 
 test("the same plan gives the same model", () => {
-  const plan = load(readFileSync("examples/three-bedroom-house.plandl.json", "utf8"));
+  const plan = load(readFileSync("test/plans/three-bedroom-house.plandl.json", "utf8"));
   assert.equal(JSON.stringify(buildScene(plan)), JSON.stringify(buildScene(plan)));
 });
 
 test("half rooms: floors and roofs follow the triangles, the outside half has none", () => {
-  const plan = load(readFileSync("examples/diagonal-walls.plandl.json", "utf8"));
+  const plan = load(readFileSync("test/plans/diagonal-walls.plandl.json", "utf8"));
   const scene = buildScene(plan);
   // 10.5 x 7m on the grid, less the half of the Bay's 2 x 3.5m rectangle that is outside.
   const floors = scene.solids.filter((solid) => /^slab:0:\d+$/.test(solid.id));
@@ -266,7 +266,7 @@ test("half rooms: floors and roofs follow the triangles, the outside half has no
 });
 
 test("diagonal walls stand along the diagonal, with their window and door cut into them", () => {
-  const scene = buildScene(load(readFileSync("examples/diagonal-walls.plandl.json", "utf8")));
+  const scene = buildScene(load(readFileSync("test/plans/diagonal-walls.plandl.json", "utf8")));
   const walls = scene.solids.filter((solid) => solid.kind === "wall" && diagonal(solid));
   // The inner diagonal, round its door, and the outer one, round its window: pieces either side and over each.
   assert.ok(walls.length >= 5, `${walls.length} diagonal wall pieces`);
@@ -286,7 +286,7 @@ test("diagonal walls stand along the diagonal, with their window and door cut in
 });
 
 test("sauna and garage: bench and heater blocks, a shut garage door", () => {
-  const plan = load(buildingOf("examples/sauna-pool-garage.plandl.json"));
+  const plan = load(buildingOf("test/plans/sauna-pool-garage.plandl.json"));
   const scene = buildScene(plan);
   const of = (type) => scene.solids.find((solid) => solid.id === `furniture@${plan.furniture.find((item) => item.type === type).location.line}`);
   // The sauna's bench in two tiers: the solid reaches up to its upper bench.
@@ -424,11 +424,11 @@ test("an open fence is see-through: a railing panel, which casts no shadow, betw
 
 
 test("a plot's buildings: every storey in 3D, moved onto the plot, and their sunlit floors in their own coordinates", async () => {
-  const { hashOf } = await import("@plandl/cli");
+  const { hashOf } = await import("plandl/node");
   const { resolveLines } = await import("@plandl/core/internal");
   const { sunPatches } = await import("@plandl/3d");
   const { renderSvg } = await import("@plandl/svg");
-  const house = readFileSync("examples/two-storey.plandl.json", "utf8");
+  const house = readFileSync("test/plans/two-storey.plandl.json", "utf8");
   const source = ["VERSION 1.0", "PLOT NAME=Lot POINTS=[(0m,0m),(40m,0m),(40m,40m),(0m,40m)]", `BUILDING NAME=House SIZE=[10m,10m] AT=(5m,5m) HASH=${hashOf(house)}`].join("\n") + "\n";
   const site = resolveAny(source, (hash) => (hash === hashOf(house) ? { source: house, origin: "two-storey.plandl" } : { missing: "here" })).plan;
   assert.deepEqual(site.diagnostics.filter((diagnostic) => diagnostic.severity === "error"), []);
@@ -488,7 +488,7 @@ test("a carport's roof, posts and floor cover its socket; a balcony's guard stan
 });
 
 test("a roof over a terrace: a sheet lean-to and a tiled hip, each on posts that reach its underside", () => {
-  const plan = load(readFileSync("examples/veranda.plandl.json", "utf8"));
+  const plan = load(readFileSync("test/plans/veranda.plandl.json", "utf8"));
   const solids = buildScene(plan).solids.filter((solid) => solid.id.startsWith("terrace-roof:"));
   const roofs = solids.filter((solid) => solid.kind === "roof");
   // Their eaves hang 300mm past the posts, down the slope: 2100 - 300 tan 6.8° and 2400 - 300 tan 30°.

@@ -1,4 +1,4 @@
-// How the drawings show what modules/core/test/vanity-desk.test.mjs checks.
+// How the drawings show what plandl/plandl checks in modules/core/test/vanity-desk.test.mjs.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { furnitureHeight, orientSource, parseLines, resolvePlan, VANITY_DESK } from "@plandl/core/internal";

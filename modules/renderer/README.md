@@ -29,4 +29,4 @@ import { renderPng } from "@plandl/svg/png";
 const { png, width, height } = renderPng(svg, { width: 1600 });
 ```
 
-MIT. Released with [`@plandl/core`](https://www.npmjs.com/package/@plandl/core), with the same version.
+MIT. `@plandl/svg`, `@plandl/3d` and `@plandl/viewer` are released together from [plandl/plandl-render](https://github.com/plandl/plandl-render), with one version of their own. They read plans with [`@plandl/core`](https://www.npmjs.com/package/@plandl/core), any release of the same major version.

@@ -1,9 +1,9 @@
-// How the drawings show what modules/core/test/units.test.mjs checks.
+// How the drawings show what plandl/plandl checks in modules/core/test/units.test.mjs.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { formatArea, resolvePlan } from "@plandl/core/internal";
 import { renderSvg } from "@plandl/svg";
-import { parseAny } from "../../core/test/plans.mjs";
+import { parseAny } from "../../../test/plans.mjs";
 
 const source = [
   "VERSION 1.0",

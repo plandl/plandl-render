@@ -4,8 +4,12 @@
     "rootDir": "src",
     "outDir": "dist",
     "tsBuildInfoFile": "dist/.tsbuildinfo",
-    "lib": ["ES2025", "DOM"]
+    "lib": [
+      "ES2025",
+      "DOM"
+    ]
   },
-  "references": [{ "path": "../core" }],
-  "include": ["src"]
+  "include": [
+    "src"
+  ]
 }

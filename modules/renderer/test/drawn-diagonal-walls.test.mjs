@@ -1,15 +1,15 @@
-// How the drawings show what modules/core/test/diagonal-walls.test.mjs checks.
+// How the drawings show what plandl/plandl checks in modules/core/test/diagonal-walls.test.mjs.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { orientSource } from "@plandl/core/internal";
 import { resolvePlan, summarizePlan } from "@plandl/core/internal";
 import { renderSvg } from "@plandl/svg";
-import { parseAny } from "../../core/test/plans.mjs";
+import { parseAny } from "../../../test/plans.mjs";
 const diagonals = (plan) => plan.walls.filter((wall) => wall.start.x !== wall.end.x && wall.start.y !== wall.end.y);
 
 test("the example plan checks clean, keeps its numbers when turned, and draws its triangles and diagonals", () => {
-  const source = readFileSync(new URL("../../../examples/diagonal-walls.plandl.json", import.meta.url), "utf8");
+  const source = readFileSync(new URL("../../../test/plans/diagonal-walls.plandl.json", import.meta.url), "utf8");
   const parsed = parseAny(source);
   const plan = resolvePlan(parsed.document, parsed.diagnostics);
   assert.deepEqual(plan.diagnostics, []);

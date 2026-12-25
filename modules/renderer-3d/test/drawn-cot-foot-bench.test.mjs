@@ -1,4 +1,4 @@
-// How the drawings show what modules/core/test/cot-foot-bench.test.mjs checks.
+// How the drawings show what plandl/plandl checks in modules/core/test/cot-foot-bench.test.mjs.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { FOOT_BENCH_HEIGHT, FURNITURE_HEIGHTS, parsePlan, resolvePlan } from "@plandl/core/internal";

@@ -8,7 +8,7 @@ import { offsetRings, ROOF_BUILD, straightSkeleton, unionOutline } from "@plandl
 import { buildRoofs } from "../dist/roof.js";
 import { triangles } from "../dist/mesh.js";
 import { buildScene, WalkWorld } from "@plandl/3d";
-import { buildingOf, parseAny, resolveAny } from "../../core/test/plans.mjs";
+import { buildingOf, parseAny, resolveAny } from "../../../test/plans.mjs";
 
 const R = (x0, y0, x1, y1) => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
 const P = (...xy) => xy.reduce((points, value, index) => (index % 2 ? [...points.slice(0, -1), { x: points.at(-1), y: value }] : [...points, value]), []);
@@ -148,7 +148,7 @@ function load(path) {
 }
 
 // Every building: the examples, less the plots, and the test houses.
-const EXAMPLES = new URL("../../../examples/", import.meta.url);
+const EXAMPLES = new URL("../../../test/plans/", import.meta.url);
 const isPlot = (url) => /"plot:/.test(readFileSync(url, "utf8"));
 const plans = [
   ...readdirSync(EXAMPLES, { recursive: true })
@@ -203,7 +203,7 @@ test("a single-storey wing leans on the storey above, no higher than its windows
 });
 
 test("a gable roof puts gables on a rectangle's short ends and the L's wing ends", () => {
-  const rect = buildRoofs(load(new URL("../../../examples/three-bedroom-house.plandl.json", import.meta.url)), { type: "GABLE" });
+  const rect = buildRoofs(load(new URL("../../../test/plans/three-bedroom-house.plandl.json", import.meta.url)), { type: "GABLE" });
   assert.equal(rect.regions[0].gables.length, 2);
   assert.ok(rect.surfaces.some((surface) => surface.material === "gable" && surface.positions.length > 0));
   const l = buildRoofs(load(new URL("../dev/plans/l-house.plandl.json", import.meta.url)), { type: "GABLE" });
@@ -326,9 +326,9 @@ test("the scene puts a roof solid on each region, over its storey, carrying the 
 });
 
 test("a placed plan's roof moves onto the site with it", async () => {
-  const { hashOf } = await import("@plandl/cli");
+  const { hashOf } = await import("plandl/node");
   const { resolveLines } = await import("@plandl/core/internal");
-  const house = readFileSync(new URL("../../../examples/two-storey.plandl.json", import.meta.url), "utf8");
+  const house = readFileSync(new URL("../../../test/plans/two-storey.plandl.json", import.meta.url), "utf8");
   const source = ["VERSION 1.0", "PLOT NAME=Lot POINTS=[(0m,0m),(40m,0m),(40m,40m),(0m,40m)]", `BUILDING NAME=House SIZE=[10m,10m] AT=(5m,5m) HASH=${hashOf(house)}`].join("\n") + "\n";
   const site = resolveAny(source, (hash) => (hash === hashOf(house) ? { source: house, origin: "two-storey.plandl" } : { missing: "here" })).plan;
   const { offset } = site.plans[0];
@@ -340,7 +340,7 @@ test("a placed plan's roof moves onto the site with it", async () => {
 });
 
 test("nobody stands on the roof: walking, the floor under the attic is the top storey's ceiling at most", () => {
-  const plan = load(new URL("../../../examples/three-bedroom-house.plandl.json", import.meta.url));
+  const plan = load(new URL("../../../test/plans/three-bedroom-house.plandl.json", import.meta.url));
   const scene = buildScene(plan);
   const roof = scene.solids.find((solid) => solid.surfaces);
   const world = new WalkWorld(scene);
@@ -361,7 +361,7 @@ test("a surface's triangles keep their texture coordinates, less those too thin 
 });
 
 test("the plan's ROOF lines choose each storey's roof; options override them", () => {
-  const plan = load(new URL("../../../examples/two-storey.plandl.json", import.meta.url));
+  const plan = load(new URL("../../../test/plans/two-storey.plandl.json", import.meta.url));
   const model = buildRoofs(plan);
   assert.deepEqual(model.failures, []);
   // The upper storey: TYPE=GABLE PITCH=40 with its left and right walls as gables.

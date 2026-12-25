@@ -1,0 +1,88 @@
+{
+  "version":"1.0",
+  "note":"A small house with a carport beside it, on a plot with the road along its top. The carport stands on the plot, not in the house: a carport object, a roof on posts over its \"size\", open on every side, where one car parks nose to the side away from its \"entrance\". It is placed \"from\" the house's top-left corner, so it stays beside the house whatever house is placed there, and a drive 3m wide is routed to it from a gate as wide.",
+  "plot:Lot":{
+    "points":[[0,0],[18000,0],[18000,16000],[0,16000]],
+    "beyond":"neighbour",
+    "fence:1":{"edge":3,"type":"open","beyond":"road"},
+    "building:House":{"plan":"House","at":[7000,3000],"surround":600},
+    "group:Parking":{
+      "note":"Options: the group Parking offers the carport or a garage, radio buttons in the viewer's Options menu, and check checks both. An object whose key ends in :Parking:Garage is on the plot only when the garage is picked; the carport is the default.",
+      "default":"Carport"
+    },
+    "carport:Carport:Parking:Carport":{
+      "note":"\"anchor\":\"top_right\" puts the carport's top-right corner \"at\" 1m left of the house's top-left corner: a roof 3.5m wide and 6m deep, which the car drives into from the top, the road's side. One car needs at least 3 x 5.5m.",
+      "size":[3500,6000],
+      "from":"House.top_left",
+      "anchor":"top_right",
+      "at":[-1000,0],
+      "entrance":"top"
+    },
+    "building:Garage:Parking:Garage":{
+      "note":"The garage is a building of its own, built to \"plan:Garage\" in this file, at the same corner: wider than the carport, it reaches further left, and the drive is routed to its door.",
+      "plan":"Garage",
+      "from":"House.top_left",
+      "anchor":"top_right",
+      "at":[-1000,0]
+    },
+    "gate:Drive":{"edge":3,"width":3500},
+    "gate:Front":{"edge":3,"width":1000},
+    "path:Driveway:Parking:Carport":{"from":"Drive","to":"Carport","width":3000},
+    "path:Driveway:Parking:Garage":{"from":"Drive","to":"Garage","width":3000},
+    "path:Walk":{"from":"Front","to":"House"},
+    "tree":{"at":[16200,3500],"width":3000,"type":"fruit"}
+  },
+  "plan:House":{
+    "note":"The plan of the plot's building House: a hall, a WC, a living room and a kitchen. Its front door is in the hall's top wall, towards the road.",
+    "grid":{"lines_x":[2200,7200],"lines_y":[2600,6500]},
+    "room:Hall":{"type":"circulation","x":[0,1],"y":[1,2]},
+    "room:WC":{
+      "type":"wc",
+      "x":[0,1],
+      "y":[0,1],
+      "window":{"wall":"bottom","offset":1200,"width":600},
+      "toilet":{
+        "note":"A squat toilet: a pan set in the floor, its hood toward the wall, with 800mm clear round it to squat.",
+        "wall":"right",
+        "offset":1000,
+        "width":450,
+        "type":"squat"
+      },
+      "sink":{"wall":"bottom","offset":300,"width":500,"depth":400}
+    },
+    "room:Living":{
+      "type":"living",
+      "x":[1,2],
+      "y":[1,2],
+      "window:1":{"wall":"top","offset":1500,"width":2000},
+      "window:2":{"wall":"right","offset":1000,"width":1600},
+      "sofa":{"wall":"top","offset":1200,"width":2200},
+      "tv_stand":{"wall":"bottom","offset":1500,"width":1600}
+    },
+    "room:Kitchen":{
+      "type":"kitchen",
+      "x":[1,2],
+      "y":[0,1],
+      "window":{"wall":"bottom","offset":1800,"width":1200},
+      "sink":{"wall":"bottom","offset":600,"width":800},
+      "oven":{"wall":"bottom","offset":3100,"width":600},
+      "fridge":{"wall":"right","offset":0,"width":700},
+      "cabinet":{"wall":"bottom","offset":1400,"width":1700}
+    },
+    "door:outside-Hall":{"between":["outside","Hall"],"side":"top","width":1000,"at":"end"},
+    "door:Hall-WC":{"between":["Hall","WC"],"width":800},
+    "door:Hall-Living":{"between":["Hall","Living"],"width":900},
+    "opening:Living-Kitchen":{"between":["Living","Kitchen"],"width":1600,"at":"end"}
+  },
+  "plan:Garage":{
+    "note":"A single garage: the plan of the plot's building Garage, which stands there when the option Garage is picked. The car parks nose to the back wall and drives in through the sectional door at the top.",
+    "grid":{"lines_x":[3600],"lines_y":[6500]},
+    "room:Garage":{
+      "type":"garage",
+      "x":[0,1],
+      "y":[0,1],
+      "car":{"wall":"bottom","offset":750,"padding":700,"width":2000}
+    },
+    "door:outside-Garage":{"between":["outside","Garage"],"side":"top","width":2500,"at":"center","type":"sectional"}
+  }
+}

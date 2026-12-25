@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { parseLines } from "@plandl/core/internal";
 import { resolvePlan } from "@plandl/core/internal";
 import { dimensionText, parseGridLabels, renderSvg, spreadLabels } from "@plandl/svg";
-import { buildingOf, parseAny, resolveAny } from "../../core/test/plans.mjs";
+import { buildingOf, parseAny, resolveAny } from "../../../test/plans.mjs";
 
 function resolved(text) {
   const parsed = parseAny(text);
@@ -179,10 +179,10 @@ test("the drawing is deterministic", () => {
   assert.equal(renderSvg(house, { grid: true, units: "us", keepGridSpace: true }), renderSvg(house, { grid: true, units: "us", keepGridSpace: true }));
 });
 
-const cli = new URL("../../cli/dist/cli.js", import.meta.url).pathname;
-const example = new URL("../../../examples/open-plan.plandl.json", import.meta.url).pathname;
-const site = new URL("../../../examples/site-three-houses.plandl.json", import.meta.url).pathname;
-const examples = new URL("../../../examples/", import.meta.url).pathname;
+const cli = new URL("../../../node_modules/plandl/dist/plandl.js", import.meta.url).pathname;
+const example = new URL("../../../test/plans/open-plan.plandl.json", import.meta.url).pathname;
+const site = new URL("../../../test/plans/site-three-houses.plandl.json", import.meta.url).pathname;
+const examples = new URL("../../../test/plans/", import.meta.url).pathname;
 
 /** The overall distances a drawing writes, in millimetres to the nearest one, X then Y. */
 function overall(svg) {

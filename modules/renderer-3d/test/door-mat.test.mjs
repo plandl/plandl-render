@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { parsePlan, resolvePlan } from "@plandl/core/internal";
 import { buildScene, WalkWorld } from "@plandl/3d";
-import { resolveAny } from "../../core/test/plans.mjs";
+import { resolveAny } from "../../../test/plans.mjs";
 
 const load = (rooms, storey) => {
   const plan = { grid: { lines_x: [4000, 8000], lines_y: [3000, 6000] } };
@@ -76,7 +76,7 @@ test("walking goes over it as over the bare floor", () => {
 });
 
 test("each house on a plot has its own, moved to where the house stands", () => {
-  const { plan } = resolveAny(readFileSync("examples/house-and-shed.plandl.json", "utf8"));
+  const { plan } = resolveAny(readFileSync("test/plans/house-and-shed.plandl.json", "utf8"));
   const scene = buildScene(plan);
   const found = mats(scene);
   assert.deepEqual(found.map((mat) => mat.id.split("/")[0]).sort(), ["House", "Studio"]);

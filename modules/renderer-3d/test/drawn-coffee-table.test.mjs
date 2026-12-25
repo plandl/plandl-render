@@ -1,4 +1,4 @@
-// How the drawings show what modules/core/test/coffee-table.test.mjs checks.
+// How the drawings show what plandl/plandl checks in modules/core/test/coffee-table.test.mjs.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { COFFEE_TABLE_HEIGHT, FURNITURE_HEIGHTS, furnitureHeight, parseLines, resolvePlan } from "@plandl/core/internal";

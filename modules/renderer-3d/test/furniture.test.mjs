@@ -9,14 +9,14 @@ import { area, buildScene } from "@plandl/3d";
 import { ellipsoid, loft, roller, rounded, shaped } from "../dist/mesh.js";
 import { car } from "../dist/car.js";
 import { LocalFrame } from "../dist/furniture.js";
-import { buildingOf, parseAny, resolveAny } from "../../core/test/plans.mjs";
+import { buildingOf, parseAny, resolveAny } from "../../../test/plans.mjs";
 
 function load(source) {
   const parsed = parseAny(source);
   return resolvePlan(parsed.document, parsed.diagnostics);
 }
 
-const EXAMPLES = new URL("../../../examples/", import.meta.url);
+const EXAMPLES = new URL("../../../test/plans/", import.meta.url);
 const examples = readdirSync(EXAMPLES).filter((name) => name.endsWith(".plandl.json"));
 const bounds = (points) => ({
   x0: Math.min(...points.map((p) => p.x)), x1: Math.max(...points.map((p) => p.x)),
@@ -25,7 +25,7 @@ const bounds = (points) => ({
 
 /** An example, with the plans a site places found in the folder next to it, as plandl check finds them. */
 async function example(name) {
-  const { planFinder } = await import("@plandl/cli");
+  const { planFinder } = await import("plandl/node");
   const { placementOptions } = await import("@plandl/core/internal");
   const path = new URL(name, EXAMPLES).pathname;
   const source = readFileSync(path, "utf8");

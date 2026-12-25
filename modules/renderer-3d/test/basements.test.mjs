@@ -5,9 +5,9 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { parseLines, resolvePlan, SLAB_THICKNESS } from "@plandl/core/internal";
 import { buildScene, WalkWorld } from "@plandl/3d";
-import { buildingOf, parseAny, resolveAny } from "../../core/test/plans.mjs";
+import { buildingOf, parseAny, resolveAny } from "../../../test/plans.mjs";
 
-const source = readFileSync(new URL("../../../examples/basement.plandl.json", import.meta.url), "utf8");
+const source = readFileSync(new URL("../../../test/plans/basement.plandl.json", import.meta.url), "utf8");
 
 function sceneOf(text) {
   const parsed = parseAny(text);
@@ -133,7 +133,7 @@ test("the stair is walked up from the basement's lobby to the entry above, and b
   assert.equal(walker.z, -2700);
 });
 
-const shelter = readFileSync(new URL("../../../examples/shelter.plandl.json", import.meta.url), "utf8");
+const shelter = readFileSync(new URL("../../../test/plans/shelter.plandl.json", import.meta.url), "utf8");
 const within = ({ x, y }, ring) => ring.every((a, k) => { const b = ring[(k + 1) % ring.length]; return (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x) >= 0; }) || ring.every((a, k) => { const b = ring[(k + 1) % ring.length]; return (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x) <= 0; });
 
 test("where a basement reaches past the house the ground lies over it, with no hole and no wall showing", () => {
@@ -195,7 +195,7 @@ test("a garden or terrace on the ground storey over a basement has no balcony's 
   assert.deepEqual(guards(scene).map(({ id }) => id), []);
 });
 
-const garage = new URL("../../../examples/basement-garage.plandl.json", import.meta.url);
+const garage = new URL("../../../test/plans/basement-garage.plandl.json", import.meta.url);
 
 test("a basement garage's ramp slopes from its floor to the land, in a cutting with walls and a drain", () => {
   const alone = sceneOf(buildingOf(garage));

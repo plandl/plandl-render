@@ -1,4 +1,4 @@
-// How the drawings show what modules/core/test/courtyard-garden.test.mjs checks.
+// How the drawings show what plandl/plandl checks in modules/core/test/courtyard-garden.test.mjs.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -7,7 +7,7 @@ import { buildScene } from "@plandl/3d";
 const resolve = (json) => resolveSource(typeof json === "string" ? json : JSON.stringify(json)).plan;
 
 test("the courtyard house: its way in is the front door, its roof is open over the courtyard", () => {
-  const plan = resolve(readFileSync("examples/courtyard-house.plandl.json", "utf8"));
+  const plan = resolve(readFileSync("test/plans/courtyard-house.plandl.json", "utf8"));
   assert.deepEqual(plan.diagnostics, []);
   assert.deepEqual([...enclosedCourtyards(plan).keys()].sort(), ["Garden", "Patio"]);
   const scene = buildScene(plan);

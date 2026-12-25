@@ -1,0 +1,64 @@
+{
+  "version":"1.0",
+  "plan:House":{
+    "note":"Garages and garage doors: three garages in a row, one kind of garage door each, behind a workshop.",
+    "grid":{"lines_x":[3600,7200,13600],"lines_y":[6600,8600]},
+    "room:Sectional":{
+      "note":"\"type\":\"garage\" is a room with walls where a car parks: at least 3.2 x 6m inside for one car.",
+      "label":"Sectional door",
+      "type":"garage",
+      "x":[0,1],
+      "y":[0,1],
+      "car":{
+        "note":"A car parks nose to its wall and drives in from the side away from it. It keeps 700mm beside its doors and across its nose; \"padding\" leaves that walk across the nose, here past the landing of the door to the workshop.",
+        "wall":"top",
+        "offset":750,
+        "padding":850,
+        "width":2000
+      }
+    },
+    "room:Roller":{
+      "label":"Roller door",
+      "type":"garage",
+      "x":[1,2],
+      "y":[0,1],
+      "car":{"wall":"top","offset":850,"padding":850,"width":1800,"depth":4200}
+    },
+    "room:Double":{
+      "label":"Tilt door, two cars",
+      "type":"garage",
+      "x":[2,3],
+      "y":[0,1],
+      "car:1":{"wall":"top","offset":700,"padding":850,"width":2000},
+      "car:2":{"wall":"top","offset":3800,"padding":850,"width":1800,"depth":4700}
+    },
+    "room:Workshop":{
+      "type":"utility",
+      "x":[0,3],
+      "y":[1,2],
+      "window:1":{"wall":"top","offset":1500,"width":1200},
+      "window:2":{"wall":"top","offset":10500,"width":1200},
+      "cabinet":{"wall":"top","offset":3600,"width":2400}
+    },
+    "door:outside-Sectional":{
+      "note":"A garage door opens overhead, so it has no hinge and sweeps no floor: the drawing shows it shut on the inside face and, dashed, where it lies open. \"type\":\"sectional\" folds up in panels under the ceiling, \"type\":\"roller\" rolls up onto a drum over the opening, and \"type\":\"tilt\" swings up in one piece. One car needs 2400mm, two 4800mm.",
+      "between":["outside","Sectional"],
+      "side":"bottom",
+      "width":2500,
+      "at":"center",
+      "type":"sectional"
+    },
+    "door:outside-Roller":{"between":["outside","Roller"],"side":"bottom","width":2500,"at":"center","type":"roller"},
+    "door:outside-Double":{"between":["outside","Double"],"side":"bottom","width":4800,"at":"center","type":"tilt"},
+    "door:outside-Workshop":{
+      "note":"Ordinary hinged doors (\"type\":\"hinged\", the default) lead from each garage into the workshop and out of it.",
+      "between":["outside","Workshop"],
+      "side":"top",
+      "width":900,
+      "at":"center"
+    },
+    "door:Sectional-Workshop":{"between":["Sectional","Workshop"],"width":800,"at":"end"},
+    "door:Roller-Workshop":{"between":["Roller","Workshop"],"width":800,"at":"end"},
+    "door:Double-Workshop":{"between":["Double","Workshop"],"width":800,"at":"center"}
+  }
+}
