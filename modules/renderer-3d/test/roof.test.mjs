@@ -481,3 +481,30 @@ ROOM NAME=Bed TYPE=BEDROOM X=[0,2] Y=[0,3]
   assert.equal(posts.length, 4);
   assert.ok(posts.every((solid) => solid.top === 2550));
 });
+
+test("two slanted walls almost in line, one above the other, leave no roof running out between them", () => {
+  // The upper storey's corner is cut 50mm longer than the ground storey's: the walls are 13mm apart after 1.5m. A wedge
+  // of the lower roof between them ran 50m out of the house, and the camera stood back to take it in.
+  const plan = resolveAny(JSON.stringify({ version: "1.0", "plan:House": {
+    grid: { lines_x: [1500, 4000, 4050, 9000], lines_y: [2500, 4000, 8000] },
+    "storey:Ground": {
+      level: 0,
+      "room:Study": { type: "office", x: [1, 2], y: [0, 2], merge: ["Nook"] },
+      "room:Nook": { x: [0, 1], y: [1, 2], half: "top_right" },
+      "room:Living": { type: "living", x: [0, 2], y: [2, 3] },
+      "room:Kitchen": { type: "kitchen", x: [2, 4], y: [0, 3] }
+    },
+    "storey:Upper": {
+      level: 1,
+      "room:Corner": { x: [0, 3], y: [0, 2], half: "top_right" },
+      "room:Bedroom": { type: "bedroom", x: [0, 3], y: [2, 3], merge: ["Corner"] },
+      "room:Guest": { type: "bedroom", x: [3, 4], y: [0, 3] }
+    }
+  } })).plan;
+  const roofs = buildRoofs(plan);
+  assert.deepEqual(roofs.failures, []);
+  assert.deepEqual(roofs.regions.map((region) => region.storey), [0, 1]);
+  // The house is 9 x 8m, and its eaves stand out 750mm from its grid lines.
+  const points = buildScene(plan).solids.filter((solid) => solid.kind === "roof").flatMap((solid) => solid.footprint);
+  assert.ok(points.every(({ x, y }) => x > -751 && x < 9751 && y > -751 && y < 8751), JSON.stringify(points));
+});
