@@ -1,6 +1,6 @@
 # AGENTS.md
 
-This repository draws floor plans written in PlanDL. The language, its checker and the `plandl` CLI are in [plandl/plandl](https://github.com/plandl/plandl); the site, its documentation and the example plans are in [plandl.org](https://github.com/plandl/plandl.org). It is MIT-licensed.
+This repository draws floor plans written in PlanDL. The language, its checker and the `plandl` CLI are in [plandl/plandl](https://github.com/plandl/plandl); the documentation and the example plans are on [plandl.org](https://plandl.org), whose repository, plandl/plandl.org, is private. It is MIT-licensed.
 
 ## Repository structure
 
