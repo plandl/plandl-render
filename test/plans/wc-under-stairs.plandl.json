@@ -3,12 +3,23 @@
   "plan:House":{
     "note":"A WC under the upper flight of a U stair, and a washing machine under its landing. The grid has a line down the middle of the stair, x line 1, so rooms can take the half under the upper flight.",
     "grid":{"lines_x":[1150,2300,3500,8400],"lines_y":[1900,5500,8200]},
-    "gridline:WCEnd":{"note":"Behind the toilet, where the stair comes down to about 1500 mm.","y":4100},
-    "gridline:Middle":{"note":"Between the bedrooms upstairs.","y":4300},
+    "gridline:WCEnd":{
+      "note":"Behind the toilet, where the stair comes down to about 1500 mm.",
+      "y":4100
+    },
+    "gridline:Middle":{
+      "note":"Between the bedrooms upstairs.",
+      "y":4300
+    },
     "storey:Ground":{
+      "level":0,
       "height":3000,
       "room:Hall":{"type":"circulation","x":[0,3],"y":[0,1],"merge":["HallBack"]},
-      "room:HallBack":{"x":[2,3],"y":[1,2],"hooks":{"wall":"right","offset":1200,"width":1000}},
+      "room:HallBack":{
+        "x":[2,3],
+        "y":[1,2],
+        "hooks":{"wall":"right","offset":1200,"width":1000}
+      },
       "stair:Stair":{
         "note":"Up from the hall along the outer wall, round the landing, and back toward the front over the WC.",
         "x":[0,2],
@@ -57,8 +68,15 @@
       "opening:Hall-Living":{"between":["Hall","Living"],"width":1200,"at":"start"}
     },
     "storey:Upper":{
+      "level":1,
       "height":2700,
-      "room:Landing":{"type":"circulation","x":[0,3],"y":[0,1],"merge":["LandingBack"],"window":{"wall":"bottom","offset":1200,"width":1000}},
+      "room:Landing":{
+        "type":"circulation",
+        "x":[0,3],
+        "y":[0,1],
+        "merge":["LandingBack"],
+        "window":{"wall":"bottom","offset":1200,"width":1000}
+      },
       "room:LandingBack":{"x":[2,3],"y":[1,2]},
       "room:Bathroom":{
         "type":"bathroom",

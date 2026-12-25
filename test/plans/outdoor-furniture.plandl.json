@@ -8,7 +8,8 @@
     "building:House":{"plan":"House","at":[3000,3000],"surround":600},
     "carport:Carport":{
       "note":"A car parks in a carport nose to the side away from its way in: here it drives in from the road, at the bottom.",
-      "size":[3600,6000],
+      "width":3600,
+      "depth":6000,
       "from":"House.bottom_right",
       "at":[1500,0]
     },
@@ -18,7 +19,8 @@
     "path:2":{"from":"Drive","to":"Carport","width":3000},
     "pool:Pool":{
       "note":"A pool is placed as a building is: its \"size\" is the water, with a 1.2m deck paved all round it. \"steps\":\"start\" puts entry steps across its left end. Placed \"from\" the house's top-left corner, 2m behind it, it moves with the house.",
-      "size":[7000,4000],
+      "width":7000,
+      "depth":4000,
       "from":"House.top_left",
       "at":[0,2000],
       "steps":"start"
@@ -26,7 +28,8 @@
     "pool:Plunge":{
       "note":"A plunge pool, 2.5m square, with no \"steps\": it has a ladder instead.",
       "label":"Plunge pool",
-      "size":[2500,2500],
+      "width":2500,
+      "depth":2500,
       "from":"Pool.bottom_right",
       "at":[1500,0],
       "entrance":"left"

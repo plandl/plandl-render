@@ -52,12 +52,12 @@ test("you walk from the hall across the floor to the foot, up, and round to the 
 test("a room under a short last flight has the upper floor as its ceiling in front of it, and full walls there", () => {
   const under = { version: "1.0", "plan:House": {
     grid: { lines_x: [1150, 2300, 6000], lines_y: [1600, 5400] },
-    "storey:Ground": {
+    "storey:Ground": { level: 0,
       height: 2800, "room:Hall": { x: [0, 3], y: [0, 1] }, "room:Side": { x: [2, 3], y: [1, 2] },
       "stair:Stair": { x: [0, 2], y: [1, 2], up: "top", shape: "u", turn: "right", last: 1100 }, "room:Store": { type: "storage", x: [1, 2], y: [1, 2] },
       "opening:Hall-Stair": { between: ["Hall", "Stair"], width: 900, at: "start" }, "door:Hall-Store": { between: ["Hall", "Store"], width: 750 }
     },
-    "storey:Upper": { height: 2700, "room:Landing": { x: [0, 3], y: [0, 1] }, "room:Up": { x: [2, 3], y: [1, 2] }, "opening:Landing-Stair": { between: ["Landing", "Stair"], width: 2200 } }
+    "storey:Upper": { level: 1, height: 2700, "room:Landing": { x: [0, 3], y: [0, 1] }, "room:Up": { x: [2, 3], y: [1, 2] }, "opening:Landing-Stair": { between: ["Landing", "Stair"], width: 2200 } }
   } };
   const { plan: resolved } = resolveSource(JSON.stringify(under));
   assert.deepEqual(resolved.diagnostics.filter(({ severity }) => severity === "error"), []);

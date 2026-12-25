@@ -10,7 +10,7 @@ const sceneOf = ({ stair, width, ground = {}, upper = {} }) => {
     version: "1.0",
     "plan:House": {
       grid: { lines_x: [width, 6000], lines_y: [1600, 5400] },
-      "storey:Ground": {
+      "storey:Ground": { level: 0,
         height: 2800,
         "room:Hall": { type: "circulation", x: [0, 2], y: [0, 1], merge: ["Side"] },
         "room:Side": { x: [1, 2], y: [1, 2] },
@@ -19,7 +19,7 @@ const sceneOf = ({ stair, width, ground = {}, upper = {} }) => {
         "opening:Foot": { between: ["Hall", "Stair"], side: "bottom", width: 900, at: "start" },
         ...ground
       },
-      "storey:Upper": {
+      "storey:Upper": { level: 1,
         height: 2700,
         "room:Landing": { type: "circulation", x: [0, 2], y: [0, 1], merge: ["Gallery"] },
         "room:Gallery": { x: [1, 2], y: [1, 2] },
@@ -121,12 +121,12 @@ test("a room under the upper flight has its wall beside the lower one, and the u
     version: "1.0",
     "plan:House": {
       grid: { lines_x: [1150, 2300, 6000], lines_y: [1600, 5400] },
-      "storey:Ground": {
+      "storey:Ground": { level: 0,
         height: 2800, "room:Hall": { type: "circulation", x: [0, 3], y: [0, 1] }, ...cells, "room:Living": { type: "living", x: [2, 3], y: [1, 2] },
         "stair:Stair": { x: [0, 2], y: [1, 2], up: "top", ...U.stair },
         "opening:Foot": { between: ["Hall", "Stair"], width: 900, at: "start" }
       },
-      "storey:Upper": { height: 2700, "room:Landing": { type: "circulation", x: [0, 3], y: [0, 1] }, "opening:Head": { between: ["Landing", "Stair"], width: 900, at: "end" } }
+      "storey:Upper": { level: 1, height: 2700, "room:Landing": { type: "circulation", x: [0, 3], y: [0, 1] }, "opening:Head": { between: ["Landing", "Stair"], width: 900, at: "end" } }
     }
   }));
   assert.deepEqual(plan.diagnostics.filter(({ severity }) => severity === "error"), []);

@@ -627,7 +627,7 @@ function shower(width: number, height: number): string {
 
 /**
  * A shaped shower tray, drawn with its closed end at x = 0: the corner it stands in, or for WALK_IN the end away from
- * the open entry. QUADRANT has a curved sliding door, PENTAGON a door on the diagonal, CORNER two sliding doors that
+ * the open entry. QUADRANT has a curved sliding door, PENTAGON a door on the diagonal, CORNER_ENTRY two sliding doors that
  * meet at the outer corner, each front half panel and half door; WALK_IN a fixed screen along the front up to the entry.
  */
 function shapedShower(furniture: ResolvedFurniture, partitions: readonly ResolvedPartition[]): string {
@@ -662,7 +662,7 @@ function shapedShower(furniture: ResolvedFurniture, partitions: readonly Resolve
     const [x2, y2] = along(0.8);
     body.push(line(x1, y1, x2, y2, glass));
     body.push(drain((width - cut) * 0.6, (depth - cut) * 0.6));
-  } else if (shape === "CORNER") {
+  } else if (shape === "CORNER_ENTRY") {
     body.push(rect(0, 0, width, depth));
     // Each front side: a fixed panel from the wall, and a door sliding past it to the outer corner.
     const panel = inset * 0.5;

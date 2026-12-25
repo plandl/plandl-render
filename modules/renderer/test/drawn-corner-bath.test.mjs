@@ -14,7 +14,7 @@ function resolve(source) {
 
 test("the drawing curves or cuts the front", () => {
   const svg = (shape) => renderSvg(resolve(bathroom(`BATHTUB WALL=Bath_TOP OFFSET=0 WIDTH=1.4m ${shape}`)), { labels: false }).match(/<g data-furniture="BATHTUB".*?<\/g>/)[0];
-  assert.match(svg("QUADRANT=START"), /data-shape="QUADRANT".*M 0 0 H 1400 V 420 A 980 980 0 0 1 420 1400 H 0 Z/);
-  assert.match(svg("PENTAGON=START"), /data-shape="PENTAGON".*M 0 0 H 1400 V 630 L 630 1400 H 0 Z/);
-  assert.match(svg("PENTAGON=END"), /matrix\(-1 0 0 1 1400 0\)/);
+  assert.match(svg("SHAPE=QUADRANT CORNER=START"), /data-shape="QUADRANT".*M 0 0 H 1400 V 420 A 980 980 0 0 1 420 1400 H 0 Z/);
+  assert.match(svg("SHAPE=PENTAGON CORNER=START"), /data-shape="PENTAGON".*M 0 0 H 1400 V 630 L 630 1400 H 0 Z/);
+  assert.match(svg("SHAPE=PENTAGON CORNER=END"), /matrix\(-1 0 0 1 1400 0\)/);
 });

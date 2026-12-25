@@ -78,7 +78,8 @@
         "wall":"top",
         "offset":0,
         "width":1400,
-        "quadrant":"start"
+        "shape":"quadrant",
+        "corner":"start"
       },
       "bidet":{
         "note":"Beside it a wall-hung bidet, \"type\":\"wall_hung\", and a toilet, as far apart as the floor-standing pair. A wall-hung toilet stands out from the wall on a box with its cistern; \"boxed\":true puts the bidet on one too, to line them up.",
@@ -103,7 +104,8 @@
         "offset":800,
         "width":1500,
         "depth":1000,
-        "pentagon":"end"
+        "shape":"pentagon",
+        "corner":"end"
       },
       "sink":{"wall":"bottom","offset":1400,"width":600,"depth":450}
     },

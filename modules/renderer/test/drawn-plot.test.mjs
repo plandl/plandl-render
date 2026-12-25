@@ -33,7 +33,7 @@ const socket = (resolved, name) => resolved.sockets.find((candidate) => candidat
 const box = ({ minX, minY, maxX, maxY }) => [minX, minY, maxX, maxY];
 
 test("a plot spec is drawn: its land, the fence with its gates, the paths, empty sockets dashed with their size, and each building", () => {
-  const svg = renderSvg(resolve(lot("GATE NAME=Front EDGE=1", `BUILDING NAME=House SIZE=[10m,8m] AT=(10m,8m) HASH=${houseHash}`, "BUILDING NAME=Shed SIZE=[3m,2m] AT=(24m,16m)", "PATH FROM=Front TO=House", "PATH FROM=Front TO=Shed", "TREE AT=(3m,20m) WIDTH=4m")));
+  const svg = renderSvg(resolve(lot("GATE NAME=Front EDGE=1", `BUILDING NAME=House WIDTH=10m DEPTH=8m AT=(10m,8m) HASH=${houseHash}`, "BUILDING NAME=Shed WIDTH=3m DEPTH=2m AT=(24m,16m)", "PATH FROM=Front TO=House", "PATH FROM=Front TO=Shed", "TREE AT=(3m,20m) WIDTH=4m")));
   assert.match(svg, /<svg/);
   assert.match(svg, /3 m × 2 m/);
   assert.doesNotMatch(svg, /NaN/);
@@ -54,7 +54,7 @@ test("a BUILDING takes the plan written in the same file, in its PLAN section, a
   assert.equal(placed.hash, hashOf(section.source));
   assert.equal(section.source, `VERSION 1.0\n${house.split("\n").filter((line) => !line.startsWith("VERSION")).join("\n").trimEnd()}\n`);
   // The same house placed by HASH stands in the same place.
-  const byHash = resolve(lot("GATE NAME=Front EDGE=1 OFFSET=14m WIDTH=1m", `BUILDING NAME=House SIZE=[5m,5m] AT=(10m,6m) HASH=${houseHash}`, "PATH FROM=Front TO=House"));
+  const byHash = resolve(lot("GATE NAME=Front EDGE=1 OFFSET=14m WIDTH=1m", `BUILDING NAME=House WIDTH=5m DEPTH=5m AT=(10m,6m) HASH=${houseHash}`, "PATH FROM=Front TO=House"));
   assert.deepEqual(box(socket(resolved, "House").bounds), box(socket(byHash, "House").bounds));
   assert.ok(renderSvg(resolved).includes("Living"));
 });

@@ -68,7 +68,7 @@ export interface ViewerHandle extends PlanViewHandle {
   /** Shows another plan (and the plans it places) in the same viewer, keeping the view where it can. */
   setSource(source: string, placed?: PlacedPlans): void;
   /**
-   * Changes the plan shown by a JSON Merge Patch (RFC 7386: the part of the plan that changes, null to delete) and shows
+   * Changes the plan shown by a JSON Merge Patch (RFC 7396: the part of the plan that changes, null to delete) and shows
    * the changed plan; the result says what changed, object by object. When the plan or the patch is not JSON, the plan
    * stays as it is and the result has no source.
    */

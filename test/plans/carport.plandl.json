@@ -12,7 +12,8 @@
     },
     "carport:Carport:Parking:Carport":{
       "note":"\"anchor\":\"top_right\" puts the carport's top-right corner \"at\" 1m left of the house's top-left corner: a roof 3.5m wide and 6m deep, which the car drives into from the top, the road's side. One car needs at least 3 x 5.5m.",
-      "size":[3500,6000],
+      "width":3500,
+      "depth":6000,
       "from":"House.top_left",
       "anchor":"top_right",
       "at":[-1000,0],

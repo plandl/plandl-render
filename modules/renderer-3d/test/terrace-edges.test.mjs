@@ -60,8 +60,8 @@ test("a railing stands on the floor, in its material, and stops whoever walks in
 test("a balcony keeps its guard where no railing is written", () => {
   const plan = (balcony) => sceneOf({ "plan:House": {
     grid: { lines_x: [4000, 6400], lines_y: [1500, 6000] },
-    "storey:Ground": { height: 3000, "room:Hall": { x: [0, 1], y: [1, 2], "door:1": { wall: "left", offset: 1000, width: 900 } }, "stair:Stair": { x: [1, 2], y: [1, 2], up: "top", shape: "u", turn: "left" }, "opening:Hall-Stair": { between: ["Hall", "Stair"], width: 900, at: "start" } },
-    "storey:Upper": { height: 3000, "room:Landing": { x: [0, 1], y: [1, 2] }, "opening:Landing-Stair": { between: ["Landing", "Stair"], width: 900, at: "start" }, "terrace:Balcony": { x: [0, 1], y: [0, 1], ...balcony }, "door:Landing-Balcony": { between: ["Landing", "Balcony"], width: 900 } }
+    "storey:Ground": { level: 0, height: 3000, "room:Hall": { x: [0, 1], y: [1, 2], "door:1": { wall: "left", offset: 1000, width: 900 } }, "stair:Stair": { x: [1, 2], y: [1, 2], up: "top", shape: "u", turn: "left" }, "opening:Hall-Stair": { between: ["Hall", "Stair"], width: 900, at: "start" } },
+    "storey:Upper": { level: 1, height: 3000, "room:Landing": { x: [0, 1], y: [1, 2] }, "opening:Landing-Stair": { between: ["Landing", "Stair"], width: 900, at: "start" }, "terrace:Balcony": { x: [0, 1], y: [0, 1], ...balcony }, "door:Landing-Balcony": { between: ["Landing", "Balcony"], width: 900 } }
   } });
   const kinds = (scene) => railings(scene).map(({ material, bottom, top }) => `${material} ${bottom} ${top}`).sort();
   assert.deepEqual(kinds(plan({})), ["railing 3000 4000", "railing 3000 4000", "railing 3000 4000"]);
@@ -108,7 +108,7 @@ test("a wall on a terrace is finished as the outer walls are: 2m high in the ope
   assert.ok(head.top > wall.top && head.surfaces.length > 0);
   const { "terrace:Deck": deck, ...rest } = rooms({ partition: side });
   const { grid, ...ground } = { ...rest, "terrace:Deck": deck };
-  const under = outside(sceneOf({ "plan:House": { grid, "storey:G": { height: 3000, ...ground }, "storey:U": { "room:Up": { x: [0, 1], y: [0, 2] } } } }));
+  const under = outside(sceneOf({ "plan:House": { grid, "storey:G": { level: 0, height: 3000, ...ground }, "storey:U": { level: 1, "room:Up": { x: [0, 1], y: [0, 2] } } } }));
   assert.equal(under.length, 1);
   assert.ok(under[0].top > 2600);
 });
@@ -117,7 +117,7 @@ test("a wall takes the place of a balcony's guard, and stops whoever walks, free
   const balcony = (terrace) => {
     const { grid, ...upstairs } = rooms(terrace);
     delete upstairs["door:outside-Hall"];
-    return sceneOf({ "plan:House": { grid, "storey:G": { height: 3000, "room:Low": { x: [0, 1], y: [1, 2] } }, "storey:U": upstairs } });
+    return sceneOf({ "plan:House": { grid, "storey:G": { level: 0, height: 3000, "room:Low": { x: [0, 1], y: [1, 2] } }, "storey:U": { level: 1, ...upstairs } } });
   };
   assert.equal(railings(balcony({})).length, 3);
   const walled = balcony({ partition: { wall: "left", offset: 0, width: 2500 } });
