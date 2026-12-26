@@ -58,3 +58,17 @@ test("a BUILDING takes the plan written in the same file, in its PLAN section, a
   assert.deepEqual(box(socket(resolved, "House").bounds), box(socket(byHash, "House").bounds));
   assert.ok(renderSvg(resolved).includes("Living"));
 });
+
+test("a path to a terrace ends at an arrow pointing in at its steps, one arrow where two paths meet", () => {
+  const resolved = resolve(withPlan());
+  const arrows = (paths) => (renderSvg({ ...resolved, paths }).match(/class="plandl-entrance"/g) ?? []).length;
+  const [walk] = resolved.paths;
+  // The ends as @plandl/core gives them for "to":"House.Deck" and "from":"House.Deck.left".
+  const garden = { ...walk, name: "Garden", to: "House.Deck", points: [{ x: 30000, y: 18000 }, { x: 24000, y: 18000 }] };
+  const swim = { ...walk, name: "Swim", from: "House.Deck_LEFT", to: "House", points: [{ x: 20000, y: 20000 }, { x: 18000, y: 20000 }] };
+  assert.equal(arrows([walk]), 1);
+  assert.equal(arrows([walk, garden]), 2);
+  assert.equal(arrows([walk, garden, swim]), 3);
+  assert.equal(arrows([walk, garden, { ...garden, name: "Garden2" }]), 2);
+  assert.doesNotMatch(renderSvg({ ...resolved, paths: [walk, garden, swim] }), /NaN/);
+});
