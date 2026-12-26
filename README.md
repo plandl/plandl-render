@@ -30,7 +30,7 @@ npm run try -- ../plandl
 
 ## History
 
-Until December 2026 this was part of plandl/plandl. Each commit from before then names the one it was made from, in [plandl-archive](https://github.com/plandl/plandl-archive), in its `Original-commit` line.
+Until December 2026 this was part of plandl/plandl. Each commit from before then names the one it was made from in its `Original-commit` line. Those are in plandl/plandl-archive, which is private.
 
 ## License
 
