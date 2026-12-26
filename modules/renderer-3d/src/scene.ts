@@ -292,8 +292,9 @@ export interface Entrance {
   /** How wide it is, mm. */
   width: number;
   /**
-   * How fitting it is as the way in, most first: a door a walkway or gate leads to before one nothing leads to, a door
-   * from a hall before one from another room, a door before an opening, and a garage door or one onto a carport last.
+   * How fitting it is as the way in, most first: a gate, one a path starts at before another; then the house's door
+   * marked `"entrance":true`; then a door from a hall before one from another room, a door before an opening, and a
+   * garage door or one onto a carport last.
    */
   rank: number;
 }
@@ -1471,8 +1472,11 @@ export interface SceneOptions {
   roof?: RoofOptions | false;
 }
 
-/** The ranks Entrance.rank adds up. */
-const ENTRANCE_RANK = { walkway: 4, gate: 2, hall: 1, opening: -1, carport: -2, garage: -4 } as const;
+/**
+ * The ranks Entrance.rank adds up, but for `marked`: a door marked `"entrance":true` has that rank whatever else it is,
+ * above a house's every other way in (at most 1, a hall's door to the outside) and below a gate.
+ */
+const ENTRANCE_RANK = { marked: 1.5, walkway: 4, gate: 2, hall: 1, opening: -1, carport: -2, garage: -4 } as const;
 
 /**
  * The ways into a plan's house from outside, on its first storey (`part`, at `elevation`): each door and opening that
@@ -1498,7 +1502,7 @@ function entrancesOf(plan: ResolvedPlan, part: ResolvedPlan, elevation: number):
     const x = (opening.start.x + opening.end.x) / 2;
     const y = (opening.start.y + opening.end.y) / 2;
     const terrace = terraces.get(outdoor);
-    const rank = (outdoor === "OUTSIDE" ? 0 : -1) + (indoor.roomType === "CIRCULATION" ? ENTRANCE_RANK.hall : 0)
+    const rank = opening.entrance ? ENTRANCE_RANK.marked : (outdoor === "OUTSIDE" ? 0 : -1) + (indoor.roomType === "CIRCULATION" ? ENTRANCE_RANK.hall : 0)
       + (opening.type === "OPENING" ? ENTRANCE_RANK.opening : 0) + (terrace?.terraceType === "CARPORT" ? ENTRANCE_RANK.carport : 0)
       + (opening.overhead || indoor.roomType === "GARAGE" ? ENTRANCE_RANK.garage : 0);
     found.push({ id: `door@${opening.location.line}`, x, y, z: elevation, out, width: opening.width, rank, order });
@@ -1573,13 +1577,16 @@ function eavesLights(region: RoofRegion, surfaces: RoofSurface[], storey: number
   }));
 }
 
-/** A house's front door: the most fitting of its ways in (Entrance.rank) that is a door, not an opening or a garage door. */
+/**
+ * A house's front door: the most fitting of its ways in (Entrance.rank) that is a door, not an opening, a garage door or,
+ * unless it is marked `"entrance":true`, a door into a garage.
+ */
 function frontDoor(part: ResolvedPlan, entrances: readonly Entrance[]): { entrance: Entrance; opening: ResolvedOpening } | undefined {
   const rooms = new Map(part.rooms.map((room) => [room.name, room]));
   for (const entrance of entrances) {
     const line = Number(/^door@(\d+)$/.exec(entrance.id)?.[1]);
     const opening = part.openings.find((candidate) => candidate.location.line === line && candidate.type === "DOOR");
-    if (opening && !opening.overhead && rooms.get(opening.room)?.roomType !== "GARAGE") return { entrance, opening };
+    if (opening && (opening.entrance || !opening.overhead && rooms.get(opening.room)?.roomType !== "GARAGE")) return { entrance, opening };
   }
   return undefined;
 }
