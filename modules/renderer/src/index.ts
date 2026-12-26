@@ -1085,6 +1085,18 @@ function plotPoints(plan: ResolvedPlan): Point[] {
   ];
 }
 
+/** How long the arrow at a way in is, mm. */
+const ARROW_SIZE = 450;
+
+/** Where the paths to terraces end (House.Deck, House.Deck_LEFT), and the way out from there: a path's last piece is square to the edge. */
+function terraceEnds(plan: ResolvedPlan): Array<{ at: Point; out: Point }> {
+  return (plan.paths ?? []).flatMap(({ from, to, points }) => [[from, points[0], points[1]], [to, points.at(-1), points.at(-2)]] as const).flatMap(([name, at, before]) => {
+    if (!name.includes(".") || !at || !before) return [];
+    const length = Math.hypot(before.x - at.x, before.y - at.y);
+    return [{ at, out: { x: (before.x - at.x) / length, y: (before.y - at.y) / length } }];
+  });
+}
+
 /**
  * The plot's land: what lies past each edge, the lawn inside the fence, the paving round the sockets and the paths,
  * and each socket nothing is plugged into, dashed, with its name and its way in.
@@ -1115,14 +1127,16 @@ function plotGround(plan: ResolvedPlan, frame: Frame, nameSize: number): string 
     output.push(text({ x: middle.x, y: middle.y - nameSize * 1.3 }, frame, size, nameSize * 0.75));
     output.push("</g>");
   }
-  // Each socket's way in: a small arrow pointing in at its entrance.
-  for (const socket of sockets) {
-    const out = socket.entrance.side === "BOTTOM" ? { x: 0, y: -1 } : socket.entrance.side === "TOP" ? { x: 0, y: 1 } : socket.entrance.side === "LEFT" ? { x: -1, y: 0 } : { x: 1, y: 0 };
-    const at = socket.entrance.point;
-    const size = 450;
+  // The ways in: a small arrow pointing in at each socket's entrance, and at each terrace a path leads to.
+  const arrows = sockets.map((socket) => ({
+    at: socket.entrance.point,
+    out: socket.entrance.side === "BOTTOM" ? { x: 0, y: -1 } : socket.entrance.side === "TOP" ? { x: 0, y: 1 } : socket.entrance.side === "LEFT" ? { x: -1, y: 0 } : { x: 1, y: 0 }
+  }));
+  for (const { at, out } of terraceEnds(plan)) if (!arrows.some((arrow) => Math.hypot(arrow.at.x - at.x, arrow.at.y - at.y) < ARROW_SIZE)) arrows.push({ at, out });
+  for (const { at, out } of arrows) {
     const tip = { x: at.x + out.x * 60, y: at.y + out.y * 60 };
-    const back = { x: at.x + out.x * (size + 60), y: at.y + out.y * (size + 60) };
-    const side = { x: -out.y * size * 0.5, y: out.x * size * 0.5 };
+    const back = { x: at.x + out.x * (ARROW_SIZE + 60), y: at.y + out.y * (ARROW_SIZE + 60) };
+    const side = { x: -out.y * ARROW_SIZE * 0.5, y: out.x * ARROW_SIZE * 0.5 };
     output.push(`<g class="plandl-entrance">${polygon([tip, { x: back.x + side.x, y: back.y + side.y }, { x: back.x - side.x, y: back.y - side.y }], frame, 'fill="#975a16" stroke="none"')}</g>`);
   }
   output.push("</g>");
