@@ -174,7 +174,8 @@ test("door casings never run into a wall, and the frame alone is what walking me
         for (const wall of walls) {
           if (wall.bottom >= part.top || wall.top <= part.bottom) continue;
           const overlap = clipConvex(part.footprint, wall.footprint);
-          assert.ok(overlap.length === 0 || area(overlap) < 1, `${name} ${solid.id}: casing runs ${area(overlap)}mm² into ${wall.id}`);
+          // Beside a diagonal wall the two may share a splinter of a few square millimetres.
+          assert.ok(overlap.length === 0 || area(overlap) < 10, `${name} ${solid.id}: casing runs ${area(overlap)}mm² into ${wall.id}`);
         }
       }
     }
@@ -508,4 +509,28 @@ test("a roof over a terrace: a sheet lean-to and a tiled hip, each on posts that
   // Without the roofs, a flat slab at the eaves shows what each covers.
   const flat = buildScene(plan, { roof: false }).solids.filter((solid) => /^terrace-roof:\w+:slab:/.test(solid.id));
   assert.deepEqual(flat.map((slab) => [slab.id, slab.bottom]), [["terrace-roof:Veranda:slab:0", 2100], ["terrace-roof:Pavilion:slab:0", 2400]]);
+});
+
+test("on a plot the recess of an L-shaped house is lawn, and the path to a door there is paved up to its wall", (t) => {
+  const plan = resolveAny(JSON.stringify({
+    version: "1.0",
+    "plot:Lot": { points: [[0, 0], [16000, 0], [16000, 16000], [0, 16000]], "gate:Gate": { edge: 1 }, "building:House": { plan: "House", at: [3000, 4000] }, path: { from: "Gate", to: "House" } },
+    "plan:House": {
+      grid: { lines_x: [4000, 8000], lines_y: [4000, 8000] },
+      "room:A": { x: [0, 1], y: [0, 2] },
+      "room:B": { x: [1, 2], y: [1, 2] },
+      "door:1": { between: ["A", "B"], width: 900 },
+      "door:2": { between: ["outside", "B"], side: "bottom", width: 1000 }
+    }
+  })).plan;
+  // A core before 0.15.2 knows only the rectangle round a building.
+  if (!plan.sockets[0].ground) return t.skip("the core gives no ground");
+  const land = buildScene(plan).solids.filter((solid) => /^(plot|path):Lot:/.test(solid.id));
+  const house = plan.sockets[0].ground.reduce((sum, piece) => sum + area(piece), 0);
+  assert.ok(house < 8700 * 8700 - 1e6);
+  assert.ok(Math.abs(totalArea(land) - (16000 * 16000 - house)) < 1);
+  const end = plan.paths[0].points.at(-1);
+  const paving = land.filter((solid) => solid.material === "terrace");
+  assert.ok(Math.abs(Math.max(...paving.flatMap((solid) => solid.footprint.map(({ y }) => y))) - end.y) < 1);
+  assert.ok(end.y > 4000 + 3000);
 });

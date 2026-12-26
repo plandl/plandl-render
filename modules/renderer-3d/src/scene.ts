@@ -2656,7 +2656,15 @@ function sceneOn(plan: ResolvedPlan, options: SceneOptions, land: number): Scene
     ];
     // A raised building stands on the lawn, which goes on under it and into its corners, unless a basement is dug there.
     const onLawn = new Set((plan.plans ?? []).filter(({ plan: child }) => isRaised(child) && groundHoles(child).length === 0).map(({ name }) => name));
-    const taken = sockets.filter((socket) => !onLawn.has(socket.name)).map((socket) => rectangle(socket.bounds.minX, socket.bounds.minY, socket.bounds.maxX, socket.bounds.maxY));
+    // Any other takes the ground it stands on, not the rectangle round it: the recess of an L is lawn, or a path to the door
+    // there. A core before 0.15.2 gives the rectangle alone.
+    const taken = sockets.filter((socket) => !onLawn.has(socket.name)).flatMap((socket) => {
+      const { ground } = socket as { ground?: Point[][] };
+      if (!ground) return [rectangle(socket.bounds.minX, socket.bounds.minY, socket.bounds.maxX, socket.bounds.maxY)];
+      const placed = (plan.plans ?? []).find(({ name }) => name === socket.name);
+      const cellar = placed ? groundHoles(placed.plan).flatMap((hole) => convexPieces(hole)).map((hole) => hole.map((point) => ({ x: point.x + placed.offset.x, y: point.y + placed.offset.y }))) : [];
+      return [...ground, ...cellar];
+    });
     function clipToPlot(piece: Point[]): Point[][] {
       return convexPieces(plot!.points).map((part) => clipConvex(piece, part)).filter((part) => part.length >= 3);
     }
