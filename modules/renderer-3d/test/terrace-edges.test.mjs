@@ -1,6 +1,8 @@
 // node --test modules/renderer-3d/test/terrace-edges.test.mjs (after npm run build) — outside steps and railings in 3D.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { anticlockwise, area, clipConvex } from "@plandl/core/geometry";
 import { resolveSource } from "@plandl/core/internal";
 import { buildScene, WalkWorld } from "@plandl/3d";
 import { passable } from "../dist/walk.js";
@@ -124,4 +126,17 @@ test("a wall takes the place of a balcony's guard, and stops whoever walks, free
   assert.equal(railings(walled).length, 2);
   assert.deepEqual(heights(outside(walled)), ["outer-wall 3000 5000"]);
   assert.equal(passable(outside(walled)[0]), false);
+});
+
+test("a plot's lawn goes round the paving under an outside stair, not through it at the same height", () => {
+  const { version: _version, ...studio } = JSON.parse(readFileSync(new URL("../../../test/plans/attic-stairs.plandl.json", import.meta.url), "utf8"));
+  const scene = sceneOf({ ...studio, "plot:Land": { points: [[0, 0], [16000, 0], [16000, 22000], [0, 22000]], "building:Studio": { plan: "Studio", at: [4800, 4500] } } });
+  const paving = scene.solids.filter(({ id, kind, material, top }) => id.startsWith("Studio/") && kind === "slab" && material === "terrace" && top === 0);
+  const lawn = scene.solids.filter(({ id }) => id.startsWith("plot:Land:"));
+  assert.ok(paving.some(({ id }) => id === "Studio/stair:Spiral:apron") && paving.some(({ id }) => id.startsWith("Studio/slab:0:")));
+  assert.ok(lawn.length > 0 && lawn.every(({ top }) => top === 0));
+  for (const piece of paving) for (const grass of lawn) {
+    const both = clipConvex(anticlockwise(piece.footprint), anticlockwise(grass.footprint));
+    assert.ok(both.length < 3 || area(both) < 5, `${piece.id} ${grass.id}`);
+  }
 });

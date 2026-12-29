@@ -2840,6 +2840,12 @@ function sceneOn(plan: ResolvedPlan, options: SceneOptions, land: number): Scene
   // garden); then the fence along its edges, with posts as in the drawing and each gate shut. The buildings plugged into
   // the sockets stand on their own ground, which the lawn goes round.
   const plot = plan.plot;
+  const houses = new Map((plan.plans ?? []).map((placement) => {
+    // On a plot the lawn is level with a house's floor, but one with outside steps stands that much higher than it.
+    const raised = plot !== undefined && isRaised(placement.plan);
+    const house = sceneOn(placement.plan, options, plot && !raised ? 0 : GROUND_LEVEL);
+    return [placement, raised ? lifted(house, -GROUND_LEVEL) : house];
+  }));
   if (plot) {
     const sockets = plan.sockets ?? [];
     const paved = [
@@ -2857,6 +2863,12 @@ function sceneOn(plan: ResolvedPlan, options: SceneOptions, land: number): Scene
       const cellar = placed ? groundHoles(placed.plan).flatMap((hole) => convexPieces(hole)).map((hole) => hole.map((point) => ({ x: point.x + placed.offset.x, y: point.y + placed.offset.y }))) : [];
       return [...ground, ...cellar];
     });
+    // Nor does the ground a building takes count the paving under a stair outside it, and before the stair's first step.
+    for (const [{ offset }, house] of houses) {
+      for (const { kind, material, top, footprint } of house.solids) {
+        if (kind === "slab" && material === "terrace" && top === 0) taken.push(footprint.map((point) => ({ x: point.x + offset.x, y: point.y + offset.y })));
+      }
+    }
     function clipToPlot(piece: Point[]): Point[][] {
       return convexPieces(plot!.points).map((part) => clipConvex(piece, part)).filter((part) => part.length >= 3);
     }
@@ -2999,10 +3011,7 @@ function sceneOn(plan: ResolvedPlan, options: SceneOptions, land: number): Scene
   if (mat) solids.push(mat);
   const siteHoles: Point[][] = [];
   for (const placement of plan.plans ?? []) {
-    // On a plot the lawn is level with a house's floor, but one with outside steps stands that much higher than it.
-    const raised = plot !== undefined && isRaised(placement.plan);
-    const house = sceneOn(placement.plan, options, plot && !raised ? 0 : GROUND_LEVEL);
-    const child = raised ? lifted(house, -GROUND_LEVEL) : house;
+    const child = houses.get(placement)!;
     const { offset } = placement;
     // A placed plan's basements go below the site's first storey: its storeys count from its ground storey.
     const shift = child.groundStorey ?? 0;
