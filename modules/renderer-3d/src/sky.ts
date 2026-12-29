@@ -75,7 +75,7 @@ export function antitwilight(altitude: number): { strength: number; shadow: numb
 
 export class SkyDome {
   readonly mesh = new Sky();
-  private readonly material = this.mesh.material as ShaderMaterial;
+  readonly material = this.mesh.material as ShaderMaterial;
   private readonly night = { value: new Color("#101a2d") };
   private readonly fade = { value: 0 };
   private readonly glowColour = { value: new Color("#ff9650") };

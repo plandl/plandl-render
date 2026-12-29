@@ -1,5 +1,5 @@
 // Dev page for the pitched roofs (roof.ts): the 3D model of a plan as the viewer shows it, with a roof of any type.
-// Query: ?plan=<name>&type=PLAN|HIP|GABLE|SHED|FLAT|NONE&pitch=35&overhang=400&view=front|back|top&roof=0&sun=200,35&shot=1&fast=1
+// Query: ?plan=<name>&type=PLAN|HIP|GABLE|SHED|FLAT|NONE&pitch=35&overhang=400&view=front|back|top&roof=0&sun=200,35&shot=1
 import type { Vector3 } from "three";
 import { resolvePlan } from "@plandl/core/internal";
 import { parsePlan, placementOptions } from "@plandl/core/internal";
@@ -26,11 +26,6 @@ overhangInput.value = params.get("overhang") ?? "400";
 viewSelect.value = params.get("view") ?? "front";
 shownInput.checked = params.get("roof") !== "0";
 if (params.has("shot")) document.body.classList.add("shot");
-// ?fast=1: no ambient occlusion (the viewer asks matchMedia), so headless screenshots in software GL are quick.
-if (params.has("fast")) {
-  const original = window.matchMedia.bind(window);
-  window.matchMedia = (query: string) => (query.includes("pointer: fine") ? { ...original(query), matches: false } : original(query));
-}
 
 const viewer = new PlanViewer3D($("stage"));
 // Only to look from the back: the viewer keeps its camera to itself.

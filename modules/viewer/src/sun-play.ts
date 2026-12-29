@@ -7,7 +7,12 @@ import { sunPosition } from "@plandl/3d";
 const PLAY_MS = 16000;
 /** Minutes of the day, and days of the year, for each millisecond. */
 export const DAY_RATE = 1440 / PLAY_MS;
-export const YEAR_RATE = 364 / PLAY_MS;
+export const YEAR_RATE = 365 / PLAY_MS;
+
+/** Where Play gets to `ms` on from `at`, between `start` and `end`, starting over at the end. */
+export function playedOn(at: number, ms: number, rate: number, { start, end }: { start: number; end: number }): number {
+  return start + ((((at - start + Math.max(0, ms) * rate) % (end - start)) + (end - start)) % (end - start));
+}
 
 /** The time the strip opens at: the sun is high enough to light the floor through windows that face it. */
 export const OPENING_TIME = 14 * 60;

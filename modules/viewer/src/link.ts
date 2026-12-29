@@ -14,6 +14,9 @@
 //   sun=<lat>,<lon>,<MM-DD>,<HH:MM>,<north>
 //                                    the Sun panel open: the place, the day, the clock time (the place's standard
 //                                    time) and north, degrees clockwise from the top of the drawing
+//   style=<off|modern|art-deco|country>
+//                                    the style the model is shown in; without it, the reader's own
+//   weather=<fog|rain|storm>         the weather outside; without it, clear
 //   cam=<x>,<y>,<z>,<tx>,<ty>,<tz>,<fov>
 //                                    the camera and the point it looks at, plan millimetres (z up from the ground),
 //                                    and its field of view in degrees
@@ -24,8 +27,10 @@
 //                                    (storey index, plan millimetres), which a door keeps however the text around it
 //                                    changes
 // A link with a view sets all of it: what it leaves out takes the viewer's default (2D, grid and labels on, clearances
-// off, metric, from the top, no sun, the first camera), so it opens the same for everyone.
+// off, metric, from the top, no sun, the first camera), so it opens the same for everyone, but for the style, and the
+// light and weather, a reader has chosen for themselves.
 import { isPlanId } from "@plandl/core";
+import { parseStyle, parseWeather } from "@plandl/3d";
 import type { PlanViewState } from "./view-state.js";
 
 export type ViewState = Partial<PlanViewState>;
@@ -102,6 +107,8 @@ export function viewQuery(state: ViewState): string {
     const { latitude, longitude, dayOfYear, minutes, north } = state.sun;
     add("sun", [short(latitude, 4), short(longitude, 4), dayToDate(dayOfYear), clock(minutes), short(north)].join(","));
   }
+  if (state.style) add("style", state.style);
+  if (state.weather && state.weather !== "clear") add("weather", state.weather);
   if (state.walk) {
     const { storey, x, y, heading, pitch } = state.walk;
     add("walk", [storey, short(x), short(y), short(heading, 1), short(pitch, 1)].join(","));
@@ -144,6 +151,10 @@ export function parseViewQuery(query: string): PlanViewState {
       state.sun = { latitude, longitude, dayOfYear, minutes, north };
     }
   }
+  const style = parseStyle(params.get("style"));
+  if (style) state.style = style;
+  const weather = parseWeather(params.get("weather"));
+  if (weather && weather !== "clear") state.weather = weather;
   const walk = numbers(params.get("walk"), 5);
   const camera = numbers(params.get("cam"), 7);
   if (walk && Number.isInteger(walk[0]) && walk[0]! >= 0) {

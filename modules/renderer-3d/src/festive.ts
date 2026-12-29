@@ -81,16 +81,15 @@ export class FestiveLights {
   /** Everything the decorations draw, added once to the scene. */
   readonly group = new Group();
   private shown: Shown[] = [];
-  private readonly bulbGeometry = new SphereGeometry(BULB_RADIUS, 8, 6);
-  private readonly starGeometry = new OctahedronGeometry(STAR_RADIUS, 0);
+  protected readonly bulbGeometry = new SphereGeometry(BULB_RADIUS, 8, 6);
   private readonly bulbMaterial = new MeshBasicMaterial({ toneMapped: false });
   private readonly starMaterial = new MeshBasicMaterial({ toneMapped: false });
   private readonly halo = haloTexture();
-  private readonly haloMaterial: PointsMaterial;
+  protected readonly haloMaterial: PointsMaterial;
   private readonly starHaloMaterial: PointsMaterial;
 
   /** `garland`: what the door's garland is made of, the evergreen needles of the scene. */
-  constructor(private readonly garland: ThreeMaterial) {
+  constructor(private readonly garland: ThreeMaterial, protected readonly starGeometry: BufferGeometry = new OctahedronGeometry(STAR_RADIUS, 0)) {
     this.group.name = "festive";
     this.starMaterial.color.set(STAR_COLOUR);
     const halo = { map: this.halo, vertexColors: true, transparent: true, depthWrite: false, blending: AdditiveBlending, sizeAttenuation: true, toneMapped: false };
@@ -138,10 +137,14 @@ export class FestiveLights {
         halos.push(this.points([at], new Float32Array(new Color(STAR_COLOUR).toArray()), this.starHaloMaterial));
       }
       for (const points of halos) group.add(points);
+      this.decorate(string, group, halos);
       this.group.add(group);
       this.shown.push({ string, group, halos });
     }
   }
+
+  /** What a style adds to a string of lights (styled/festive.ts). */
+  protected decorate(_string: FestiveString, _group: Group, _halos: readonly Points[]): void {}
 
   /**
    * Shows the decorations in their season (`festive`) on the storeys shown (cut.ts), those under the eaves with the
@@ -180,7 +183,7 @@ export class FestiveLights {
     return points;
   }
 
-  private clear(): void {
+  protected clear(): void {
     for (const { group } of this.shown) {
       this.group.remove(group);
       group.traverse((object) => {

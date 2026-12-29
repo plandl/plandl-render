@@ -1,3 +1,5 @@
+import { STYLE_NAMES, STYLES } from "@plandl/3d";
+import type { Style } from "@plandl/3d";
 import { CARET_ICON, CLEARANCES_ICON, EDIT_ICON, GRID_ICON, ISSUES_ICON, MIRROR_ICON, MORE_ICON, OPTIONS_ICON, OUTSIDE_ICON, ROTATE_ICON, STOREY_ICON, SUN_ICON, WALK_ICON } from "./icons.js";
 
 // The controls under a plan, built here for every viewer (mountViewer) and the playground, so a page carries no copy of
@@ -11,7 +13,7 @@ import { CARET_ICON, CLEARANCES_ICON, EDIT_ICON, GRID_ICON, ISSUES_ICON, MIRROR_
 // - Options opens a menu of the plan's options (OPTION= on its lines), each group as radio buttons or checkboxes
 //   (option-picker.ts). It shows only for a plan with options: they are the plan's, not the view's.
 // - More holds what is seldom needed, the same rows in every view: Zoom (on a touch screen, where there are no − + buttons
-//   on the plan), Rotate and Mirror (where `rotate` is on), Units, Shading, Walking, and Open in editor. Units, Shading and
+//   on the plan), Rotate and Mirror (where `rotate` is on), Units, Style, Walking, and Open in editor. Units, Style and
 //   Walking are remembered on the site (storage.ts).
 // Full screen is added at the end by stage.ts, where the page allows it. Source, on plandl.org's examples, has a line of
 // its own under the bar, as it is about the page's source panel, not about the view.
@@ -28,8 +30,8 @@ export interface ControlsChoice {
   rotate?: boolean;
   /** The m / ft switch in More. */
   units?: boolean;
-  /** The Shading switch in More. */
-  shading?: boolean;
+  /** The Style switch in More: how the 3D view is furnished and lit. */
+  style?: boolean;
   /** The Walking switch in More. */
   walking?: boolean;
   /** The Grid, Labels and Clearances icons. */
@@ -54,12 +56,22 @@ function chip(className: string, name: string, title: string, icon: string, chec
   return `<label class="plandl-chip" title="${title}"><input type="checkbox" class="${className}"${checked ? " checked" : ""}><span>${icon}<span class="plandl-word">${name}</span></span></label>`;
 }
 
+const STYLE_TITLES: Readonly<Record<Style, string>> = {
+  off: "Off: the plain model, the fastest",
+  modern: "Modern: pale oak, white walls and simple lines",
+  "art-deco": "Art Deco: walnut, brass and deep colours",
+  country: "Country: painted wood, brick and patterned cloth"
+};
+
+/** A button for each style; stage.ts connects them. */
+const styleButtons = STYLES.map((style) => `<button type="button" data-style="${style}" aria-pressed="false" title="${STYLE_TITLES[style]}; remembered on this site">${STYLE_NAMES[style]}</button>`).join("");
+
 /** The controls' markup: a `.plandl-controls` block, hidden until controls.ts connects it. */
 export function controlsMarkup(choice: PlaygroundChoice = {}, gridLabels: "numbers" | "dimensions" = "dimensions"): string {
   const rotate = choice.rotate !== false;
   const source = choice.source ? escape(choice.source) : "";
   const editor = choice.editorLink ? escape(choice.editorLink) : "";
-  const moreTitle = `More: ${rotate ? "rotate, mirror, " : ""}units, shading, walking${editor ? ", open in the editor" : ""}`;
+  const moreTitle = `More: ${rotate ? "rotate, mirror, " : ""}units, style, walking${editor ? ", open in the editor" : ""}`;
   const gridTitle = gridLabels === "numbers" ? "Grid lines, numbered as \"x\" and \"y\" count them" : "Grid lines, with the distances between them";
   return `<div class="plandl-controls" data-mode="2d" data-layout="line" hidden>
   <div class="plandl-view-bar">
@@ -86,7 +98,7 @@ export function controlsMarkup(choice: PlaygroundChoice = {}, gridLabels: "numbe
             <button type="button" class="plandl-menu-item plandl-rotate" title="Rotate the plan 90° clockwise">${ROTATE_ICON} Rotate 90°</button>
             <button type="button" class="plandl-menu-item plandl-mirror" aria-pressed="false" title="Mirror the plan left to right">${MIRROR_ICON} Mirror</button>` : ""}
             <div class="plandl-menu-row plandl-menu-units"${hidden(choice.units)}><span>Units</span><span class="plandl-segmented plandl-units" role="group" aria-label="Units"><button type="button" data-units="metric" aria-pressed="true" title="Metric: m and m²; remembered on this site">m</button><button type="button" data-units="us" aria-pressed="false" title="U.S. units: feet and inches, ft²; remembered on this site">ft</button></span></div>
-            <div class="plandl-menu-row plandl-menu-shading"${hidden(choice.shading)}><span>Shading</span><span class="plandl-segmented plandl-shading" role="group" aria-label="Shading in 3D: ambient occlusion"><button type="button" data-shading="auto" aria-pressed="true" title="Auto: on with a wide screen and a mouse, off on a phone or a tablet; remembered on this site">Auto</button><button type="button" data-shading="on" aria-pressed="false" title="On: soft shade in corners and under furniture in 3D; slower on a phone; remembered on this site">On</button><button type="button" data-shading="off" aria-pressed="false" title="Off: no soft shade in 3D, for a faster view; remembered on this site">Off</button></span></div>
+            <div class="plandl-menu-row plandl-menu-style"${hidden(choice.style)}><span>Style</span><span class="plandl-segmented plandl-style" role="group" aria-label="Style in 3D: materials, furniture, light and garden">${styleButtons}</span></div>
             <div class="plandl-menu-row plandl-menu-walking"${hidden(choice.walking)}><span>Walking</span><span class="plandl-segmented plandl-walking" role="group" aria-label="Walking in 3D: through walls and furniture, or stopped by them"><button type="button" data-walking="free" aria-pressed="true" title="Free: walk through furniture, inner walls and shut doors; the outer walls, windows, railings and a plot's fence still stop you; remembered on this site">Free</button><button type="button" data-walking="solid" aria-pressed="false" title="Solid: walls, furniture, the pool and shut doors stop you, and you slide along them; remembered on this site">Solid</button></span></div>${editor ? `
             <a class="plandl-menu-item plandl-editor-link" href="${editor}" target="_blank" rel="noopener" title="Open this plan in the plandl.com editor, in a new tab; it replaces the plan open there">${EDIT_ICON} Open in editor</a>` : ""}
           </div>

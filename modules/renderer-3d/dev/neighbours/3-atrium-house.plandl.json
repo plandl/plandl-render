@@ -1,0 +1,408 @@
+{
+  "version": "1.0",
+  "plan:House": {
+    "group:Outside": {
+      "pick": "any",
+      "default": [
+        "Covered_terrace",
+        "Covered_porch"
+      ]
+    },
+    "grid": {
+      "lines_x": [
+        2640,
+        2890,
+        3100,
+        4120,
+        4490,
+        4830,
+        5000,
+        5280,
+        5900,
+        6110,
+        8080
+      ],
+      "lines_y": [
+        655,
+        1915,
+        3990,
+        6005,
+        8405,
+        12495,
+        14480,
+        16245
+      ]
+    },
+    "default": {
+      "inner_thickness": 80,
+      "bearing_thickness": 300
+    },
+    "bearing": {
+      "y": [
+        0,
+        1,
+        4,
+        5,
+        7,
+        8
+      ]
+    },
+    "storey:Ground": {
+      "level": 0,
+      "height": 3350,
+      "room:Living": {
+        "merge": [
+          "Kitchen"
+        ],
+        "x": [
+          0,
+          5
+        ],
+        "y": [
+          5,
+          6
+        ],
+        "door:2": {
+          "wall": "top",
+          "offset": 750,
+          "width": 1500,
+          "leaves": 2
+        },
+        "window": {
+          "wall": "left",
+          "offset": 1195,
+          "width": 1500,
+          "tall": true
+        }
+      },
+      "room:Kitchen": {
+        "x": [
+          5,
+          11
+        ],
+        "y": [
+          5,
+          6
+        ],
+        "door": {
+          "wall": "top",
+          "offset": 1300,
+          "width": 1500,
+          "leaves": 2
+        }
+      },
+      "room:Hall": {
+        "merge": [
+          "HallFront"
+        ],
+        "x": [
+          2,
+          6
+        ],
+        "y": [
+          4,
+          5
+        ]
+      },
+      "room:HallFront": {
+        "x": [
+          3,
+          6
+        ],
+        "y": [
+          3,
+          4
+        ]
+      },
+      "room:Lobby": {
+        "type": "circulation",
+        "x": [
+          3,
+          7
+        ],
+        "y": [
+          2,
+          3
+        ],
+        "door:1": {
+          "wall": "bottom",
+          "offset": 620,
+          "width": 1000
+        }
+      },
+      "room:GuestBedroom": {
+        "x": [
+          0,
+          3
+        ],
+        "y": [
+          2,
+          4
+        ],
+        "window": {
+          "wall": "bottom",
+          "offset": 750,
+          "width": 1500
+        }
+      },
+      "room:Utility": {
+        "type": "utility",
+        "x": [
+          6,
+          11
+        ],
+        "y": [
+          4,
+          5
+        ]
+      },
+      "room:Toilet": {
+        "type": "wc",
+        "x": [
+          6,
+          10
+        ],
+        "y": [
+          3,
+          4
+        ]
+      },
+      "room:Sauna": {
+        "type": "sauna",
+        "x": [
+          10,
+          11
+        ],
+        "y": [
+          3,
+          4
+        ]
+      },
+      "room:Bathroom": {
+        "type": "bathroom",
+        "x": [
+          7,
+          11
+        ],
+        "y": [
+          2,
+          3
+        ],
+        "window": {
+          "wall": "bottom",
+          "offset": 750,
+          "width": 1500
+        }
+      },
+      "stair:Stair": {
+        "up": "left",
+        "turn": "right",
+        "winders": true,
+        "x": [
+          0,
+          2
+        ],
+        "y": [
+          4,
+          5
+        ]
+      },
+      "terrace:Terrace:Outside:Covered_terrace": {
+        "x": [
+          0,
+          11
+        ],
+        "y": [
+          6,
+          8
+        ],
+        "steps": {
+          "wall": "top",
+          "offset": 1750,
+          "width": 2500
+        }
+      },
+      "terrace:Porch:Outside:Covered_porch": {
+        "x": [
+          3,
+          6
+        ],
+        "y": [
+          0,
+          2
+        ],
+        "steps": {
+          "wall": "right"
+        }
+      },
+      "roof:1:Outside:Covered_terrace": {
+        "over": "Terrace"
+      },
+      "roof:2:Outside:Covered_porch": {
+        "over": "Porch"
+      },
+      "column:1:Outside:Covered_terrace": {
+        "x": 0,
+        "y": 8,
+        "width": 390
+      },
+      "column:2:Outside:Covered_terrace": {
+        "x": 1,
+        "y": 8,
+        "width": 390
+      },
+      "column:3:Outside:Covered_terrace": {
+        "x": 11,
+        "y": 8,
+        "width": 520,
+        "depth": 390
+      },
+      "column:4:Outside:Covered_terrace": {
+        "x": 11,
+        "y": 7,
+        "width": 300,
+        "depth": 3250
+      },
+      "column:5:Outside:Covered_porch": {
+        "x": 6,
+        "y": 1,
+        "width": 300,
+        "depth": 1800
+      },
+      "column:6": {
+        "x": 3,
+        "y": 4,
+        "width": 300
+      },
+      "column:7": {
+        "x": 6,
+        "y": 4,
+        "width": 300
+      }
+    },
+    "storey:Upper": {
+      "level": 1,
+      "height": 3180,
+      "room:UpperHall": {
+        "x": [
+          2,
+          8
+        ],
+        "y": [
+          4,
+          5
+        ],
+        "opening:2": {
+          "wall": "top",
+          "offset": 75,
+          "width": 1000
+        }
+      },
+      "room:UpperBathroom": {
+        "type": "bathroom",
+        "x": [
+          8,
+          11
+        ],
+        "y": [
+          4,
+          5
+        ]
+      },
+      "room:Bedroom2": {
+        "x": [
+          4,
+          11
+        ],
+        "y": [
+          5,
+          6
+        ],
+        "window": {
+          "wall": "top",
+          "offset": 1630,
+          "width": 1500
+        }
+      },
+      "room:Bedroom3": {
+        "merge": [
+          "Bedroom3Way"
+        ],
+        "x": [
+          9,
+          11
+        ],
+        "y": [
+          2,
+          4
+        ],
+        "window": {
+          "wall": "bottom",
+          "offset": 2140,
+          "width": 1300
+        }
+      },
+      "room:MainBedroom": {
+        "x": [
+          0,
+          4
+        ],
+        "y": [
+          2,
+          4
+        ],
+        "window": {
+          "wall": "bottom",
+          "offset": 750,
+          "width": 1500
+        }
+      },
+      "void:OpenToLiving": {
+        "x": [
+          0,
+          4
+        ],
+        "y": [
+          5,
+          6
+        ],
+        "window": {
+          "wall": "top",
+          "offset": 400,
+          "width": 2200
+        }
+      },
+      "room:Bedroom3Way": {
+        "x": [
+          4,
+          9
+        ],
+        "y": [
+          3,
+          4
+        ]
+      },
+      "room:EnSuite": {
+        "type": "bathroom",
+        "x": [
+          4,
+          9
+        ],
+        "y": [
+          2,
+          3
+        ],
+        "window": {
+          "wall": "bottom",
+          "offset": 340,
+          "width": 600
+        }
+      },
+      "window:Stair": {
+        "wall": "Stair.left",
+        "offset": 300,
+        "width": 1500
+      }
+    }
+  }
+}

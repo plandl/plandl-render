@@ -76,3 +76,12 @@ test("view links: the origin is kept for links to a local or test site", () => {
   assert.equal(viewLink(ID, { mode: "3d" }, "http://127.0.0.1:5180/"), `http://127.0.0.1:5180/view#${ID}?3d`);
   assert.deepEqual(parseViewLink(`http://127.0.0.1:5180/view#${ID}?2d&ft`), { id: ID, state: { ...LINK_DEFAULTS, units: "us" } });
 });
+
+test("view links: the style and the weather go in when they are part of the view", () => {
+  assert.equal(viewQuery({ mode: "3d", style: "art-deco", weather: "rain" }), "3d&style=art-deco&weather=rain");
+  assert.equal(viewQuery({ mode: "3d", style: "off" }), "3d&style=off");
+  const { state } = parseViewHash(`#${ID}?3d&style=country&weather=fog`);
+  assert.deepEqual([state.style, state.weather], ["country", "fog"]);
+  // A link without them, as every older one is, leaves them to the reader; a misspelt one too.
+  for (const link of [`#${ID}?3d`, `#${ID}?3d&style=baroque&weather=hail`]) assert.deepEqual(parseViewHash(link).state, { ...LINK_DEFAULTS, mode: "3d" });
+});

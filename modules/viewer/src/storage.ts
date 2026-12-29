@@ -1,5 +1,5 @@
-// Where the viewer remembers a reader's choices (grid, units, shading, walking, the Sun panel's place and each plan's
-// north): the page's localStorage unless a host says otherwise. In a sandboxed frame, such as an MCP app in a chat,
+// Where the viewer remembers a reader's choices (grid, units, style, walking, the Sun panel's place, day, time and
+// weather, and each plan's north): the page's localStorage unless a host says otherwise. In a sandboxed frame, such as an MCP app in a chat,
 // localStorage may be missing or may throw; mountViewer's `storage: "memory"` keeps the choices for the page's life
 // only. One store serves every viewer on the page, as the choices are shared between them.
 

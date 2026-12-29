@@ -373,6 +373,11 @@ export interface Scene3D {
   festive: FestiveString[];
   bounds: { min: { x: number; y: number; z: number }; max: { x: number; y: number; z: number } };
   assumptions: Assumption[];
+  /**
+   * The plan the model was built from, which the 3D view's styles (styles.ts) lay the rooms' lamps, tiles and garden out
+   * by; without it they draw a house without them. Not enumerable: the model compares and serialises without it.
+   */
+  readonly plan?: ResolvedPlan;
 }
 
 const OUTSIDE_MATERIAL: Material = "outer-wall";
@@ -1824,7 +1829,7 @@ function lifted(scene: Scene3D, by: number): Scene3D {
 }
 
 export function buildScene(plan: ResolvedPlan, options: SceneOptions = {}): Scene3D {
-  return sceneOn(plan, options, GROUND_LEVEL);
+  return Object.defineProperty(sceneOn(plan, options, GROUND_LEVEL), "plan", { value: plan });
 }
 
 /** The model of a plan whose land lies at `land`: round a house alone the open ground, on a plot the lawn, level with its floor. */

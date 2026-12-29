@@ -1,0 +1,140 @@
+{
+  "version": "1.0",
+  "plan:Studio": {
+    "grid": {
+      "lines_x": [
+        1900,
+        4100,
+        6000
+      ],
+      "lines_y": [
+        7600,
+        9200,
+        11400
+      ]
+    },
+    "storey:Ground": {
+      "level": 0,
+      "room:Studio": {
+        "x": [
+          0,
+          3
+        ],
+        "y": [
+          0,
+          1
+        ],
+        "window": {
+          "wall": "left",
+          "width": 2200,
+          "offset": 1900
+        },
+        "type": "living",
+        "sofa": {
+          "wall": "right",
+          "width": 2400,
+          "offset": 2300
+        },
+        "window:2": {
+          "wall": "bottom",
+          "offset": 2300,
+          "width": 1350
+        }
+      },
+      "door:outside-Studio": {
+        "between": [
+          "outside",
+          "Studio"
+        ],
+        "side": "bottom",
+        "width": 1000
+      },
+      "stair:Spiral": {
+        "x": [
+          1,
+          2
+        ],
+        "y": [
+          2,
+          3
+        ],
+        "up": "top",
+        "shape": "spiral",
+        "turn": "left",
+        "outside": true
+      }
+    },
+    "storey:Attic": {
+      "level": 1,
+      "roof": {
+        "type": "gable",
+        "pitch": 38,
+        "knee_wall": 1100
+      },
+      "room:Office": {
+        "x": [
+          0,
+          3
+        ],
+        "y": [
+          0,
+          1
+        ],
+        "window": {
+          "wall": "bottom",
+          "width": 2200,
+          "offset": 1850,
+          "curtains": true
+        },
+        "type": "office",
+        "desk": {
+          "wall": "bottom",
+          "width": 1650,
+          "offset": 2100,
+          "padding": 220
+        },
+        "plant": {
+          "wall": "bottom",
+          "offset": 4350,
+          "width": 450
+        },
+        "window:2": {
+          "wall": "top",
+          "width": 800,
+          "offset": 1040,
+          "curtains": true
+        },
+        "window:3": {
+          "wall": "top",
+          "width": 800,
+          "offset": 4060,
+          "curtains": true
+        }
+      },
+      "terrace:Landing": {
+        "x": [
+          1,
+          2
+        ],
+        "y": [
+          1,
+          2
+        ],
+        "railing:1": {
+          "wall": "left"
+        },
+        "railing:2": {
+          "wall": "right"
+        }
+      },
+      "door:Office-Landing": {
+        "between": [
+          "Office",
+          "Landing"
+        ],
+        "width": 900,
+        "at": "center"
+      }
+    }
+  }
+}
