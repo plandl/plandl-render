@@ -16,6 +16,11 @@
 <script>
   // The figures are written before plandl-viewer.js runs, as a page's own markup would have them.
   const query = new URLSearchParams(location.search);
+  const language = /^[a-z]{2}$/.exec(query.get("lang") ?? "")?.[0];
+  if (language) {
+    document.documentElement.lang = language;
+    if (language !== "en") document.write(`<script src="plandl-lang-${language}.js"><\/script>`);
+  }
   const { plans, placed } = window.PLANS;
   const select = document.querySelector("#plan");
   select.append(...Object.keys(plans).map((name) => new Option(name, name)));

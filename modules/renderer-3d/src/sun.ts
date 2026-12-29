@@ -213,6 +213,8 @@ export interface City {
   latitude: number;
   longitude: number;
   utcOffset: number;
+  /** Its IANA time zone, if a list of one's own gives it (cityList): what summerTime goes by. The built-in cities have none. */
+  timeZone?: string;
 }
 
 /** A small built-in list of cities across latitudes, west to east. */

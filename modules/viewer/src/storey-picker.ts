@@ -1,4 +1,6 @@
 import type { ResolvedPlan } from "@plandl/core";
+import { english } from "./speech.js";
+import type { Speech } from "./speech.js";
 
 // The storey switch shared by the examples viewer and the playground. A plan with storeys is drawn
 // all storeys side by side by default; the select narrows the drawing to one storey.
@@ -9,9 +11,6 @@ import type { ResolvedPlan } from "@plandl/core";
 
 const ALL = "";
 
-/** Names for a site's levels when its houses do not agree on theirs. */
-const ORDINALS = ["Ground floor", "First floor", "Second floor", "Third floor", "Fourth floor", "Fifth floor", "Sixth floor", "Seventh floor", "Eighth floor", "Ninth floor", "Tenth floor"];
-
 export interface StoreyChoice {
   /** The select's value: the STOREY name, or on a site the level's index ("0" for the ground). */
   value: string;
@@ -21,10 +20,10 @@ export interface StoreyChoice {
 /**
  * The storeys a reader can pick, lowest first: a plan's own, or a site's levels, one for each storey of its tallest
  * placed plan (the storeys buildScene gives a site). A site's levels take its houses' storey labels when every house
- * with STOREY lines labels each level it has the same way, and are "Ground floor", "First floor" and so on otherwise.
+ * with STOREY lines labels each level it has the same way, and are "Ground floor", "First floor" and so on otherwise, in the viewer's language.
  * Empty for a plan without storeys and a site whose houses are all one storey high.
  */
-export function storeyChoices(plan: ResolvedPlan): StoreyChoice[] {
+export function storeyChoices(plan: ResolvedPlan, speech: Speech = english): StoreyChoice[] {
   if (plan.storeys) return plan.storeys.map((storey) => ({ value: storey.name, label: storey.label ?? storey.name }));
   // Counted from the ground storey, as the plot's model has them: its houses' basements are below its first storey.
   const houses = (plan.plans ?? []).map((placement) => (placement.plan.storeys ?? []).filter((storey) => !storey.basement));
@@ -35,7 +34,7 @@ export function storeyChoices(plan: ResolvedPlan): StoreyChoice[] {
     return named.size === 1 ? [...named][0]! : undefined;
   });
   const agree = labels.every((label) => label !== undefined) && new Set(labels).size === count;
-  return labels.map((label, level) => ({ value: String(level), label: agree ? label! : ORDINALS[level] ?? `Floor ${level}` }));
+  return labels.map((label, level) => ({ value: String(level), label: agree ? label! : speech.storeyName(level) }));
 }
 
 /** The index (lowest first) of the storey a select value names, or undefined for all storeys or one not there. */
@@ -51,12 +50,12 @@ export function storeyIndex(plan: ResolvedPlan, value: string | undefined): numb
  * stays for when 3D comes back. The label itself never shows; hidden, it tells stage.ts to grey the Storey button. Returns the storey to
  * draw (a select value), or undefined for all.
  */
-export function syncStoreyPicker(select: HTMLSelectElement, control: HTMLElement, plan: ResolvedPlan, threeD = false): string | undefined {
-  const choices = storeyChoices(plan);
+export function syncStoreyPicker(select: HTMLSelectElement, control: HTMLElement, plan: ResolvedPlan, threeD = false, speech: Speech = english): string | undefined {
+  const choices = storeyChoices(plan, speech);
   const shown = choices.length > 1 && (plan.storeys !== undefined || threeD);
   control.hidden = !shown;
   const wanted = [ALL, ...choices.map((choice) => choice.value)];
-  const labels = ["All storeys", ...choices.map((choice) => choice.label)];
+  const labels = [speech.t("allStoreys"), ...choices.map((choice) => choice.label)];
   const present = [...select.options].map((option) => `${option.value}\t${option.text}`);
   if (present.join("\n") !== wanted.map((value, index) => `${value}\t${labels[index]}`).join("\n")) {
     const previous = select.value;

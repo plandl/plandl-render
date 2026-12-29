@@ -30,9 +30,19 @@
       "types": "./dist/png.d.ts",
       "import": "./dist/png.js"
     },
+    "./lang/*": {
+      "types": "./dist/lang/*.d.ts",
+      "import": "./dist/lang/*.js"
+    },
+    "./internal": {
+      "types": "./dist/internal.d.ts",
+      "import": "./dist/internal.js"
+    },
     "./package.json": "./package.json"
   },
-  "sideEffects": false,
+  "sideEffects": [
+    "./dist/lang/*.js"
+  ],
   "files": [
     "dist",
     "src",

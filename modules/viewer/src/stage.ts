@@ -1,6 +1,6 @@
 import type { ResolvedPlan } from "@plandl/core";
 import { renderSvg } from "@plandl/svg";
-import { buildScene, seasonAt, STYLE_NAMES, sunPatches, WalkWorld } from "@plandl/3d";
+import { buildScene, seasonAt, sunPatches, WalkWorld } from "@plandl/3d";
 import type { Scene3D, Style, SunPatch, Weather } from "@plandl/3d";
 import type { ModelView, PaperLayout, PlanViewer3D, Turn, ViewOptions } from "@plandl/3d/viewer";
 import { connectStyleButtons, connectWalkingButtons, showStyle, showWalking } from "./controls.js";
@@ -10,18 +10,20 @@ import { onWalkingChange, walkingPreference } from "./walking-preference.js";
 import { connectCompass } from "./compass-pull.js";
 import { COMPASS, MINUS_ICON, PLUS_ICON } from "./icons.js";
 import { afterPaint, Busy } from "./busy.js";
-import { barLayout, sunOnOneLine } from "./bar-layout.js";
-import type { BarLayout } from "./bar-layout.js";
+import { barLayout, sunOnOneLine, wordRoom } from "./bar-layout.js";
+import type { BarLayout, WordRoom } from "./bar-layout.js";
 import { menuItem, menuSection, placeMenu } from "./menu.js";
+import { english } from "./speech.js";
+import type { Speech, WordId } from "./speech.js";
 import { sunName, sunTitle } from "./sun-name.js";
 import { createSunPanel } from "./sun-panel.js";
+import type { SunPlaces } from "./sun-panel.js";
 import { FullscreenToggle } from "./fullscreen.js";
 import { storeyChoices, storeyIndex } from "./storey-picker.js";
 import { groundIndex, onlyHouse, walkHouses, walkStoreys } from "./walk-choices.js";
 import { connectWalkPress } from "./walk-press.js";
 import type { WalkPress, WalkSpot } from "./walk-press.js";
-import { WALK_HINT } from "./walker.js";
-import { threeFailure } from "./three-failure.js";
+import { ThreeError, threeFailure } from "./three-failure.js";
 import { connectPanZoom, ZOOM_STEP } from "./pan-zoom.js";
 import type { PanZoom } from "./pan-zoom.js";
 import { nearestPanel, sheetFrame, sheetToPlan } from "./drawing-point.js";
@@ -67,23 +69,18 @@ import type { Look, SunView } from "./view-state.js";
 const HINT_SECONDS = 5;
 const HINT_FADE_MS = 600;
 
-/** How to move while walking, for a mouse and for a finger; and with a fireplace to light. */
-const WALKING_HINT = {
-  mouse: "Drag to look round. W A S D or the arrow keys to walk, Shift to run; click the floor to go there, a door to shut or open it. Esc, or another view, to stop.",
-  touch: "Drag to look round. Tap the floor to walk there."
-};
-const WALKING_FIRE_HINT = {
-  mouse: "Drag to look round. W A S D or the arrow keys to walk, Shift to run; click the floor to go there, a door to shut or open it, a fireplace to light it. Esc, or another view, to stop.",
-  touch: "Drag to look round. Tap the floor to walk there, a fireplace to light it."
-};
+/** A hint, by its words for a mouse and for a finger. */
+interface Hint {
+  mouse: WordId;
+  touch: WordId;
+}
 
-/** What the pill says (busy.ts). */
-const LOADING = "Loading the 3D view…";
-export const UPDATING = "Updating the 3D view…";
-const dressing = (style: Style): string => (style === "off" ? "Showing the plain model…" : `Applying ${STYLE_NAMES[style]}…`);
+/** How to move while walking, and with a fireplace to light. */
+const WALKING_HINT: Hint = { mouse: "walkingMouse", touch: "walkingTouch" };
+const WALKING_FIRE_HINT: Hint = { mouse: "walkingFireMouse", touch: "walkingFireTouch" };
 
 /** What the 3D view needs from @plandl/3d/viewer: the module itself, or plandl-3d.js's global PlanDL3D. */
-export type Viewer3DModule = { PlanViewer3D: new (container: HTMLElement) => PlanViewer3D };
+export type Viewer3DModule = { PlanViewer3D: new (...args: ConstructorParameters<typeof PlanViewer3D>) => PlanViewer3D };
 /** Where the 3D view comes from: a function that loads it (an import()), or the address of plandl-3d.js. */
 export type ThreeSource = string | (() => Promise<Viewer3DModule>);
 
@@ -111,14 +108,14 @@ function load3d(): Promise<Viewer3DModule> {
     const load = source;
     loading ??= load().catch((error: unknown) => {
       loading = undefined;
-      throw error instanceof Error ? error : new Error("The 3D view could not be loaded.");
+      throw error instanceof Error ? error : new ThreeError();
     });
     return loading;
   }
   const bundleUrl = source ?? scriptUrl;
   loading ??= new Promise<Viewer3DModule>((resolve, reject) => {
     if (!bundleUrl) {
-      reject(new Error("The 3D view is not available on this page."));
+      reject(new ThreeError("threeMissing"));
       return;
     }
     const script = document.createElement("script");
@@ -129,12 +126,12 @@ function load3d(): Promise<Viewer3DModule> {
       if (module) resolve(module);
       else {
         loading = undefined;
-        reject(new Error("The 3D view did not load."));
+        reject(new ThreeError("threeEmpty"));
       }
     };
     script.onerror = () => {
       loading = undefined;
-      reject(new Error("The 3D view could not be loaded."));
+      reject(new ThreeError());
     };
     document.head.append(script);
   });
@@ -166,6 +163,10 @@ export interface StageParts {
   fullscreen?: boolean;
   /** The style the model shows until the reader chooses one; DEFAULT_STYLE unless given. */
   style?: Style;
+  /** What the viewer speaks; English unless given. When it changes, relabel(). */
+  speech?: Speech;
+  /** The places the Sun strip lists, and the first of them; the built-in cities unless given (cities.ts). */
+  places?: SunPlaces;
 }
 
 /** The drawing over the model's box while one becomes the other. */
@@ -183,6 +184,13 @@ export class PlanStage {
   private readonly status: HTMLParagraphElement;
   /** What stands over the drawing or the model: the hint, the zoom buttons and the compass. */
   private readonly hint: HTMLParagraphElement;
+  private readonly speech: Speech;
+  /** The hint shown, to say it again in another language. */
+  private hinted?: Hint;
+  /** Why the model cannot be shown, if it cannot. */
+  private failure?: unknown;
+  /** What the bar's words take over the English ones, measured once for a language. */
+  private room?: WordRoom;
   /** Says what is being done while the page stands still for it. */
   private readonly busy = new Busy();
   /** Who waits for a picture of the model, and of what (picture). */
@@ -253,6 +261,7 @@ export class PlanStage {
 
   constructor(private readonly parts: StageParts) {
     const { controls, canvas } = parts;
+    this.speech = parts.speech ?? english;
     this.drawing = document.createElement("div");
     this.drawing.className = "plandl-drawing";
     this.box = document.createElement("div");
@@ -271,18 +280,17 @@ export class PlanStage {
     this.zoomGroup = document.createElement("div");
     this.zoomGroup.className = "plandl-segmented plandl-zoom";
     this.zoomGroup.setAttribute("role", "group");
-    this.zoomGroup.setAttribute("aria-label", "Zoom");
-    this.zoomGroup.innerHTML = `<button type="button" data-zoom="out" aria-label="Zoom out" title="Zoom out">${MINUS_ICON}</button><button type="button" data-zoom="in" aria-label="Zoom in" title="Zoom in">${PLUS_ICON}</button><button type="button" class="plandl-fit" title="Fit the whole plan again">Fit</button>`;
+    this.zoomGroup.innerHTML = `<button type="button" data-zoom="out">${MINUS_ICON}</button><button type="button" data-zoom="in">${PLUS_ICON}</button><button type="button" class="plandl-fit"></button>`;
     this.fitButton = this.zoomGroup.querySelector<HTMLButtonElement>(".plandl-fit")!;
     this.compass = document.createElement("div");
     this.compass.className = "plandl-north";
     this.compass.tabIndex = 0;
     this.compass.hidden = true;
-    this.compass.title = "North: pull an arrow out of the compass to set it";
-    for (const [name, value] of [["role", "slider"], ["aria-label", "North, degrees clockwise from the top of the drawing"], ["aria-valuemin", "0"], ["aria-valuemax", "359"]]) this.compass.setAttribute(name!, value!);
+    for (const [name, value] of [["role", "slider"], ["aria-valuemin", "0"], ["aria-valuemax", "359"]]) this.compass.setAttribute(name!, value!);
     this.compass.innerHTML = COMPASS;
     this.needle = this.compass.querySelector<SVGGElement>(".plandl-north-needle")!;
     over.append(this.hint, this.zoomGroup, this.compass, this.busy.element);
+    this.labelOver();
     canvas.classList.add("plandl-stage");
     canvas.replaceChildren(this.drawing, this.box, over);
 
@@ -306,13 +314,14 @@ export class PlanStage {
     });
 
     // The Sun strip stands beside the bar that holds its button.
-    this.panel = createSunPanel(() => this.sunChanged(), parts.planKey);
+    this.panel = createSunPanel(() => this.sunChanged(), parts.planKey, this.speech, parts.places);
     controls.viewBar.after(this.panel.element);
     controls.sun.setAttribute("aria-controls", this.panel.element.id = `plandl-sun-${Math.random().toString(36).slice(2, 10)}`);
     connectCompass(this.compass, {
       north: () => this.panel.state().north,
       northAt: (bearing) => this.northAt(bearing),
       setNorth: (north) => this.panel.setNorth(north),
+      label: (north) => this.speech.t("northAt", { n: north }),
       layer: () => (this.toggle.active ? canvas : document.body)
     });
 
@@ -340,7 +349,7 @@ export class PlanStage {
 
     // Full screen, after the walk press, whose Esc goes first. Entering it notes how tall the plan stands on the page,
     // for the model to take that height again there after switching in full screen (modelHeight).
-    this.toggle = new FullscreenToggle(canvas, (full) => this.fullscreenChanged(full), () => {
+    this.toggle = new FullscreenToggle(canvas, this.speech, (full) => this.fullscreenChanged(full), () => {
       const shown = this.mode === "3d" ? this.box : this.drawing;
       if (shown.offsetHeight > 0) this.pageHeight = shown.offsetHeight;
     });
@@ -382,7 +391,7 @@ export class PlanStage {
     const { style, viewer } = this;
     if (!viewer) return;
     if (this.mode !== "3d" || !this.shownPlan || viewer.style === style) return this.putOn(viewer);
-    await this.busy.run("style", `style ${style}`, dressing(style), () => this.putOn(viewer), () => this.picture(() => viewer.style === style));
+    await this.busy.run("style", `style ${style}`, this.speech.t(style === "off" ? "stylePlain" : "styleApplying", { style: this.speech.model.style(style) }), () => this.putOn(viewer), () => this.picture(() => viewer.style === style));
   }
 
   /** Puts the style chosen on the model. */
@@ -401,11 +410,11 @@ export class PlanStage {
     const styled = this.mode === "3d" && this.style !== "off";
     showStyle(controls.style, this.style);
     this.panel.offerWeather(styled);
-    const name = sunName(styled);
+    const name = sunName(styled, this.speech);
     controls.sun.querySelector(".plandl-sun-name")!.textContent = name;
     controls.sun.setAttribute("aria-label", name);
     controls.sun.toggleAttribute("data-weather", styled);
-    controls.sun.title = sunTitle(this.mode, styled);
+    controls.sun.title = sunTitle(this.mode, styled, this.speech);
   }
 
   /** Resolves once the model has been drawn, and is `ready`; at once where there is none. */
@@ -471,7 +480,7 @@ export class PlanStage {
       this.showModes();
     };
     if (!this.viewer || this.pendingLook) show();
-    else void this.busy.run("look", this.lookShown(), UPDATING, show, () => this.picture());
+    else void this.busy.run("look", this.lookShown(), this.speech.t("updating"), show, () => this.picture());
   }
 
   /** What is drawn for the first time with a look: the rooms from the top, the roofs from outside, and the weather. */
@@ -519,8 +528,7 @@ export class PlanStage {
     const storeys = walkStoreys(this.plan, house);
     const level = storeys.length > 0 ? (storeys.some((choice) => choice.index === storey) ? storey : groundIndex(this.plan)) : storey;
     if (!this.viewer.startWalk(level, house)) {
-      const message = "No clear floor here. Choose another storey or place the walker on the 2D plan.";
-      this.showHint({ mouse: message, touch: message }, true);
+      this.showHint({ mouse: "noFloor", touch: "noFloor" }, true);
       this.showModes();
       return;
     }
@@ -713,7 +721,7 @@ export class PlanStage {
     }
     if (!storeySelect || storeyLabel?.hidden) return false;
     const shown = this.shownStorey();
-    const items = [{ value: "", label: "All storeys" }, ...storeyChoices(plan)].map(({ value, label }) => menuItem(label, shown === value, () => this.chooseStorey(value)));
+    const items = [{ value: "", label: this.speech.t("allStoreys") }, ...storeyChoices(plan, this.speech)].map(({ value, label }) => menuItem(label, shown === value, () => this.chooseStorey(value)));
     storeyMenu.replaceChildren(...menuSection(storeyMenu, undefined, items));
     return true;
   }
@@ -735,11 +743,11 @@ export class PlanStage {
     const storey = outdoors ? undefined : this.currentStorey();
     const houses = walkHouses(plan).map(({ name, label }) => menuItem(label, name === house, go(() => this.walkInto(name, this.currentStorey()))));
     const storeys = walkStoreys(plan, house).map(({ index, label }) => menuItem(label, storey === index, go(() => this.walkInto(house, index))));
-    if (storeys.length === 0) storeys.push(menuItem("Indoors", !outdoors, go(() => this.walkInto(house, 0))));
+    if (storeys.length === 0) storeys.push(menuItem(this.speech.t("indoors"), !outdoors, go(() => this.walkInto(house, 0))));
     // At the way in of the house one is in, or with none on a site at its gate or any house's door.
     const gate = house === undefined && this.sceneOf(plan).entrances.some((entrance) => entrance.id.startsWith("gate@"));
-    const outside = [menuItem(gate ? "Outside, at the gate" : "Outside, at the front door", outdoors, go(() => this.walkOutside(house)))];
-    return [...menuSection(storeyMenu, "House", houses), ...menuSection(storeyMenu, houses.length > 0 ? "Storey" : undefined, storeys), ...menuSection(storeyMenu, undefined, outside)];
+    const outside = [menuItem(this.speech.t(gate ? "outsideGate" : "outsideDoor"), outdoors, go(() => this.walkOutside(house)))];
+    return [...menuSection(storeyMenu, this.speech.t("house"), houses), ...menuSection(storeyMenu, houses.length > 0 ? this.speech.t("storey") : undefined, storeys), ...menuSection(storeyMenu, undefined, outside)];
   }
 
   /** The value of the storey shown: the select's choice, but Outside shows them all. */
@@ -766,27 +774,30 @@ export class PlanStage {
 
   /** What the Storey button says: the storey shown or walked on; greyed, "One storey", where there is none to choose. */
   private showStorey(): void {
+    const { speech } = this;
     const { storey, storeyLabel } = this.parts.controls;
     const plan = this.plan;
     const walking = this.viewer?.isWalking === true;
-    const choices = plan ? storeyChoices(plan) : [];
+    const choices = plan ? storeyChoices(plan, speech) : [];
     const choosable = plan !== undefined && (walking || storeyLabel?.hidden === false);
-    let name = "One storey";
+    let name = speech.t("oneStorey");
     if (plan && walking) {
       const house = this.currentHouse(plan);
       const storeys = walkStoreys(plan, house);
-      name = this.viewer!.isOutdoors ? "Outdoors" : storeys[this.currentStorey()]?.label ?? walkHouses(plan).find((candidate) => candidate.name === house)?.label ?? "Indoors";
-    } else if (choosable) name = choices.find((choice) => choice.value === this.shownStorey())?.label ?? "All storeys";
+      name = this.viewer!.isOutdoors ? speech.t("outdoors") : storeys[this.currentStorey()]?.label ?? walkHouses(plan).find((candidate) => candidate.name === house)?.label ?? speech.t("indoors");
+    } else if (choosable) name = choices.find((choice) => choice.value === this.shownStorey())?.label ?? speech.t("allStoreys");
     // A site's drawing shows its houses' ground floors.
     else if (choices.length > 1) name = choices[0]!.label;
     const text = storey.querySelector<HTMLElement>(".plandl-storey-name")!;
-    const short = name.split(" ")[0]!;
+    // Not "1." of "1. Obergeschoss".
+    const short = /^(?!\d+\.? )\S+/.exec(name)?.[0] ?? name;
     text.textContent = this.barLayout === "rail" ? short : name;
-    // Its first word rather than a cut name, where there is room only for that.
-    if (this.barLayout === "rows" && text.scrollWidth > text.clientWidth) text.textContent = short;
+    // Its first word rather than a cut name, where there is room only for that: on one line too, where another language's
+    // "All storeys" is longer than the English one the line has room for.
+    if ((this.barLayout === "rows" || !/^en\b/.test(speech.language)) && text.scrollWidth > text.clientWidth) text.textContent = short;
     storey.disabled = !choosable;
-    storey.setAttribute("aria-label", `Storey: ${name}`);
-    storey.title = walking ? "Choose where to walk" : choosable ? "Choose the storey to show" : choices.length > 1 ? "The drawing of a site shows its houses' ground floors" : "This plan has one storey";
+    storey.setAttribute("aria-label", speech.t("storeyShown", { name }));
+    storey.title = speech.t(walking ? "storeyWalkTitle" : choosable ? "storeyTitle" : choices.length > 1 ? "storeySiteTitle" : "storeyOnlyTitle");
     if (!choosable) this.closeStoreyMenu();
   }
 
@@ -807,9 +818,9 @@ export class PlanStage {
     walk.setAttribute("aria-pressed", armed ? "mixed" : String(walking));
     if (this.pendingStart) walk.setAttribute("aria-busy", "true");
     else walk.removeAttribute("aria-busy");
-    walk.title = this.pendingStart ? "Starting Walk… Press again to cancel" : walking
-      ? `Stop walking, back to ${this.look === "top" ? "3D" : "Outside"} (Esc)`
-      : armed ? "Cancel walking in (Esc)" : three ? "Walk through the house at eye height" : "Walk through the house at eye height: press Walk, then a floor";
+    walk.title = this.pendingStart ? this.speech.t("walkStarting") : walking
+      ? this.speech.t("walkStop", { view: this.look === "top" ? "3D" : this.speech.t("outside") })
+      : this.speech.t(armed ? "walkCancel" : three ? "walkTitle" : "walkDrawingTitle");
     for (const element of [root, this.box]) {
       if (walking) element.dataset.walking = "";
       else delete element.dataset.walking;
@@ -964,16 +975,52 @@ export class PlanStage {
     if (width === 0) return;
     // Grid, Labels, Clearances, and Issues and Options where they show.
     const icons = 3 + (controls.issues ? 1 : 0) + (controls.options && !controls.options.hidden ? 1 : 0);
-    const layout = barLayout({ width, height: canvas.clientHeight, full, icons });
+    const room = (this.room ??= wordRoom(this.speech, controls.root));
+    const layout = barLayout({ width, height: canvas.clientHeight, full, icons, room });
     controls.root.dataset.layout = layout;
     canvas.dataset.layout = layout;
-    controls.sun.toggleAttribute("data-one-line", sunOnOneLine(layout, width, icons));
+    controls.sun.toggleAttribute("data-one-line", sunOnOneLine(layout, width, icons, room));
     if (layout !== this.barLayout) {
       this.barLayout = layout;
       controls.more.open = false;
       this.closeStoreyMenu();
     }
+    // The icons of Outside and Walk go where the words leave no room for them, on the narrowest phones.
+    const views = [controls.outside, controls.walk];
+    controls.root.removeAttribute("data-tight");
+    if (layout === "rows" && views.some((view) => view.scrollWidth > view.clientWidth)) controls.root.dataset.tight = "";
     this.showStorey();
+  }
+
+  /** The words on what stands over the plan. */
+  private labelOver(): void {
+    const { speech } = this;
+    this.hint.parentElement!.lang = speech.language;
+    this.zoomGroup.setAttribute("aria-label", speech.t("zoom"));
+    for (const button of this.zoomGroup.querySelectorAll<HTMLButtonElement>("[data-zoom]")) {
+      button.title = speech.t(button.dataset.zoom === "in" ? "zoomIn" : "zoomOut");
+      button.setAttribute("aria-label", button.title);
+    }
+    this.fitButton.textContent = speech.t("fit");
+    this.fitButton.title = speech.t("fitTitle");
+    this.compass.title = speech.t("northCompassTitle");
+    this.compass.setAttribute("aria-label", speech.t("northLabel"));
+    this.compass.querySelector("text")!.textContent = speech.compassPoint(0);
+  }
+
+  /** Says everything again, once the viewer speaks another language; the host has the controls' own words (relabelControls). */
+  relabel(): void {
+    this.room = undefined;
+    this.labelOver();
+    this.panel.relabel();
+    this.toggle.show();
+    if (this.hinted && !this.hint.hidden) this.hint.textContent = this.hintText(this.hinted);
+    if (this.failure !== undefined) this.status.textContent = threeFailure(this.failure, this.speech);
+    this.viewer?.setLanguage(this.speech.language, this.speech.words);
+    this.showWeather();
+    this.showModes();
+    if (!this.parts.controls.storeyMenu.hidden) this.fillStoreyMenu();
+    this.arrange();
   }
 
   /**
@@ -983,7 +1030,7 @@ export class PlanStage {
   private showArmed(): void {
     const armed = this.press.armed;
     this.drawing.classList.toggle("plandl-walk-armed", armed);
-    this.showHint(armed ? WALK_HINT : undefined, false);
+    this.showHint(armed ? { mouse: "walkInMouse", touch: "walkInTouch" } : undefined, false);
     this.showModes();
   }
 
@@ -1123,7 +1170,7 @@ export class PlanStage {
         changed = true;
         change();
       };
-      await this.busy.run("turn", "model", UPDATING, once, () => this.picture());
+      await this.busy.run("turn", "model", this.speech.t("updating"), once, () => this.picture());
       // Left for the drawing meanwhile, the plan is turned there.
       once();
       await fade?.();
@@ -1202,13 +1249,18 @@ export class PlanStage {
     if (frame) lightLand(svg, plan, this.sceneOf(plan), frame, position, north);
   }
 
+  private hintText(words: Hint): string {
+    return this.speech.t(matchMedia("(pointer: coarse)").matches ? words.touch : words.mouse);
+  }
+
   /** Shows a hint along the top, in the words for a mouse or for a finger, fading after HINT_SECONDS; or none. */
-  private showHint(words: { mouse: string; touch: string } | undefined, fades: boolean): void {
+  private showHint(words: Hint | undefined, fades: boolean): void {
     clearTimeout(this.hintTimer);
     this.hint.classList.remove("plandl-hint-fading");
     this.hint.hidden = words === undefined;
+    this.hinted = words;
     if (!words) return;
-    this.hint.textContent = matchMedia("(pointer: coarse)").matches ? words.touch : words.mouse;
+    this.hint.textContent = this.hintText(words);
     if (!fades) return;
     this.hintTimer = setTimeout(() => {
       this.hint.classList.add("plandl-hint-fading");
@@ -1302,7 +1354,7 @@ export class PlanStage {
   /** Shows the plan's model, and until its first picture is there, that the 3D view is loading. */
   private async show3d(message?: string): Promise<void> {
     if (this.viewer) return this.showModel(message);
-    const loaded = this.busy.begin(LOADING);
+    const loaded = this.busy.begin(this.speech.t("loading"));
     try {
       await this.showModel();
     } finally {
@@ -1318,12 +1370,13 @@ export class PlanStage {
     if (!this.viewer) {
       this.loadingModel = true;
       this.status.textContent = "";
+      this.failure = undefined;
       try {
         const [module] = await Promise.all([load3d(), afterPaint()]);
         if (this.disposed) return;
         if (!this.viewer) {
           created = true;
-          this.viewer = new module.PlanViewer3D(this.box);
+          this.viewer = new module.PlanViewer3D(this.box, { language: this.speech.language, words: this.speech.words });
           this.viewer.setWalking(walkingPreference());
           this.viewer.wheelZooms = this.toggle.active;
           this.viewer.onRender = () => this.rendered();
@@ -1337,7 +1390,8 @@ export class PlanStage {
       } catch (error) {
         this.pendingStart = false;
         this.showModes();
-        this.status.textContent = threeFailure(error);
+        this.failure = error;
+        this.status.textContent = threeFailure(error, this.speech);
         this.dropPaper();
         this.walkBegun?.();
         this.walkBegun = undefined;
@@ -1439,7 +1493,7 @@ export class PlanStage {
       // The first rain or snow is made as it is first seen; the sliders only move the light.
       const fresh = weather !== this.weather && this.style !== "off" && this.viewer !== undefined && !this.applying;
       this.weather = weather;
-      if (fresh) void this.busy.run("weather", this.lookShown(), UPDATING, light, () => this.picture());
+      if (fresh) void this.busy.run("weather", this.lookShown(), this.speech.t("updating"), light, () => this.picture());
       else light();
       return;
     }
@@ -1452,8 +1506,8 @@ export class PlanStage {
 }
 
 /** The stage of a plan viewer figure (partials/plandl-view.html), or undefined when it has no canvas or controls. */
-export function figureStage(view: HTMLElement, controls: PlanControls | undefined, redraw: () => void, planKey?: string, fullscreen?: boolean, style?: Style): PlanStage | undefined {
+export function figureStage(view: HTMLElement, controls: PlanControls | undefined, redraw: () => void, planKey?: string, fullscreen?: boolean, style?: Style, speech?: Speech, places?: SunPlaces): PlanStage | undefined {
   const canvas = view.querySelector<HTMLElement>(".plandl-view-canvas");
   if (!canvas || !controls) return undefined;
-  return new PlanStage({ canvas, controls, redraw, planKey, ...(fullscreen === false ? { fullscreen } : {}), ...(style ? { style } : {}) });
+  return new PlanStage({ canvas, controls, redraw, planKey, ...(fullscreen === false ? { fullscreen } : {}), ...(style ? { style } : {}), ...(speech ? { speech } : {}), ...(places ? { places } : {}) });
 }

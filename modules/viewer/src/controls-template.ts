@@ -1,6 +1,7 @@
-import { STYLE_NAMES, STYLES } from "@plandl/3d";
-import type { Style } from "@plandl/3d";
-import { SUN_AND_WEATHER, sunName, sunTitle } from "./sun-name.js";
+import { STYLES } from "@plandl/3d";
+import { english } from "./speech.js";
+import type { Speech, WordId } from "./speech.js";
+import { sunName, sunTitle } from "./sun-name.js";
 import { CARET_ICON, CLEARANCES_ICON, EDIT_ICON, GRID_ICON, ISSUES_ICON, MIRROR_ICON, MORE_ICON, OPTIONS_ICON, OUTSIDE_ICON, ROTATE_ICON, STOREY_ICON, SUN_ICON, WALK_ICON } from "./icons.js";
 
 // The controls under a plan, built here for every viewer (mountViewer) and the playground, so a page carries no copy of
@@ -53,68 +54,89 @@ export interface PlaygroundChoice extends ControlsChoice {
 const escape = (text: string): string => text.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const hidden = (shown: boolean | undefined): string => (shown === false ? " hidden" : "");
 
-/** Something shown on the drawing: a checkbox drawn as an icon, its name in its title and for screen readers. */
+/** Something shown on the drawing: a checkbox drawn as an icon, its name in its title and for screen readers. Escaped already. */
 function chip(className: string, name: string, title: string, icon: string, checked: boolean): string {
   return `<label class="plandl-chip" title="${title}"><input type="checkbox" class="${className}"${checked ? " checked" : ""}><span>${icon}<span class="plandl-word">${name}</span></span></label>`;
 }
 
-const STYLE_TITLES: Readonly<Record<Style, string>> = {
-  off: "Off: the plain model, the fastest",
-  modern: "Modern: pale oak, white walls and simple lines",
-  "art-deco": "Art Deco: walnut, brass and deep colours",
-  country: "Country: painted wood, brick and patterned cloth"
-};
-
-/** A button for each style; stage.ts connects them. */
-const styleButtons = STYLES.map((style) => `<button type="button" data-style="${style}" aria-pressed="false" title="${STYLE_TITLES[style]}; remembered on this site">${STYLE_NAMES[style]}</button>`).join("");
-
 /** The controls' markup: a `.plandl-controls` block, hidden until controls.ts connects it. */
-export function controlsMarkup(choice: PlaygroundChoice = {}, gridLabels: "numbers" | "dimensions" = "dimensions"): string {
+export function controlsMarkup(choice: PlaygroundChoice = {}, gridLabels: "numbers" | "dimensions" = "dimensions", speech: Speech = english): string {
+  // A page may give the words, so they are escaped like anything else it gives.
+  const t = (id: WordId): string => escape(speech.t(id));
+  const kept = (id: WordId): string => escape(speech.kept(id));
   const rotate = choice.rotate !== false;
   const source = choice.source ? escape(choice.source) : "";
   const editor = choice.editorLink ? escape(choice.editorLink) : "";
-  const moreTitle = `More: ${rotate ? "rotate, mirror, " : ""}units, style, walking${editor ? ", open in the editor" : ""}`;
-  const gridTitle = gridLabels === "numbers" ? "Grid lines, numbered as \"x\" and \"y\" count them" : "Grid lines, with the distances between them";
-  return `<div class="plandl-controls" data-mode="2d" data-layout="line" hidden>
+  const moreTitle = escape(speech.t("moreTitle", { things: speech.join(...(rotate ? [speech.t("moreTurn")] : []), speech.t("moreChoices"), ...(editor ? [speech.t("moreEditor")] : [])) }));
+  const styleButtons = STYLES.map((style) => `<button type="button" data-style="${style}" aria-pressed="false" title="${escape(speech.styleTitle(style))}">${escape(speech.model.style(style))}</button>`).join("");
+  return `<div class="plandl-controls" data-mode="2d" data-layout="line" lang="${escape(speech.language)}" hidden>
   <div class="plandl-view-bar">
     <div class="plandl-bar-views">
-      <span class="plandl-segmented plandl-mode" role="group" aria-label="View"><button type="button" class="plandl-mode-2d" aria-pressed="true" title="The plan as a drawing">2D</button><button type="button" class="plandl-mode-3d" aria-pressed="false" title="The plan as a 3D model, from straight above with the roofs off: drag to turn it, right-drag to move it">3D</button><button type="button" class="plandl-mode-outside" aria-pressed="false" title="The model from outside, from the front left, with the roofs on">${OUTSIDE_ICON}<span>Outside</span></button><button type="button" class="plandl-mode-walk" aria-pressed="false">${WALK_ICON}<span>Walk</span></button></span>
-      <button type="button" class="plandl-tool plandl-sun-toggle" data-widest="${escape(SUN_AND_WEATHER)}" aria-expanded="false" aria-label="${sunName(false)}" title="${sunTitle("2d", false)}"${hidden(choice.sun)}>${SUN_ICON}<span class="plandl-sun-name">${sunName(false)}</span></button>
+      <span class="plandl-segmented plandl-mode" role="group" aria-label="${t("view")}"><button type="button" class="plandl-mode-2d" aria-pressed="true" title="${t("view2dTitle")}">2D</button><button type="button" class="plandl-mode-3d" aria-pressed="false" title="${t("view3dTitle")}">3D</button><button type="button" class="plandl-mode-outside" aria-pressed="false" title="${t("outsideTitle")}">${OUTSIDE_ICON}<span>${t("outside")}</span></button><button type="button" class="plandl-mode-walk" aria-pressed="false">${WALK_ICON}<span>${t("walk")}</span></button></span>
+      <button type="button" class="plandl-tool plandl-sun-toggle" data-widest="${escape(sunName(true, speech))}" aria-expanded="false" aria-label="${escape(sunName(false, speech))}" title="${escape(sunTitle("2d", false, speech))}"${hidden(choice.sun)}>${SUN_ICON}<span class="plandl-sun-name">${escape(sunName(false, speech))}</span></button>
     </div>
     <div class="plandl-bar-tools">
-      <label class="plandl-storey-label" hidden>Storey <select class="plandl-storey-select" tabindex="-1"></select></label>
-      <button type="button" class="plandl-tool plandl-storey-button" aria-haspopup="menu" aria-expanded="false" disabled>${STOREY_ICON}<span class="plandl-storey-name">One storey</span>${CARET_ICON}</button>
-      <div class="plandl-menu plandl-storey-menu" role="menu" aria-label="Storey" hidden></div>
-      <button type="button" class="plandl-tool plandl-options-button" aria-haspopup="menu" aria-expanded="false" title="Options: the alternatives this plan offers, such as a room's furniture or a porch" hidden>${OPTIONS_ICON}<span class="plandl-word">Options</span>${CARET_ICON}</button>
-      <div class="plandl-menu plandl-options-menu" role="menu" aria-label="Options" hidden></div>
+      <label class="plandl-storey-label" hidden>${t("storey")} <select class="plandl-storey-select" tabindex="-1"></select></label>
+      <button type="button" class="plandl-tool plandl-storey-button" aria-haspopup="menu" aria-expanded="false" disabled>${STOREY_ICON}<span class="plandl-storey-name">${t("oneStorey")}</span>${CARET_ICON}</button>
+      <div class="plandl-menu plandl-storey-menu" role="menu" aria-label="${t("storey")}" hidden></div>
+      <button type="button" class="plandl-tool plandl-options-button" aria-haspopup="menu" aria-expanded="false" title="${t("optionsTitle")}" hidden>${OPTIONS_ICON}<span class="plandl-word">${t("options")}</span>${CARET_ICON}</button>
+      <div class="plandl-menu plandl-options-menu" role="menu" aria-label="${t("options")}" hidden></div>
       <div class="plandl-tools">
-        <span class="plandl-show" role="group" aria-label="Show on the drawing"${hidden(choice.drawing)}>
-          ${chip("plandl-grid-toggle", "Grid", `${gridTitle}; remembered on this site`, GRID_ICON, true)}
-          ${chip("plandl-label-toggle", "Labels", "Room names and areas", '<b aria-hidden="true">Aa</b>', true)}
-          ${chip("plandl-clearance-toggle", "Clearances", "Clearances: the clear floor furniture, doors and windows need", CLEARANCES_ICON, false)}${choice.issues ? `
-          ${chip("plandl-issues-toggle", "Issues", "Issues: where each warning and piece of advice is, with its number; remembered on this site", ISSUES_ICON, true)}` : ""}
+        <span class="plandl-show" role="group" aria-label="${t("show")}"${hidden(choice.drawing)}>
+          ${chip("plandl-grid-toggle", t("grid"), kept(gridLabels === "numbers" ? "gridNumbersTitle" : "gridTitle"), GRID_ICON, true)}
+          ${chip("plandl-label-toggle", t("labels"), t("labelsTitle"), '<b aria-hidden="true">Aa</b>', true)}
+          ${chip("plandl-clearance-toggle", t("clearances"), t("clearancesTitle"), CLEARANCES_ICON, false)}${choice.issues ? `
+          ${chip("plandl-issues-toggle", t("issues"), kept("issuesTitle"), ISSUES_ICON, true)}` : ""}
         </span>
         <details class="plandl-more">
-          <summary class="plandl-tool" title="${moreTitle}">${MORE_ICON}<span class="plandl-word">More</span></summary>
+          <summary class="plandl-tool" title="${moreTitle}">${MORE_ICON}<span class="plandl-word">${t("more")}</span></summary>
           <div class="plandl-menu plandl-more-menu">${rotate ? `
-            <button type="button" class="plandl-menu-item plandl-rotate" title="Rotate the plan 90° clockwise">${ROTATE_ICON} Rotate 90°</button>
-            <button type="button" class="plandl-menu-item plandl-mirror" aria-pressed="false" title="Mirror the plan left to right">${MIRROR_ICON} Mirror</button>` : ""}
-            <div class="plandl-menu-row plandl-menu-units"${hidden(choice.units)}><span>Units</span><span class="plandl-segmented plandl-units" role="group" aria-label="Units"><button type="button" data-units="metric" aria-pressed="true" title="Metric: m and m²; remembered on this site">m</button><button type="button" data-units="us" aria-pressed="false" title="U.S. units: feet and inches, ft²; remembered on this site">ft</button></span></div>
-            <div class="plandl-menu-row plandl-menu-style"${hidden(choice.style)}><span>Style</span><span class="plandl-segmented plandl-style" role="group" aria-label="Style in 3D: materials, furniture, light and garden">${styleButtons}</span></div>
-            <div class="plandl-menu-row plandl-menu-walking"${hidden(choice.walking)}><span>Walking</span><span class="plandl-segmented plandl-walking" role="group" aria-label="Walking in 3D: through walls and furniture, or stopped by them"><button type="button" data-walking="free" aria-pressed="true" title="Free: walk through furniture, inner walls and shut doors; the outer walls, windows, railings and a plot's fence still stop you; remembered on this site">Free</button><button type="button" data-walking="solid" aria-pressed="false" title="Solid: walls, furniture, the pool and shut doors stop you, and you slide along them; remembered on this site">Solid</button></span></div>${editor ? `
-            <a class="plandl-menu-item plandl-editor-link" href="${editor}" target="_blank" rel="noopener" title="Open this plan in the plandl.com editor, in a new tab; it replaces the plan open there">${EDIT_ICON} Open in editor</a>` : ""}
+            <button type="button" class="plandl-menu-item plandl-rotate" title="${t("rotateTitle")}">${ROTATE_ICON} ${t("rotate")}</button>
+            <button type="button" class="plandl-menu-item plandl-mirror" aria-pressed="false" title="${t("mirrorTitle")}">${MIRROR_ICON} ${t("mirror")}</button>` : ""}
+            <div class="plandl-menu-row plandl-menu-units"${hidden(choice.units)}><span>${t("units")}</span><span class="plandl-segmented plandl-units" role="group" aria-label="${t("units")}"><button type="button" data-units="metric" aria-pressed="true" title="${kept("unitMetricTitle")}">${t("unitMetric")}</button><button type="button" data-units="us" aria-pressed="false" title="${kept("unitUsTitle")}">${t("unitUs")}</button></span></div>
+            <div class="plandl-menu-row plandl-menu-style"${hidden(choice.style)}><span>${t("style")}</span><span class="plandl-segmented plandl-style" role="group" aria-label="${t("styleTitle")}">${styleButtons}</span></div>
+            <div class="plandl-menu-row plandl-menu-walking"${hidden(choice.walking)}><span>${t("walking")}</span><span class="plandl-segmented plandl-walking" role="group" aria-label="${t("walkingTitle")}"><button type="button" data-walking="free" aria-pressed="true" title="${kept("walkingFreeTitle")}">${t("walkingFree")}</button><button type="button" data-walking="solid" aria-pressed="false" title="${kept("walkingSolidTitle")}">${t("walkingSolid")}</button></span></div>${editor ? `
+            <a class="plandl-menu-item plandl-editor-link" href="${editor}" target="_blank" rel="noopener" title="${t("editorTitle")}">${EDIT_ICON} ${t("editor")}</a>` : ""}
           </div>
         </details>
       </div>
     </div>
   </div>${source ? `
-  <div class="plandl-source-line"><button type="button" class="plandl-source-toggle" aria-expanded="false" aria-controls="${source}" title="Show the source, the inferred values and the check"><span aria-hidden="true">&lt;/&gt;</span> Source</button></div>` : ""}
+  <div class="plandl-source-line"><button type="button" class="plandl-source-toggle" aria-expanded="false" aria-controls="${source}" title="${t("sourceTitle")}"><span aria-hidden="true">&lt;/&gt;</span> ${t("source")}</button></div>` : ""}
 </div>`;
 }
 
 /** The controls as an element, to put under a plan. */
-export function createControls(choice: PlaygroundChoice = {}, gridLabels: "numbers" | "dimensions" = "dimensions"): HTMLElement {
+export function createControls(choice: PlaygroundChoice = {}, gridLabels: "numbers" | "dimensions" = "dimensions", speech: Speech = english): HTMLElement {
   const template = document.createElement("template");
-  template.innerHTML = controlsMarkup(choice, gridLabels);
+  template.innerHTML = controlsMarkup(choice, gridLabels, speech);
   return template.content.firstElementChild as HTMLElement;
+}
+
+/** The elements of the controls as they were built, without what the viewer puts in them itself. */
+const built = (root: HTMLElement): Element[] =>
+  [root, ...root.querySelectorAll("*")].filter((element) => !element.closest(".plandl-sun-panel, .plandl-fullscreen") && !element.parentElement?.closest("select, [role='menu']"));
+
+const texts = (element: Element): ChildNode[] => [...element.childNodes].filter((node) => node.nodeType === 3 && node.textContent!.trim() !== "");
+
+/**
+ * Puts the controls in another language where they stand, with everything pressed, open and focused as it is: their words
+ * are those of the same controls built in that language. What a viewer says of its state is stage.ts's (PlanStage.relabel).
+ * Controls a page made itself, unlike these, keep their words.
+ */
+export function relabelControls(root: HTMLElement, choice: PlaygroundChoice, gridLabels: "numbers" | "dimensions", speech: Speech): void {
+  const stand = built(root);
+  const fresh = built(createControls(choice, gridLabels, speech));
+  if (stand.length !== fresh.length || stand.some((element, index) => element.tagName !== fresh[index]!.tagName)) return;
+  stand.forEach((element, index) => {
+    const model = fresh[index]!;
+    for (const name of ["title", "aria-label", "data-widest", "lang"]) {
+      const value = model.getAttribute(name);
+      if (value !== null) element.setAttribute(name, value);
+    }
+    const words = texts(model);
+    texts(element).forEach((text, place) => {
+      if (words[place]) text.textContent = words[place].textContent;
+    });
+  });
 }

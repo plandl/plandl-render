@@ -11,4 +11,7 @@ export * from "./weather.js";
 export * from "./cut.js";
 export * from "./flight.js";
 export * from "./season.js";
+export * from "./cities.js";
+export { modelSpeech } from "./words.js";
+export type { ModelSpeech, ModelWords } from "./words.js";
 export { plotShadows } from "./plot-shadows.js";

@@ -45,6 +45,10 @@
       "types": "./dist/walker.d.ts",
       "import": "./dist/walker.js"
     },
+    "./lang/*": {
+      "types": "./dist/lang/*.d.ts",
+      "import": "./dist/lang/*.js"
+    },
     "./internal": {
       "types": "./dist/internal.d.ts",
       "import": "./dist/internal.js"
@@ -52,12 +56,14 @@
     "./style.css": "./dist/viewer.css",
     "./dist/plandl-viewer.js": "./dist/plandl-viewer.js",
     "./dist/plandl-3d.js": "./dist/plandl-3d.js",
+    "./dist/plandl-lang-*.js": "./dist/plandl-lang-*.js",
     "./dist/viewer.css": "./dist/viewer.css",
     "./package.json": "./package.json"
   },
   "sideEffects": [
     "./dist/element.js",
     "./dist/auto.js",
+    "./dist/lang/*.js",
     "*.css"
   ],
   "files": [

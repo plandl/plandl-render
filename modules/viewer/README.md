@@ -21,9 +21,9 @@ three.js and the 3D view load the first time a reader turns 3D on: a bundler spl
 
 ## Options
 
-`source` · `placed` (the plans a plot spec's buildings name by hash) · `state` (a view to open on) · `style` (`"off"`, `"modern"`, `"art-deco"` or `"country"`: how the 3D view is drawn until the reader chooses) · `controls` (`{ sun, rotate, units, style, walking, drawing: false }` to leave one out; `source` and `editorLink` to add them) · `gridLabels` · `planKey` (a name to remember the plan's north under) · `alt` · `fullscreen: false` · `storage` (`"memory"` where `localStorage` is not allowed) · `three` (another way to load the 3D view: a function, or the address of `plandl-3d.js`) · `onViewChange`.
+`source` · `placed` (the plans a plot spec's buildings name by hash) · `state` (a view to open on) · `style` (`"off"`, `"modern"`, `"art-deco"` or `"country"`: how the 3D view is drawn until the reader chooses) · `controls` (`{ sun, rotate, units, style, walking, drawing: false }` to leave one out; `source` and `editorLink` to add them) · `gridLabels` · `planKey` (a name to remember the plan's north under) · `alt` · `language` and `words` ([Languages](#languages)) · `cities` and `city` ([Cities](#cities)) · `fullscreen: false` · `storage` (`"memory"` where `localStorage` is not allowed) · `three` (another way to load the 3D view: a function, or the address of `plandl-3d.js`) · `onViewChange`.
 
-The handle: `state()`, `apply(state)`, `setSource(json, placed?)`, `applyPatch(patch)` (a [JSON Merge Patch](https://www.rfc-editor.org/rfc/rfc7396) to the plan shown, which returns the changed plan's text and what changed), `walkIn(spot)` (flies down to a spot on the plan and walks from there), `destroy()`. Several viewers on one page share Grid, Labels, Clearances and units, as one reader's choice.
+The handle: `state()`, `apply(state)`, `setSource(json, placed?)`, `applyPatch(patch)` (a [JSON Merge Patch](https://www.rfc-editor.org/rfc/rfc7396) to the plan shown, which returns the changed plan's text and what changed), `walkIn(spot)` (flies down to a spot on the plan and walks from there), `setLanguage(language?, words?)`, `destroy()`. Several viewers on one page share Grid, Labels, Clearances and units, as one reader's choice.
 
 ## Styles
 
@@ -37,6 +37,47 @@ Work that blocks the page for longer than 0.4 s, such as loading the 3D view, pu
 
 A style given to `apply`, or in a view link, is shown without being remembered. `state()` has the style and, in one of the furnished ones, the weather. The view moves between the drawing, 3D and Outside, and as it turns or changes style; for a reader who asks their device for reduced motion it changes at once.
 
+## Languages
+
+Besides English the viewer speaks German (`de`), Spanish (`es`), French (`fr`), Italian (`it`), Japanese (`ja`), Polish (`pl`), Brazilian Portuguese (`pt`), Russian (`ru`), Turkish (`tr`) and Simplified Chinese (`zh`). Import the ones the page needs; a page that imports none carries none.
+
+```js
+import "@plandl/viewer/lang/de";
+
+const viewer = mountViewer(element, { source: planJson, language: "de" });
+viewer.setLanguage("en"); // the same view, in English
+```
+
+- Without `language`, the viewer speaks the language of the nearest `lang` attribute, `<html lang>` in the end, if its words are loaded; otherwise English. `de-AT` is served by `de`.
+- Buttons, menus, titles, hints, messages, what a screen reader says and the words the drawing writes are translated, and dates, times and numbers are written as the language has them. The plan's own names and labels, and the compiler's messages, stay as they are.
+- `words` puts words of your own over the viewer's, or gives a language it does not have: `mountViewer(element, { language: "nl", words: { walk: "Lopen", … } })`. What is left out is in English. The type `ViewerWords` lists them.
+- To load a language only when it is wanted, `await import("@plandl/viewer/lang/ja")` before `mountViewer` or `setLanguage`.
+- The file has the words of the drawing and the model too: with it, `renderSvg` of `@plandl/svg` and `PlanViewer3D` and `modelSpeech` of `@plandl/3d` take the same `language` and `words`. A page that uses only those imports `@plandl/svg/lang/de` or `@plandl/3d/lang/de`.
+
+## Cities
+
+The Sun panel lists 34 cities. `cities` gives it a list of your own, in your order, and `city` names the one it shows until the reader chooses:
+
+```js
+import { CITIES } from "@plandl/3d";
+
+mountViewer(element, {
+  source: planJson,
+  cities: [
+    { name: "Vienna", latitude: 48.21, longitude: 16.37, timeZone: "Europe/Vienna" },
+    { name: "Delhi", latitude: 28.61, longitude: 77.21, utcOffset: 5.5 }
+  ],
+  city: "Vienna"
+});
+// Or the built-in cities and one more: cities: [...CITIES, { name: "Vienna", … }]
+```
+
+- With a `timeZone` (an IANA name) the panel's clock has summer time while the city does. With `utcOffset`, hours ahead of UTC, it has standard time all year, as the built-in cities do. The minutes of a view (`state().sun`) are standard time either way.
+- Without `city`, London is shown if it is listed, else the first city. `[]` offers a latitude and longitude only.
+- The place the reader chose before on the site, or one in a view or a link, is shown even if it is not listed. To open on a place whatever the reader chose, give it in `state: { sun }`.
+- The built-in cities' names are translated; other names are shown as written, or by `words: { cities: { Vienna: "Wien" } }`.
+- A city without a name, with a coordinate that is missing or out of range, with neither time zone nor offset, or listed twice throws an error that names it. `cityList` of `@plandl/3d` is the same check, for a list of places outside the viewer.
+
 ## Without a bundler
 
 ```html
@@ -46,7 +87,16 @@ A style given to `apply`, or in a view link, is shown without being remembered. 
         data-plandl-3d="https://unpkg.com/@plandl/viewer/dist/plandl-3d.js"></script>
 ```
 
-`plandl-viewer.js` shows every `figure.plandl-view[data-source]` on the page (`data-placed`, `data-plan`, `data-alt`, `data-grid-labels`, `data-editor-link`, `data-clearances`, `data-style`, and `data-view`: `outside`, or a view link's query such as `3d` or `2d&amp;rot=90&amp;ft`). In a page that may not load anything, such as an MCP app, inline `plandl-3d.js` first: it sets `PlanDL3D`, which the viewer uses.
+`plandl-viewer.js` shows every `figure.plandl-view[data-source]` on the page (`data-placed`, `data-plan`, `data-alt`, `data-grid-labels`, `data-editor-link`, `data-clearances`, `data-style`, `data-cities` (as JSON), `data-city`, and `data-view`: `outside`, or a view link's query such as `3d` or `2d&amp;rot=90&amp;ft`). For another language, load its words first, and say so on the figure or on `<html>`:
+
+```html
+<html lang="de">
+…
+<script defer src="https://unpkg.com/@plandl/viewer/dist/plandl-lang-de.js"></script>
+<script defer src="https://unpkg.com/@plandl/viewer/dist/plandl-viewer.js" …></script>
+```
+
+In a page that may not load anything, such as an MCP app, inline `plandl-3d.js` first: it sets `PlanDL3D`, which the viewer uses.
 
 ## The element
 
@@ -61,7 +111,7 @@ import "@plandl/viewer/style.css";
 </plandl-viewer>
 ```
 
-It fires `plandl-viewchange` with the view, and its `viewer` property is the handle.
+The element also takes `lang`, `cities` (as JSON) and `city`; changing `lang` changes its language. It fires `plandl-viewchange` with the view, and its `viewer` property is the handle.
 
 ## Links to a view
 

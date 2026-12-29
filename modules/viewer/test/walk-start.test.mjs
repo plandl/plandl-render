@@ -4,6 +4,7 @@ import { test } from "node:test";
 
 globalThis.document = { querySelector: () => null };
 const { PlanStage, setThreeSource } = await import("../dist/stage.js");
+const { english } = await import("../dist/speech.js");
 delete globalThis.document;
 
 function stageForWalk() {
@@ -13,7 +14,7 @@ function stageForWalk() {
   });
   const controls = { mode2d: button(), mode3d: button(), outside: button(), walk: button(), root: { dataset: {} } };
   return Object.assign(Object.create(PlanStage.prototype), {
-    plan: {}, mode: "3d", look: "outside", pendingStart: false, press: { armed: false }, parts: { controls },
+    speech: english, plan: {}, mode: "3d", look: "outside", pendingStart: false, press: { armed: false }, parts: { controls },
     box: { dataset: {} }, status: {}, busy: { begin: () => () => {} }, awaited: [], layout() {}, showStorey() {}, showZoom() {}
   });
 }
@@ -57,7 +58,7 @@ test("Walk explains when the model has no clear floor and leaves the previous vi
   let hint;
   stage.showHint = (message) => { hint = message; };
   stage.pressWalk();
-  assert.match(hint.mouse, /No clear floor/);
+  assert.match(english.t(hint.mouse), /No clear floor/);
   assert.equal(hint.touch, hint.mouse);
   assert.equal(stage.parts.controls.walk["aria-pressed"], "false");
   assert.equal(stage.parts.controls.outside["aria-pressed"], "true");

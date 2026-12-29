@@ -10,7 +10,7 @@ npm install @plandl/3d three
 
 | Import | What it has | three.js |
 | --- | --- | --- |
-| `@plandl/3d` | `buildScene(plan)` (the model as plain solids, `Scene3D`), `sunPosition`, `daylight`, `sunPatches`, `seasonAt`, the walking world, door keys, the `STYLES` | no |
+| `@plandl/3d` | `buildScene(plan)` (the model as plain solids, `Scene3D`), `sunPosition`, `daylight`, `sunPatches`, `seasonAt`, `CITIES` and `cityList`, `modelSpeech` (names in a language), the walking world, door keys, the `STYLES` | no |
 | `@plandl/3d/viewer` | `PlanViewer3D`: the model on a canvas it adds to an element of yours, with a camera to turn, the sky, shadows, walking and doors | yes |
 
 ```js
@@ -37,6 +37,43 @@ await viewer.setStyle("country"); // "off", "modern", "art-deco" or "country"
 ```
 
 In a style the garden has the trees that grow where the house stands, if you say where: `viewer.show(scene, { place: { latitude: 59.3, longitude: 18.1 } })`.
+
+## Languages
+
+What the 3D view says itself is in English, or in German (`de`), Spanish (`es`), French (`fr`), Italian (`it`), Japanese (`ja`), Polish (`pl`), Brazilian Portuguese (`pt`), Russian (`ru`), Turkish (`tr`) or Simplified Chinese (`zh`), once the page has imported it:
+
+```js
+import "@plandl/3d/lang/de";
+import { modelSpeech, seasonAt } from "@plandl/3d";
+
+const viewer = new PlanViewer3D(element, { language: "de" }); // what the pointer says over curtains, a cupboard, a chair
+viewer.setLanguage("en");
+
+const speech = modelSpeech({ language: "de" }); // the names for controls of your own
+speech.city("Rome"); // "Rom"
+speech.weather("rain"); // "Regen"
+speech.season(seasonAt(172, 52).name); // "Sommer"
+speech.style("country"); // "Landhaus"
+speech.failure(error); // why buildScene or PlanViewer3D failed, for a reader
+```
+
+`language` is a BCP 47 tag; `de-AT` is served by `de`, and a language that is not loaded is English. Without it `PlanViewer3D` speaks the language of the nearest `lang` attribute if that is loaded. `words` puts words of your own over the language's, or gives one there is no file for (the type `ModelWords` lists them). `@plandl/svg` takes both in the same way.
+
+## Cities
+
+`CITIES` are 34 cities for a list of places, with their standard time. `cityList` checks a list of your own, and works out each one's standard time from its time zone:
+
+```js
+import { CITIES, cityList, summerTime, sunPosition } from "@plandl/3d";
+
+const cities = cityList([...CITIES, { name: "Vienna", latitude: 48.21, longitude: 16.37, timeZone: "Europe/Vienna" }]);
+const vienna = cities.at(-1); // utcOffset: 1
+const dayOfYear = 172;
+const clock = 14 * 60; // 14:00 there, in summer time
+sunPosition({ ...vienna, dayOfYear, minutes: clock - summerTime(vienna, dayOfYear) });
+```
+
+A city has a `timeZone` or a `utcOffset` in hours. One that is wrong, or in the list twice, throws an error that names it.
 
 `three` is a peer dependency (`^0.187.0`), so an app has one copy of it. For a viewer with its controls, the 2D drawing and Sun & weather, use [`@plandl/viewer`](https://www.npmjs.com/package/@plandl/viewer).
 

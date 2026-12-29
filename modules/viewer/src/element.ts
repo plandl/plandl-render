@@ -7,18 +7,23 @@
 //   grid-labels      "numbers" to number the grid lines
 //   plan-key         a name to remember the plan's north under
 //   plan-style       the style the 3D view shows until the reader chooses one: off, modern, art-deco or country
+//   lang             the viewer's language ("de", "pt-BR"), once the page has loaded it (@plandl/viewer/lang/de); without it, that
+//                    of the page around the element. Changing it changes the viewer's
+//   cities           the cities the Sun panel lists, as JSON: [{ "name", "latitude", "longitude", "timeZone" }]
+//   city             the name of the one it shows until the reader chooses
 //   hide             controls to leave out, separated by spaces: sun rotate units style walking drawing fullscreen
 // The element's `viewer` is the ViewerHandle (state, apply, setSource). Changing `source` shows the new plan. A
 // "plandl-viewchange" event, with the view as its detail, says what the reader sees once they stop changing it.
 import { parseStyle } from "@plandl/3d";
 import { mountViewer } from "./index.js";
+import type { CityOption } from "@plandl/3d";
 import type { ViewerHandle } from "./mount.js";
 import { parseViewQuery } from "./link.js";
 
 const HIDEABLE = ["sun", "rotate", "units", "style", "walking", "drawing"] as const;
 
 export class PlanViewerElement extends HTMLElement {
-  static observedAttributes = ["source"];
+  static observedAttributes = ["source", "lang"];
   viewer?: ViewerHandle;
 
   connectedCallback(): void {
@@ -30,6 +35,8 @@ export class PlanViewerElement extends HTMLElement {
     const gridLabels = this.getAttribute("grid-labels");
     const planKey = this.getAttribute("plan-key");
     const style = parseStyle(this.getAttribute("plan-style"));
+    const cities = this.getAttribute("cities");
+    const city = this.getAttribute("city");
     this.viewer = mountViewer(this, {
       source: text.trim(),
       controls: Object.fromEntries(HIDEABLE.filter((name) => hide.has(name)).map((name) => [name, false])),
@@ -38,12 +45,16 @@ export class PlanViewerElement extends HTMLElement {
       ...(gridLabels === "numbers" ? { gridLabels: "numbers" as const } : {}),
       ...(planKey ? { planKey } : {}),
       ...(style ? { style } : {}),
+      ...(cities ? { cities: JSON.parse(cities) as CityOption[] } : {}),
+      ...(city ? { city } : {}),
       onViewChange: (state) => this.dispatchEvent(new CustomEvent("plandl-viewchange", { detail: state, bubbles: true }))
     });
   }
 
-  attributeChangedCallback(name: string, _old: string | null, value: string | null): void {
-    if (name === "source" && this.viewer && value !== null) this.viewer.setSource(value);
+  attributeChangedCallback(name: string, old: string | null, value: string | null): void {
+    if (name === "source" && value !== null) this.viewer?.setSource(value);
+    // The attribute is what the viewer reads, on the element or round it.
+    if (name === "lang" && value !== old) this.viewer?.setLanguage();
   }
 }
 
