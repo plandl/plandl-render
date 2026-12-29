@@ -1,6 +1,6 @@
 import type { ResolvedPlan } from "@plandl/core";
 import { renderSvg } from "@plandl/svg";
-import { buildScene, seasonAt, sunPatches, WalkWorld } from "@plandl/3d";
+import { buildScene, seasonAt, STYLE_NAMES, sunPatches, WalkWorld } from "@plandl/3d";
 import type { Scene3D, Style, SunPatch, Weather } from "@plandl/3d";
 import type { ModelView, PaperLayout, PlanViewer3D, Turn, ViewOptions } from "@plandl/3d/viewer";
 import { connectStyleButtons, connectWalkingButtons, showStyle, showWalking } from "./controls.js";
@@ -9,6 +9,7 @@ import { onStyleChange, stylePreference } from "./style-preference.js";
 import { onWalkingChange, walkingPreference } from "./walking-preference.js";
 import { connectCompass } from "./compass-pull.js";
 import { COMPASS, MINUS_ICON, PLUS_ICON } from "./icons.js";
+import { afterPaint, Busy } from "./busy.js";
 import { barLayout, sunOnOneLine } from "./bar-layout.js";
 import type { BarLayout } from "./bar-layout.js";
 import { menuItem, menuSection, placeMenu } from "./menu.js";
@@ -75,6 +76,11 @@ const WALKING_FIRE_HINT = {
   mouse: "Drag to look round. W A S D or the arrow keys to walk, Shift to run; click the floor to go there, a door to shut or open it, a fireplace to light it. Esc, or another view, to stop.",
   touch: "Drag to look round. Tap the floor to walk there, a fireplace to light it."
 };
+
+/** What the pill says (busy.ts). */
+const LOADING = "Loading the 3D view…";
+export const UPDATING = "Updating the 3D view…";
+const dressing = (style: Style): string => (style === "off" ? "Showing the plain model…" : `Applying ${STYLE_NAMES[style]}…`);
 
 /** What the 3D view needs from @plandl/3d/viewer: the module itself, or plandl-3d.js's global PlanDL3D. */
 export type Viewer3DModule = { PlanViewer3D: new (container: HTMLElement) => PlanViewer3D };
@@ -177,6 +183,11 @@ export class PlanStage {
   private readonly status: HTMLParagraphElement;
   /** What stands over the drawing or the model: the hint, the zoom buttons and the compass. */
   private readonly hint: HTMLParagraphElement;
+  /** Says what is being done while the page stands still for it. */
+  private readonly busy = new Busy();
+  /** Who waits for a picture of the model, and of what (picture). */
+  private awaited: { ready: () => boolean; seen: () => void }[] = [];
+  private disposed = false;
   private readonly zoomGroup: HTMLDivElement;
   private readonly fitButton: HTMLButtonElement;
   private readonly compass: HTMLDivElement;
@@ -271,7 +282,7 @@ export class PlanStage {
     for (const [name, value] of [["role", "slider"], ["aria-label", "North, degrees clockwise from the top of the drawing"], ["aria-valuemin", "0"], ["aria-valuemax", "359"]]) this.compass.setAttribute(name!, value!);
     this.compass.innerHTML = COMPASS;
     this.needle = this.compass.querySelector<SVGGElement>(".plandl-north-needle")!;
-    over.append(this.hint, this.zoomGroup, this.compass);
+    over.append(this.hint, this.zoomGroup, this.compass, this.busy.element);
     canvas.classList.add("plandl-stage");
     canvas.replaceChildren(this.drawing, this.box, over);
 
@@ -368,8 +379,16 @@ export class PlanStage {
   /** Shows the model in the style chosen, and what goes with it in the controls. */
   private async dress(): Promise<void> {
     this.showWeather();
+    const { style, viewer } = this;
+    if (!viewer) return;
+    if (this.mode !== "3d" || !this.shownPlan || viewer.style === style) return this.putOn(viewer);
+    await this.busy.run("style", `style ${style}`, dressing(style), () => this.putOn(viewer), () => this.picture(() => viewer.style === style));
+  }
+
+  /** Puts the style chosen on the model. */
+  private async putOn(viewer: PlanViewer3D): Promise<void> {
     try {
-      await this.viewer?.setStyle(this.style);
+      await viewer.setStyle(this.style);
     } catch (error) {
       // Its code did not load: the model stays as it is, and choosing a style again tries again.
       console.warn("The 3D view's style could not be loaded.", error);
@@ -389,8 +408,25 @@ export class PlanStage {
     controls.sun.title = sunTitle(this.mode, styled);
   }
 
-  /** Ends a movement under way, with everything where it was going. */
+  /** Resolves once the model has been drawn, and is `ready`; at once where there is none. */
+  private picture(ready: () => boolean = () => true): Promise<void> {
+    const { viewer } = this;
+    if (!viewer) return Promise.resolve();
+    return new Promise((seen) => {
+      this.awaited.push({ ready, seen });
+      viewer.render();
+    });
+  }
+
+  /** The model is no longer shown: what was being done for it is no longer said, or waited for. */
+  private stopWaiting(): void {
+    this.busy.clear();
+    for (const { seen } of this.awaited.splice(0)) seen();
+  }
+
+  /** Ends a movement under way, with everything where it was going, and begins what waited for a frame. */
   private settle(): void {
+    this.busy.flush();
     if (this.moving) this.viewer?.endTransition();
   }
 
@@ -421,16 +457,26 @@ export class PlanStage {
     this.settle();
     // While it is still loading, or about to rise from the drawing, it opens in the view asked for last.
     if (!this.viewer || this.pendingLook) this.pendingLook = look;
-    this.viewer?.set(this.viewOptions(), true);
-    this.leaving = true;
-    try {
-      if (look === "top") this.viewer?.topView();
-      else this.viewer?.resetView(this.pendingSpin);
-      this.pendingSpin = false;
-    } finally {
-      this.leaving = false;
-    }
     this.showModes();
+    const show = (): void => {
+      this.viewer?.set(this.viewOptions(), true);
+      this.leaving = true;
+      try {
+        if (look === "top") this.viewer?.topView();
+        else this.viewer?.resetView(this.pendingSpin);
+        this.pendingSpin = false;
+      } finally {
+        this.leaving = false;
+      }
+      this.showModes();
+    };
+    if (!this.viewer || this.pendingLook) show();
+    else void this.busy.run("look", this.lookShown(), UPDATING, show, () => this.picture());
+  }
+
+  /** What is drawn for the first time with a look: the rooms from the top, the roofs from outside, and the weather. */
+  private lookShown(): string {
+    return `look ${this.look} ${this.style} ${this.panel.state().weather}`;
   }
 
   /** Does something asked for on the way down to the drawing, which is there at once. */
@@ -490,6 +536,7 @@ export class PlanStage {
    */
   async walkIn(spot: WalkSpot): Promise<void> {
     if (!this.plan) return;
+    this.busy.flush();
     this.walkHouse = spot.house;
     this.walkStorey = spot.storey;
     if (this.mode === "3d" && this.viewer?.isWalking) {
@@ -953,6 +1000,7 @@ export class PlanStage {
     this.closeStoreyMenu();
     this.pendingStart = false;
     this.dropPaper();
+    if (mode === "2d") this.stopWaiting();
     if (animated && !reducedMotion() && !this.moving) {
       if (mode === "2d" && this.viewer && this.shownPlan) {
         void this.move(() => this.landOnPaper());
@@ -1069,7 +1117,15 @@ export class PlanStage {
       const rested = viewer.atRest;
       const spinning = viewer.isSpinning;
       const fade = await viewer.turn(turn);
-      change();
+      let changed = false;
+      const once = (): void => {
+        if (changed) return;
+        changed = true;
+        change();
+      };
+      await this.busy.run("turn", "model", UPDATING, once, () => this.picture());
+      // Left for the drawing meanwhile, the plan is turned there.
+      once();
       await fade?.();
       // The view that fitted the house fits it again, now that it is as wide as it was deep.
       if (this.mode !== "3d" || viewer.isWalking || !(rested || spinning)) return;
@@ -1180,8 +1236,11 @@ export class PlanStage {
     this.compass.setAttribute("aria-valuetext", `${north}°`);
   }
 
-  /** Called after each redraw with the plan drawn and the storey chosen (undefined for all). */
-  show(plan: ResolvedPlan, storey?: string): void {
+  /**
+   * Called after each redraw with the plan drawn and the storey chosen (undefined for all). With a message, the pill says
+   * it while the model of another plan is built; without one, as while its text is typed, nothing does.
+   */
+  show(plan: ResolvedPlan, storey?: string, message?: string): void {
     this.plan = plan;
     // A plot on the compass says where north starts; a plan alone has none of its own.
     this.panel.startNorth(plan.plot?.north);
@@ -1199,11 +1258,13 @@ export class PlanStage {
     if (this.walkHouse !== undefined && !(plan.plans ?? []).some((placement) => placement.name === this.walkHouse)) this.walkHouse = undefined;
     this.showModes();
     if (!this.parts.controls.storeyMenu.hidden) this.fillStoreyMenu();
-    if (this.mode === "3d") void this.show3d();
+    if (this.mode === "3d") void this.show3d(message);
   }
 
   /** Leaves full screen and lets the 3D view, its WebGL context with it, go. */
   dispose(): void {
+    this.disposed = true;
+    this.stopWaiting();
     if (this.toggle.active) void this.toggle.exit();
     this.dropPaper();
     this.viewer?.dispose();
@@ -1212,6 +1273,7 @@ export class PlanStage {
 
   /** The plan has errors: show the message in the drawing's place. */
   showError(message: HTMLElement): void {
+    this.stopWaiting();
     this.settle();
     this.dropPaper();
     this.drawing.replaceChildren(message);
@@ -1237,16 +1299,28 @@ export class PlanStage {
     return options;
   }
 
-  private async show3d(): Promise<void> {
+  /** Shows the plan's model, and until its first picture is there, that the 3D view is loading. */
+  private async show3d(message?: string): Promise<void> {
+    if (this.viewer) return this.showModel(message);
+    const loaded = this.busy.begin(LOADING);
+    try {
+      await this.showModel();
+    } finally {
+      void this.picture().then(loaded);
+    }
+  }
+
+  private async showModel(message?: string): Promise<void> {
     const plan = this.plan;
     if (!plan) return;
     this.layout();
     let created = false;
     if (!this.viewer) {
       this.loadingModel = true;
-      this.status.textContent = "Loading the 3D view…";
+      this.status.textContent = "";
       try {
-        const module = await load3d();
+        const [module] = await Promise.all([load3d(), afterPaint()]);
+        if (this.disposed) return;
         if (!this.viewer) {
           created = true;
           this.viewer = new module.PlanViewer3D(this.box);
@@ -1255,11 +1329,11 @@ export class PlanStage {
           this.viewer.onRender = () => this.rendered();
           this.viewer.onWalkChange = (walking) => this.walkChanged(walking);
           // Dressed before its first picture. What is asked for meanwhile waits for that too.
-          this.dressed = this.dress();
+          this.showWeather();
+          this.dressed = this.putOn(this.viewer);
         }
         await this.dressed;
         if (!this.viewer) return;
-        this.status.textContent = "";
       } catch (error) {
         this.pendingStart = false;
         this.showModes();
@@ -1275,8 +1349,16 @@ export class PlanStage {
     if (this.plan !== plan) return;
     if (this.shownPlan === plan) this.viewer.set(this.viewOptions(), this.mode === "3d" && !this.paper && !this.pendingLook);
     else {
-      this.shownPlan = plan;
-      this.viewer.show(this.sceneOf(plan), this.viewOptions());
+      const build = (): void => {
+        if (this.plan !== plan || this.shownPlan === plan) return;
+        this.shownPlan = plan;
+        this.viewer?.show(this.sceneOf(plan), this.viewOptions());
+      };
+      if (message === undefined || !this.shownPlan) build();
+      else {
+        await this.busy.run("model", "model", message, build, () => this.picture());
+        if (this.plan !== plan || !this.viewer) return;
+      }
     }
     if (!this.pendingLook && !this.pendingWalk && !this.pendingStart) return;
     // A new view sizes its canvas on the next frame (PlanViewer3D.fit), and the top view fits the model to its shape.
@@ -1326,6 +1408,9 @@ export class PlanStage {
 
   /** After each frame of the model: the compass turns with the camera, and Storey says where the walker has got to. */
   private rendered(): void {
+    const waiting = this.awaited;
+    this.awaited = waiting.filter(({ ready }) => !ready());
+    for (const one of waiting) if (!this.awaited.includes(one)) one.seen();
     this.turnCompass();
     if (!this.viewer?.isWalking) {
       this.showZoom();
@@ -1350,8 +1435,12 @@ export class PlanStage {
         this.chooseLook("outside");
         return;
       }
+      const light = (): void => this.viewer?.set(this.viewOptions());
+      // The first rain or snow is made as it is first seen; the sliders only move the light.
+      const fresh = weather !== this.weather && this.style !== "off" && this.viewer !== undefined && !this.applying;
       this.weather = weather;
-      this.viewer?.set(this.viewOptions());
+      if (fresh) void this.busy.run("weather", this.lookShown(), UPDATING, light, () => this.picture());
+      else light();
       return;
     }
     if (this.redrawing || !this.sun) return;
