@@ -3,6 +3,8 @@ import type { Diagnostic, FoundPlan, PlanChange, PlanFinder, PlanDocument, Resol
 import { highlightPlandl } from "@plandl/core/highlight";
 import { renderSvg } from "@plandl/svg";
 import type { GridLabels } from "@plandl/svg";
+import type { Style } from "@plandl/3d";
+import type { Turn } from "@plandl/3d/viewer";
 import { connectUnitsButtons, planControls, showUnits } from "./controls.js";
 import type { PlanControls } from "./controls.js";
 import { createControls } from "./controls-template.js";
@@ -16,11 +18,12 @@ import { diagnosticText } from "./diagnostic-text.js";
 import { connectOptionsMenu, isDefaultSelection, selectionFor, toggledSelection } from "./option-picker.js";
 import { syncStoreyPicker } from "./storey-picker.js";
 import { onUnitsChange, unitsPreference } from "./units-preference.js";
+import { turned } from "./turn-drawing.js";
 import type { PlanViewHandle, PlanViewState } from "./view-state.js";
 
 // One plan viewer: a PlanDL plan drawn in an element, with the controls under it (controls-template.ts, controls.ts):
 // one bar with the views (2D, 3D, Outside, Walk), Sun, Storey and full screen (stage.ts), Grid, Labels and Clearances,
-// and More, with Rotate and Mirror, units, shading, walking and Open in editor; Source (on plandl.org's examples) under
+// and More, with Rotate and Mirror, units, style, walking and Open in editor; Source (on plandl.org's examples) under
 // it. Rotate (a quarter turn clockwise) and Mirror (left to right) turn the plan's JSON (orientPlan), not the picture, so
 // the wall named top is always the one drawn at the top; under a tutorial step the Source tab shows the turned JSON too.
 // The Grid, Labels and Clearances toggles and the m / ft switch act on every viewer on the page, as one reader's
@@ -42,6 +45,11 @@ export interface ViewerOptions {
   state?: Partial<PlanViewState>;
   /** Which controls show (controls-template.ts): all of them unless set to false. */
   controls?: ControlsChoice;
+  /**
+   * The style the 3D view shows until the reader chooses one in More: "off", "modern", "art-deco" or "country";
+   * DEFAULT_STYLE of "@plandl/3d" unless given. With `controls: { style: false }` it stays the page's.
+   */
+  style?: Style;
   /** How the grid's lines are labelled: "dimensions" (distances between them, the default) or "numbers". */
   gridLabels?: GridLabels;
   /** Names the plan, so that its north is remembered for it on this site; without one, north is not remembered. */
@@ -150,11 +158,12 @@ export function mountViewer(element: HTMLElement, options: ViewerOptions = {}): 
   const view = shared();
   const orientation = { rotate: 0, mirror: false };
   const viewer: Mounted = { element, controls, orientation, options, render: () => render() };
-  viewer.stage = figureStage(element, controls, () => render(), options.planKey ?? (element.dataset.plan || undefined), options.fullscreen);
+  viewer.stage = figureStage(element, controls, () => render(), options.planKey ?? (element.dataset.plan || undefined), options.fullscreen, options.style);
   const stage = viewer.stage;
   // The options the reader picked, or undefined for the plan's defaults; and the plan as last drawn, for the menu.
   let wanted: string[] | undefined;
-  let shown: { document: PlanDocument; plan: ResolvedPlan } | undefined;
+  // The same plan drawn again, as each time 3D and 2D change places, is the same object, so that its model stands.
+  let shown: { from: string; document: PlanDocument; plan: ResolvedPlan } | undefined;
   const optionsMenu = connectOptionsMenu(controls, () => shown?.plan, (option) => {
     if (!shown?.plan.options) return;
     wanted = toggledSelection(shown.document, shown.plan.options.picked, option);
@@ -185,11 +194,15 @@ export function mountViewer(element: HTMLElement, options: ViewerOptions = {}): 
       editorLink.title =
         rotate !== 0 || mirror ? "Opens the plan as written, not rotated or mirrored, in the plandl.com editor, in a new tab" : editorLink.dataset.title;
     }
-    const parsed = parsePlan(source);
-    // A plan with options is drawn, and checked, as the reader picked them, or as it picks them by default.
-    const selection = selectionFor(parsed.document, wanted);
-    const plan = resolvePlan(parsed.document, parsed.diagnostics, { ...placedFinder(element), ...(selection ? { selection } : {}) });
-    shown = { document: parsed.document, plan };
+    const from = JSON.stringify([source, element.dataset.placed, wanted]);
+    if (shown?.from !== from) {
+      const parsed = parsePlan(source);
+      // A plan with options is drawn, and checked, as the reader picked them, or as it picks them by default.
+      const selection = selectionFor(parsed.document, wanted);
+      const resolved = resolvePlan(parsed.document, parsed.diagnostics, { ...placedFinder(element), ...(selection ? { selection } : {}) });
+      shown = { from, document: parsed.document, plan: resolved };
+    }
+    const { plan } = shown;
     optionsMenu.sync();
     const errors = plan.diagnostics.filter((diagnostic) => diagnostic.severity === "error");
     if (errors.length > 0) {
@@ -248,16 +261,18 @@ export function mountViewer(element: HTMLElement, options: ViewerOptions = {}): 
   const rotateTitle = (): void => {
     if (rotateButton) rotateButton.title = orientation.rotate === 0 ? "Rotate 90° clockwise" : `Turned ${orientation.rotate}° clockwise; rotate another 90°`;
   };
-  rotateButton?.addEventListener("click", () => {
-    orientation.rotate = (orientation.rotate + 90) % 360;
-    rotateTitle();
-    render();
-  });
-  mirrorButton?.addEventListener("click", () => {
-    orientation.mirror = !orientation.mirror;
-    mirrorButton.setAttribute("aria-pressed", String(orientation.mirror));
-    render();
-  });
+  const turn = (by: Turn): void => {
+    const change = (): void => {
+      Object.assign(orientation, turned(orientation, by));
+      rotateTitle();
+      mirrorButton?.setAttribute("aria-pressed", String(orientation.mirror));
+      render();
+    };
+    if (stage) void stage.turn(by, change);
+    else change();
+  };
+  rotateButton?.addEventListener("click", () => turn("rotate"));
+  mirrorButton?.addEventListener("click", () => turn("mirror"));
 
   function state(): PlanViewState {
     const { grid, labels, clearances, units } = shared();
@@ -265,12 +280,14 @@ export function mountViewer(element: HTMLElement, options: ViewerOptions = {}): 
     const picked = shown?.plan.options?.picked;
     if (picked && !isDefaultSelection(shown!.document, picked)) current.options = picked;
     if (!stage) return current;
-    const { mode, look, sun, model } = stage.view();
+    const { mode, look, sun, style, weather, model } = stage.view();
     current.mode = mode;
     const storey = controls.storeySelect && controls.storeyLabel && !controls.storeyLabel.hidden ? controls.storeySelect.value : "";
     if (storey) current.storey = storey;
     if (look) current.look = look;
     if (sun) current.sun = sun;
+    if (style) current.style = style;
+    if (weather) current.weather = weather;
     if (model?.camera) current.camera = model.camera;
     if (model?.walk) current.walk = model.walk;
     if (model?.doors) current.doors = model.doors;
@@ -305,6 +322,8 @@ export function mountViewer(element: HTMLElement, options: ViewerOptions = {}): 
       ...(next.mode ? { mode: next.mode } : {}),
       ...(next.look ? { look: next.look } : {}),
       ...("sun" in next ? { sun: next.sun } : {}),
+      ...(next.style ? { style: next.style } : {}),
+      ...(next.weather ? { weather: next.weather } : {}),
       ...(Object.keys(model).length > 0 ? { model } : {})
     });
   }

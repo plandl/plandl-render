@@ -1,14 +1,14 @@
 import { parseUnits } from "@plandl/core";
 import type { Units } from "@plandl/core";
-import { deviceWantsOcclusion, parseShading, parseWalking } from "@plandl/3d";
-import type { Shading, Walking } from "@plandl/3d";
-import { setShadingPreference, shadingPreference } from "./shading-preference.js";
+import { parseStyle, parseWalking } from "@plandl/3d";
+import type { Style, Walking } from "@plandl/3d";
+import { setStylePreference } from "./style-preference.js";
 import { setWalkingPreference, walkingPreference } from "./walking-preference.js";
 import { placeMenu } from "./menu.js";
 import { setUnitsPreference, unitsPreference } from "./units-preference.js";
 
 // The controls under a plan (controls-template.ts builds them), shared by the plan viewers and the playground. stage.ts
-// drives the views, Sun, Storey's menu, Zoom, Shading, Walking and full screen; the hosts drive the rest.
+// drives the views, Sun, Storey's menu, Zoom, Style, Walking and full screen; the hosts drive the rest.
 
 export interface PlanControls {
   /** The whole block: its data-mode is "2d" or "3d", and its data-layout "line", "rows" or "rail" (stage.ts). */
@@ -42,8 +42,8 @@ export interface PlanControls {
   /** Marks the warnings on the drawing; only in the playground. */
   issues?: HTMLInputElement;
   units: HTMLButtonElement[];
-  /** The Auto / On / Off switch for the 3D view's ambient occlusion. */
-  shading: HTMLButtonElement[];
+  /** The switch for the 3D view's style, a button for each. */
+  style: HTMLButtonElement[];
   /** The Free / Solid switch for walking in 3D. */
   walking: HTMLButtonElement[];
   source?: HTMLButtonElement;
@@ -98,7 +98,7 @@ export function planControls(container: ParentNode | null | undefined): PlanCont
     labels,
     issues: find<HTMLInputElement>(root, ".plandl-issues-toggle"),
     units: [...root.querySelectorAll<HTMLButtonElement>(".plandl-units [data-units]")],
-    shading: [...root.querySelectorAll<HTMLButtonElement>(".plandl-shading [data-shading]")],
+    style: [...root.querySelectorAll<HTMLButtonElement>(".plandl-style [data-style]")],
     walking: [...root.querySelectorAll<HTMLButtonElement>(".plandl-walking [data-walking]")],
     source: find<HTMLButtonElement>(root, ".plandl-source-toggle"),
     editorLink: find<HTMLAnchorElement>(root, ".plandl-editor-link")
@@ -141,22 +141,16 @@ export function connectUnitsButtons(buttons: HTMLButtonElement[]): void {
   }
 }
 
-/** Shows `shading` as the pressed button of an Auto / On / Off switch. */
-export function showShading(buttons: HTMLButtonElement[], shading: Shading): void {
-  for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.shading === shading));
+/** Shows `style` as the pressed button of a Style switch. */
+export function showStyle(buttons: HTMLButtonElement[], style: Style): void {
+  for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.style === style));
 }
 
-/**
- * Sets a Shading switch to the remembered choice and connects it: choosing remembers it and tells every 3D view. Auto's
- * title says what it means on this device.
- */
-export function connectShadingButtons(buttons: HTMLButtonElement[]): void {
-  showShading(buttons, shadingPreference());
+/** Connects a Style switch: choosing remembers the style and tells every 3D view. */
+export function connectStyleButtons(buttons: HTMLButtonElement[]): void {
   for (const button of buttons) {
-    if (button.dataset.shading === "auto") {
-      button.title = `Auto: ${deviceWantsOcclusion() ? "on here, a wide screen with a mouse" : "off here, a phone or a tablet"}; remembered on this site`;
-    }
-    button.addEventListener("click", () => setShadingPreference(parseShading(button.dataset.shading) ?? "auto"));
+    const style = parseStyle(button.dataset.style);
+    if (style) button.addEventListener("click", () => setStylePreference(style));
   }
 }
 

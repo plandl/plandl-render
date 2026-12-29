@@ -1,4 +1,5 @@
 import type { Units } from "@plandl/core";
+import type { Style, Weather } from "@plandl/3d";
 import type { CameraView, WalkView } from "@plandl/3d/viewer";
 
 // The state of a plan viewer figure, as plain JSON: enough to open the plan again the way a reader left it, from a link
@@ -40,8 +41,12 @@ export interface PlanViewState {
    * decides the roofs: off from the top, on from Outside and while walking.
    */
   look?: Look;
-  /** Present while the Sun panel is open. */
+  /** Present while the Sun panel is open, and in 3D while the light the reader chose there is on the model. */
   sun?: SunView;
+  /** In 3D: the style the model is shown in. A view without one leaves the reader their own. */
+  style?: Style;
+  /** In 3D in a style: the weather outside, when it is not clear. */
+  weather?: Weather;
   /** In 3D: the camera outside the model, or the walker inside it. */
   camera?: CameraView;
   walk?: WalkView;
@@ -59,8 +64,8 @@ export interface PlanViewHandle {
   /**
    * Shows the figure as `state` says: what it leaves out stays as it is, except the Sun panel, which closes without
    * `sun`, and the camera and doors, which a state without them leaves alone. Resolves once the 3D model, if shown,
-   * stands as asked. Grid and units are not remembered for the site, and the Sun panel's place and north not for the
-   * plan: a link shows them without changing the reader's own choices.
+   * stands as asked. Grid, units and the style are not remembered for the site, and the Sun panel's place, day,
+   * time, weather and north not for the plan: a link shows them without changing the reader's own choices.
    */
   apply(state: Partial<PlanViewState>): Promise<void>;
   /**

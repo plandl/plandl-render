@@ -219,7 +219,7 @@
   font-weight: 400;
 }
 
-.plandl-more-menu { width: 268px; }
+.plandl-more-menu { width: 288px; }
 
 /* Outranks the site's ".content details", which spaces and borders the disclosures in the text. */
 .plandl-controls details.plandl-more {
@@ -273,6 +273,10 @@
 .plandl-menu-row .plandl-segmented { border-radius: 6px; }
 .plandl-menu-row .plandl-segmented button { height: 32px; padding: 0 10px; font-weight: 500; }
 .plandl-menu-row:has(button:disabled) > span:first-child { opacity: 0.4; }
+
+/* Four names want the menu's width: the name over them. */
+.plandl-menu-style { flex-direction: column; align-items: stretch; justify-content: center; gap: 6px; padding-top: 10px; padding-bottom: 8px; }
+.plandl-menu-row .plandl-style button { flex: 1 1 auto; min-width: 0; padding: 0 6px; font-size: 13px; }
 
 .plandl-mirror + .plandl-menu-units { border-top: 1px solid var(--plandl-color-rule-2); }
 .plandl-editor-link { border-top: 1px solid var(--plandl-color-rule-2) !important; }
@@ -390,6 +394,40 @@ details.plandl-source-panel > summary span { font: 500 0.85em/1 var(--plandl-fon
 }
 
 .plandl-sun-picks button[aria-pressed="true"] :is(strong, span) { color: var(--plandl-color-accent-deep); }
+
+/* The day, the time or the weather is the reader's own: it lights the model with the strip shut too. */
+.plandl-sun-toggle[data-chosen] .plandl-icon { color: #b8690a; }
+
+.plandl-sun-panel select.plandl-sun-weather {
+  flex: none;
+  height: 34px;
+  margin: 0;
+  padding: 0 6px;
+  border: var(--plandl-rule-hair) solid var(--plandl-color-rule-2);
+  border-radius: var(--plandl-radius-input);
+  background: var(--plandl-color-paper);
+  color: var(--plandl-color-ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.plandl-sun-reset {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--plandl-radius-input);
+  background: none;
+  color: var(--plandl-color-ink-2);
+  cursor: pointer;
+}
+
+.plandl-sun-reset:hover:not(:disabled) { background: var(--plandl-color-paper-2); color: var(--plandl-color-ink); }
+.plandl-sun-reset:disabled { cursor: not-allowed; opacity: 0.4; }
 
 /* The slider: for the time, night at both ends and the light from sunrise to sunset between, the sun as its thumb; for
    the date, the seasons where the house stands (season-track.ts). */
@@ -528,10 +566,16 @@ details.plandl-source-panel > summary span { font: 500 0.85em/1 var(--plandl-fon
 [data-layout="rows"] > .plandl-sun-panel { flex-wrap: wrap; }
 [data-layout="rows"] > .plandl-sun-panel input.plandl-sun-slider { flex: 1 1 calc(100% - 70px); order: 1; }
 [data-layout="rows"] > .plandl-sun-panel .plandl-sun-picks { order: 2; }
-[data-layout="rows"] > .plandl-sun-panel details.plandl-sun-pop { order: 3; flex: 0 1 auto; margin-left: auto; max-width: calc(100% - 150px); }
+[data-layout="rows"] > .plandl-sun-panel { gap: 8px 6px; }
+[data-layout="rows"] > .plandl-sun-panel .plandl-sun-weather { order: 3; }
+[data-layout="rows"] > .plandl-sun-panel details.plandl-sun-pop { order: 4; flex: 1 1 0; }
+[data-layout="rows"] > .plandl-sun-panel details.plandl-sun-pop > summary { float: right; }
+[data-layout="rows"] > .plandl-sun-panel .plandl-sun-reset { order: 5; }
 [data-layout="rows"] .plandl-sun-popover { width: 100%; }
 :is([data-layout="rows"], [data-layout="rail"]) .plandl-sun-play { width: 40px; height: 40px; }
 :is([data-layout="rows"], [data-layout="rail"]) .plandl-sun-picks button { height: 42px; }
+[data-layout="rows"] .plandl-sun-picks button { min-width: 54px; padding: 0 4px; }
+:is([data-layout="rows"], [data-layout="rail"]) :is(.plandl-sun-weather, .plandl-sun-reset) { height: 42px; }
 :is([data-layout="rows"], [data-layout="rail"]) .plandl-sun-panel details.plandl-sun-pop > summary { min-height: 38px; }
 [data-layout="rows"] .plandl-sun-coordinates { grid-template-columns: minmax(0, 1fr); gap: 0; }
 [data-layout="rows"] .plandl-sun-coordinates label > span:first-child { min-width: 4.5em; }
@@ -631,6 +675,8 @@ details.plandl-source-panel > summary span { font: 500 0.85em/1 var(--plandl-fon
 
 .plandl-north svg { display: block; width: 100%; height: 100%; }
 .plandl-north-pulled { cursor: crosshair; }
+/* A plot is on the compass already. */
+.plandl-north-fixed { cursor: default; touch-action: auto; }
 
 .plandl-north-arrow {
   position: fixed;
@@ -670,6 +716,16 @@ details.plandl-source-panel > summary span { font: 500 0.85em/1 var(--plandl-fon
 .plandl-3d-canvas:active { cursor: grabbing; }
 .plandl-3d-canvas:focus { outline: none; }
 .plandl-3d-canvas:focus-visible { outline: 2px solid var(--plandl-color-focus); outline-offset: -2px; }
+
+/* The drawing over the model while one becomes the other (paper.ts). */
+.plandl-paper {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  background: var(--plandl-color-plate);
+  pointer-events: none;
+}
 
 .plandl-3d-status {
   position: absolute;

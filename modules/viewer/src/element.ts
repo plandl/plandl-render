@@ -6,14 +6,16 @@
 //   view             a view to open on, as a view link's query: "3d", "3d&roof", "2d&rot=90&ft" (link.ts)
 //   grid-labels      "numbers" to number the grid lines
 //   plan-key         a name to remember the plan's north under
-//   hide             controls to leave out, separated by spaces: sun rotate units shading walking drawing fullscreen
+//   plan-style       the style the 3D view shows until the reader chooses one: off, modern, art-deco or country
+//   hide             controls to leave out, separated by spaces: sun rotate units style walking drawing fullscreen
 // The element's `viewer` is the ViewerHandle (state, apply, setSource). Changing `source` shows the new plan. A
 // "plandl-viewchange" event, with the view as its detail, says what the reader sees once they stop changing it.
+import { parseStyle } from "@plandl/3d";
 import { mountViewer } from "./index.js";
 import type { ViewerHandle } from "./mount.js";
 import { parseViewQuery } from "./link.js";
 
-const HIDEABLE = ["sun", "rotate", "units", "shading", "walking", "drawing"] as const;
+const HIDEABLE = ["sun", "rotate", "units", "style", "walking", "drawing"] as const;
 
 export class PlanViewerElement extends HTMLElement {
   static observedAttributes = ["source"];
@@ -27,6 +29,7 @@ export class PlanViewerElement extends HTMLElement {
     const view = this.getAttribute("view");
     const gridLabels = this.getAttribute("grid-labels");
     const planKey = this.getAttribute("plan-key");
+    const style = parseStyle(this.getAttribute("plan-style"));
     this.viewer = mountViewer(this, {
       source: text.trim(),
       controls: Object.fromEntries(HIDEABLE.filter((name) => hide.has(name)).map((name) => [name, false])),
@@ -34,6 +37,7 @@ export class PlanViewerElement extends HTMLElement {
       ...(view !== null ? { state: parseViewQuery(view) } : {}),
       ...(gridLabels === "numbers" ? { gridLabels: "numbers" as const } : {}),
       ...(planKey ? { planKey } : {}),
+      ...(style ? { style } : {}),
       onViewChange: (state) => this.dispatchEvent(new CustomEvent("plandl-viewchange", { detail: state, bubbles: true }))
     });
   }

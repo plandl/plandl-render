@@ -1,16 +1,13 @@
-import type { Weather } from "./weather.js";
 import {
   NeutralToneMapping,
   AdditiveBlending,
   AmbientLight,
-  CanvasTexture,
   CircleGeometry,
   BackSide,
   BufferAttribute,
   BufferGeometry,
   Color,
   DirectionalLight,
-  HalfFloatType,
   DoubleSide,
   Frustum,
   FrontSide,
@@ -32,17 +29,12 @@ import {
   SRGBColorSpace,
   Vector2,
   Vector3,
-  WebGLRenderer,
-  WebGLRenderTarget
+  WebGLRenderer
 } from "three";
-import type { Camera, Object3D, Texture } from "three";
+import type { Material as ThreeMaterial, Object3D, Texture } from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
-import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
-import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
-import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { hash, planarUvs, prism, shaped, triangles } from "./mesh.js";
 import type { MeshSink } from "./mesh.js";
 import type { Point } from "@plandl/core";
@@ -54,8 +46,7 @@ import { northInView, sunVector } from "./sun.js";
 import { GROUND_REACH, GroundMaterial, groundGeometry } from "./ground.js";
 import { OVAL_MIRROR_SEGMENTS } from "./furniture.js";
 import { cutStorey, solidShown } from "./cut.js";
-import { deviceWantsOcclusion, occlusionFor } from "./shading.js";
-import type { Shading } from "./shading.js";
+import { strongGraphics } from "./device.js";
 import { SkyDome } from "./sky.js";
 import { textureFor } from "./textures.js";
 import { FestiveLights } from "./festive.js";
@@ -69,6 +60,21 @@ import type { Walking } from "./walk.js";
 import { HANDOVER, handover, walkFlight } from "./flight.js";
 import type { FlightPose } from "./flight.js";
 import type { Walker } from "./walk.js";
+import { arc, walkEntry, walkingEntrances } from "./course.js";
+import { glowTexture, lightPatches } from "./patches.js";
+import type { Style } from "./styles.js";
+import type { Lamp } from "./styled/lighting.js";
+import type { LookHost, StyledLook } from "./styled/look.js";
+import type { StyledMaterial, StyledSolid } from "./styled/types.js";
+import type { Weather } from "./weather.js";
+import { overPaper, paperCamera, PaperHouse, planLift } from "./transitions/paper.js";
+import type { Phase } from "./styled/geometry.js";
+import type { PaperLayout } from "./transitions/paper.js";
+import { ease } from "./transitions/ease.js";
+import { RoofChange } from "./transitions/roof.js";
+import { TurningHouse, TURN_TIME } from "./transitions/turn.js";
+import type { Turn } from "./transitions/turn.js";
+import { still } from "./transitions/still.js";
 
 // The three.js view of a Scene3D: drag to orbit, right-drag (or two fingers) to pan, pinch to zoom, or scroll once the
 // model has been clicked. Walk mode puts the camera at eye height inside the house instead (walk.ts moves it): drag
@@ -80,10 +86,9 @@ import type { Walker } from "./walk.js";
 // Ideas from @chanmeng666/archlang-3d (MIT): cut the building away above a chosen storey, and keep a view button that
 // puts the camera back.
 // The look: soft light from a studio environment (three.js RoomEnvironment) and the sun, neutral tone mapping, textures
-// drawn in code (textures.ts), furniture drawn from its parts (furniture.ts, mesh.ts), and ambient occlusion (GTAO) in
-// every frame, from outside as while walking, and while the model turns or the camera flies: on a desktop unless the
-// reader turns it off, on a phone only if they turn it on (setShading, shading.ts).
-// Behind it, a sky lit by the same sun (sky.ts) over grass out to the horizon (ground.ts).
+// drawn in code (textures.ts), and furniture drawn from its parts (furniture.ts, mesh.ts). Behind it, a sky lit by the
+// same sun (sky.ts) over grass out to the horizon (ground.ts). That is the plain look, style "off" (styles.ts); the other
+// styles draw the same model with a scene of their own (setStyle, styled/look.ts), loaded when one is first chosen.
 
 /**
  * At night: how many room lamps are lit at most (point lights cost every pixel a little, so fewer on a phone), and how
@@ -104,14 +109,14 @@ const LAMP_LIGHT_TEMPERATURE = 3500;
 const LAMP_FILL = 0.7;
 /** How far past an upright face clicked while walking to look for the tread it is the riser of, mm: half a going. */
 const STEP_PROBE = 130;
-/** Ambient occlusion (GTAO): how far round a point it looks, and how near in depth a surface must be to shade it, m; how dark. */
-const OCCLUSION = { radius: 0.35, thickness: 0.2, scale: 1.4 };
 
 /**
  * A lit fire: its light's colour, strength (candela) and reach (m); and how its light
  * and flames flicker, a share either way, a new flicker every FIRE_FLICKER.step ms.
  */
 const FIRE = { colour: "#ff7426", candela: 6.5, reach: 6.5, flicker: 0.25, step: 70 };
+/** The same in a style, whose exposure is brighter. */
+const STYLED_FIRE = { colour: "#ff8539", candela: 0.9, reach: 4.2 };
 /** A lit window pane's glow, and how much of the pane shows, by day and at night. */
 const PANE_GLOW = 1.6;
 /** How strong the window light on the ground is at night, at its brightest by the wall. */
@@ -127,8 +132,11 @@ const CAR_LAMPS = { lens: { colour: "#eef4ff", glow: 2.4 }, brake: { colour: "#f
 /** The field of view from outside and while walking, degrees; and how long the camera takes between views, ms. */
 const VIEW_FOV = 40;
 const WALK_FOV = 70;
-const VIEW_FLIGHT = 700;
-const WALK_FLIGHT = 1000;
+const VIEW_FLIGHT = 1450;
+const WALK_FLIGHT = 2200;
+/** How long the drawing takes to become the model or the other way, and a walker to rise from the model to the drawing, ms. */
+const ASSEMBLY = 2600;
+const LIFT = 1550;
 
 /**
  * The exposure inside, while walking: under the roof the rooms get no sun, and the eye opens up to the dimmer light,
@@ -327,32 +335,6 @@ function wintry(sky: SkyLight, season: Season): SkyLight {
 /** Glass and guards let light through; a pool's water lies below the deck and shades nothing. */
 const NO_SHADOW: ReadonlySet<Material> = new Set([...SEE_THROUGH, "flame"]);
 
-/**
- * Window light on the ground: brightest at the middle of its edge by the wall (v = 0), fading out to the far side and
- * the ends. Drawn once on a canvas; white, so the material's colour gives it its warmth.
- */
-function glowTexture(): CanvasTexture | undefined {
-  if (typeof document === "undefined") return undefined;
-  const size = 128;
-  const canvas = document.createElement("canvas");
-  canvas.width = size;
-  canvas.height = size;
-  const g = canvas.getContext("2d");
-  if (!g) return undefined;
-  // The canvas's bottom row is v = 0: the wall.
-  g.translate(size / 2, size);
-  g.scale(1, 1.6);
-  const gradient = g.createRadialGradient(0, 0, 0, 0, 0, size * 0.55);
-  gradient.addColorStop(0, "rgba(255,255,255,0.9)");
-  gradient.addColorStop(0.4, "rgba(255,255,255,0.45)");
-  gradient.addColorStop(1, "rgba(255,255,255,0)");
-  g.fillStyle = gradient;
-  g.fillRect(-size / 2, -size, size, size);
-  const texture = new CanvasTexture(canvas);
-  texture.colorSpace = SRGBColorSpace;
-  return texture;
-}
-
 /** Whether the reader's system asks for reduced motion: the camera then moves at once instead of gliding or turning. */
 function reducedMotion(): boolean {
   return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -364,29 +346,9 @@ const WALK_EASE = 600;
 /** How fast a walker at rest glides out of something its eyes are in (WalkWorld.settle), mm a second. */
 const SETTLE_SPEED = 900;
 
-/**
- * GTAO that leaves out what cannot be seen or is see-through: glass, water, and cut-away storeys, which are only there
- * to cast their shadows. Without this they would darken what lies behind them.
- */
-class SolidOcclusion extends GTAOPass {
-  constructor(private readonly root: Scene, camera: Camera, width: number, height: number, private readonly skip: (object: Object3D) => boolean) {
-    super(root, camera, width, height);
-  }
-
-  override render(...args: Parameters<GTAOPass["render"]>): void {
-    const hidden: Object3D[] = [];
-    this.root.traverse((object) => {
-      if (object.visible && this.skip(object)) {
-        object.visible = false;
-        hidden.push(object);
-      }
-    });
-    super.render(...args);
-    for (const object of hidden) object.visible = true;
-  }
-}
-
 /** Where the sun is, and which way north points on the drawing (degrees clockwise from its top). */
+export type { PaperLayout, Turn };
+
 export interface ViewSun {
   azimuth: number;
   altitude: number;
@@ -445,11 +407,27 @@ export interface ViewOptions {
   weather?: Weather;
 }
 
+/**
+ * The styles' look, loaded when one is first chosen and kept for every viewer on the page: a page that never leaves the
+ * plain look never loads it, where a bundle can be split.
+ */
+let styles: typeof import("./styled/look.js") | undefined;
+
+/** A merged mesh as it is drawn: all of a material on a storey. */
+interface ShownBucket {
+  material: StyledMaterial;
+  storey: number;
+  ceiling: boolean;
+  mesh: Mesh;
+  /** In a style: when it comes up in a transition. */
+  phase?: Phase;
+}
+
+/** The triangles of one while the plain look is built. */
 interface Bucket extends MeshSink {
   material: Material;
   storey: number;
   ceiling: boolean;
-  mesh?: Mesh;
   /** Texture coordinates given with a surface, from its first corner on; the rest are laid flat (planarUvs). */
   uvs?: Array<{ at: number; uvs: number[] }>;
   /** For a plant material: four values a vertex, the point its part grows from (metres) and its kind plus seed, or -1. */
@@ -483,10 +461,12 @@ interface DoorView {
  */
 interface FireView {
   solid: Solid;
-  flames: Group;
+  flames: Object3D;
   light: PointLight;
   /** The box round the whole fireplace that a click takes hold of: never drawn, only picked. */
   grip: Mesh;
+  /** How bright its light is, candela. */
+  power: number;
   lit: boolean;
   /** Whether its storey is shown: a cut-away fireplace cannot be clicked, and its fire does not show. */
   shown: boolean;
@@ -533,13 +513,14 @@ function draw(solid: Solid, index: number, bucket: (material: Material) => Bucke
 export class PlanViewer3D {
   readonly canvas: HTMLCanvasElement;
   private readonly renderer: WebGLRenderer;
-  private readonly scene = new Scene();
+  /** What is drawn: the plain look's scene, or the styled one's. */
+  private scene = new Scene();
   private readonly camera = new PerspectiveCamera(40, 4 / 3, 0.05, 500);
   private readonly controls: OrbitControls;
   private readonly hemisphere = new HemisphereLight("#eef4fb", "#a39a88", 0.9);
   private readonly ambient = new AmbientLight("#ffffff", 0.05);
   private readonly light = new DirectionalLight("#ffffff", 2.2);
-  private readonly ground: Mesh;
+  private ground: Mesh;
   /** The storey whose deep cut the ground is laid for, -1 for the ground as it lies; undefined before it is laid. */
   private groundCut: number | undefined;
   private readonly groundTexture?: Texture;
@@ -549,9 +530,20 @@ export class PlanViewer3D {
   private readonly skyEnvironment: Texture;
   private readonly sky = new SkyDome();
   private readonly materials = new Map<Material, MeshStandardMaterial>();
-  private composer?: EffectComposer;
-  /** Whether frames are drawn with ambient occlusion: the device's choice until setShading. */
-  private occlusion = occlusionFor("auto");
+  /** The plain look's scene and ground, to go back to; the style shown, and the one last asked for; and its look. */
+  private readonly plain: { scene: Scene; ground: Mesh };
+  private shownStyle: Style = "off";
+  private wantedStyle: Style = "off";
+  private look?: StyledLook;
+  /** The scene as it was given, which a look adds to for itself. */
+  private source?: Scene3D;
+  private closed = false;
+  /** The roof going on or coming off (set's `animated`). */
+  private roofChange?: RoofChange;
+  /** A transition that has the model or the camera: `frame` poses it before each frame, `finish` puts all back at once. */
+  private transition?: { frame(now: number): void; finish(): void };
+  /** Where the middle of the model was before its plan turned (turn), for the camera to stay by the house. */
+  private turnedFrom?: { x: number; y: number };
   /**
    * Draws nothing but still casts shadows: cut-away storeys keep shading the ones below. Its shadows are cast from the
    * faces towards the light (three.js uses the far faces by default): the far faces of a hidden roof sit just above the
@@ -567,13 +559,12 @@ export class PlanViewer3D {
   private beams?: Mesh;
   private readonly beamMaterial: MeshBasicMaterial;
   private readonly glowMaterial: MeshBasicMaterial;
-  // Set by the device, not by the Shading choice: changing the number of lights recompiles every material's shader.
-  private readonly lampLimit = deviceWantsOcclusion() ? LAMP_LIMIT.desktop : LAMP_LIMIT.phone;
-  private readonly mirrorLimit = deviceWantsOcclusion() ? MIRROR_LIMIT.desktop : MIRROR_LIMIT.phone;
-  private readonly mirrorResolution = deviceWantsOcclusion() ? MIRROR_RESOLUTION.desktop : MIRROR_RESOLUTION.phone;
+  private readonly lampLimit = strongGraphics() ? LAMP_LIMIT.desktop : LAMP_LIMIT.phone;
+  private readonly mirrorLimit = strongGraphics() ? MIRROR_LIMIT.desktop : MIRROR_LIMIT.phone;
+  private readonly mirrorResolution = strongGraphics() ? MIRROR_RESOLUTION.desktop : MIRROR_RESOLUTION.phone;
   private reflections: Reflection[] = [];
-  private readonly ghost = new MeshStandardMaterial({ colorWrite: false, depthWrite: false, shadowSide: FrontSide });
-  private buckets: Bucket[] = [];
+  private readonly ghost = new MeshBasicMaterial({ colorWrite: false, depthWrite: false, shadowSide: FrontSide });
+  private buckets: ShownBucket[] = [];
   /** The plants' leaves, blossom and flowers, which change with the season; and the season they show. */
   private plantMeshes: PlantMesh[] = [];
   private readonly seasonUniforms = new SeasonUniforms();
@@ -642,12 +633,9 @@ export class PlanViewer3D {
     this.canvas.className = "plandl-3d-canvas";
     container.append(this.canvas);
     this.renderer = new WebGLRenderer({ canvas: this.canvas, antialias: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.outputColorSpace = SRGBColorSpace;
-    this.renderer.toneMapping = NeutralToneMapping;
-    this.renderer.toneMappingExposure = 1;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = PCFShadowMap;
+    this.plainRenderer();
     // Soft light from every side, as from a bright room: it gives shiny things something to reflect and fills the
     // shade. The environment is drawn with Y up; the model has Z up.
     const pmrem = new PMREMGenerator(this.renderer);
@@ -693,6 +681,7 @@ export class PlanViewer3D {
     this.ground = new Mesh(new PlaneGeometry(1, 1), this.groundMaterial);
     this.ground.receiveShadow = true;
     this.scene.add(this.ground);
+    this.plain = { scene: this.scene, ground: this.ground };
     for (const [name, look] of Object.entries(LOOKS) as Array<[Material, (typeof LOOKS)[Material]]>) {
       const seeThrough = SEE_THROUGH.has(name);
       const map = textureFor(name);
@@ -747,12 +736,7 @@ export class PlanViewer3D {
       const press = this.press;
       this.press = undefined;
       if (this.walking || !press || Math.hypot(event.clientX - press.x, event.clientY - press.y) >= 4) return;
-      const door = this.pickDoor(event);
-      if (door) this.toggleDoor(door);
-      else {
-        const fire = this.pickFire(event);
-        if (fire) this.toggleFire(fire);
-      }
+      this.work(event);
     });
     this.canvas.addEventListener("pointermove", (event) => this.hoverDoor(event));
     this.canvas.addEventListener("pointerleave", () => {
@@ -786,8 +770,9 @@ export class PlanViewer3D {
   }
 
   /**
-   * Walks into the model on a storey (index, lowest first): the camera goes to eye height in its biggest room, every
-   * storey and the roof are shown, and doors stand open. On a site, `plan` names the placed plan to walk into (its PLAN
+   * Walks into the model on a storey (index, lowest first), every storey and the roof shown and the doors open: from
+   * outside to the ground storey, down to the front door and in through it; else the camera goes to eye height in the
+   * storey's biggest room. On a site, `plan` names the placed plan to walk into (its PLAN
    * line's NAME), on its ground floor when it has no such storey; without it, while walking, you stay in the house you
    * are in, and otherwise go into the biggest room among the houses. While walking, the camera flies to the new
    * walker (flyWalk). `at` puts the walker at a point of that storey instead (plan millimetres), facing `heading`
@@ -798,6 +783,8 @@ export class PlanViewer3D {
   startWalk(storey = this.model?.groundStorey ?? 0, plan?: string, at?: { x: number; y: number; heading: number; ground?: readonly Point[] }): boolean {
     if (!this.model) return false;
     const ground = this.model.groundStorey ?? 0;
+    const approach = !this.walking && !at && plan === undefined && storey === ground ? walkEntry(this.model, this.openWorld(this.model)) : undefined;
+    if (approach) return this.walkTo(this.walkWorld(this.model), approach.spot, approach.spot.house, approach.entry);
     const world = this.walkWorld(this.model);
     const current = this.walking;
     const house = plan ?? (current ? world.planAt(current.walker.x, current.walker.y) ?? current.plan : undefined);
@@ -816,15 +803,24 @@ export class PlanViewer3D {
     if (!this.model) return false;
     const world = this.walkWorld(this.model);
     // The way in is found with every door open, as they are once walking.
-    const spot = new WalkWorld(this.model).entrance(plan);
+    const spot = this.openWorld(this.model).entrance(plan);
     if (!spot) return false;
     const { house, ...walker } = spot;
     return this.walkTo(world, walker, plan ?? house);
   }
 
-  /** Puts the walker down in `world` (in placed plan `house`, on a site), flying there from the view or the walk now. */
-  private walkTo(world: WalkWorld, walker: Walker, house: string | undefined): boolean {
+  /** The model to find the way in by: its doors open, and the way through a plot's gate for people before the one for cars. */
+  private openWorld(model: Scene3D): WalkWorld {
+    return new WalkWorld({ ...model, entrances: walkingEntrances(model) });
+  }
+
+  /**
+   * Puts the walker down in `world` (in placed plan `house`, on a site), flying there from the view or the walk now, and
+   * then on to `entry`, through the front door: there at once for a reader who asks for reduced motion.
+   */
+  private walkTo(world: WalkWorld, walker: Walker, house: string | undefined, entry?: { x: number; y: number }): boolean {
     if (!this.model) return false;
+    this.endTransition();
     const current = this.walking;
     if (current) cancelAnimationFrame(current.loop);
     // Chosen while still flying in from outside, the model stays as it was until the camera lands.
@@ -838,7 +834,11 @@ export class PlanViewer3D {
       walking.arriving = false;
       walking.switching = false;
       this.set(this.options);
+      if (entry && reducedMotion()) Object.assign(walker, world.move(walker, entry.x - walker.x, entry.y - walker.y));
       this.place();
+      if (!entry || reducedMotion()) return;
+      walking.target = entry;
+      this.walkLoop();
     };
     if (current) {
       // Already inside: fly to the other storey, up and over the roofs to another house, or straight there with
@@ -864,11 +864,16 @@ export class PlanViewer3D {
   /** Leaves walk mode and flies back out: to the first view, or to the view from the top; then runs `done`. */
   stopWalk(to: "home" | "top" = "home", done?: () => void): void {
     if (!this.walking) return;
-    cancelAnimationFrame(this.walking.loop);
-    this.walking = undefined;
+    this.leaveWalk();
     this.set(this.options);
     this.fly(this.restAt(to), WALK_FLIGHT, done);
     this.onWalkChange?.(false);
+  }
+
+  private leaveWalk(): void {
+    if (this.walking) cancelAnimationFrame(this.walking.loop);
+    this.walking = undefined;
+    this.cancelFlight();
   }
 
   /** Where the camera is and what it looks at from the walker's eyes. */
@@ -892,23 +897,31 @@ export class PlanViewer3D {
   /**
    * Moves the camera smoothly to a view: its position, the point it looks at and its field of view, eased in and out
    * over `duration` ms; at once for a reader who asks for reduced motion. `done` runs when it is there.
-   * The camera turns from its own orientation to the end one along the shortest rotation. Aiming it at a point moving
-   * between the two would leave its roll undefined when it looks almost straight down: the top view would spin round
-   * in the last moments of the flight from the way the walker faced to the top of the drawing up.
+   * It goes round what it looks at rather than through it, rising over the roofs where the way round is long (course.ts),
+   * and looks at the house on the way. Its heading and pitch turn on their own, so it keeps level: aiming it at a point
+   * moving between the two would leave its roll undefined when it looks almost straight down.
    */
   private fly(to: { position: Vector3; target: Vector3; fov: number }, duration: number, done?: () => void): void {
     const from = this.cameraPose();
     const turned = new Quaternion().setFromRotationMatrix(new Matrix4().lookAt(to.position, to.target, this.camera.up));
     const instant = duration <= 0 || reducedMotion();
     const start = performance.now();
+    const { min, max } = this.model!.bounds;
+    const focus = new Vector3((min.x + max.x) / 2000, (min.y + max.y) / 2000, 0);
+    const path = arc(from.position, to.position, focus, max.z / 1000);
+    const a = poseOf(from);
+    const b = poseOf({ ...to, quaternion: turned });
+    const yaw = Math.atan2(Math.sin(b.heading - a.heading), Math.cos(b.heading - a.heading));
     const course = (now: number): CameraPose => {
-      const t = instant ? 1 : Math.min(1, Math.max(0, (now - start) / duration));
-      const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-      return {
-        position: from.position.clone().lerp(to.position, eased),
-        quaternion: from.quaternion.clone().slerp(turned, eased),
-        fov: from.fov + (to.fov - from.fov) * eased
-      };
+      if (instant || now >= start + duration) return { position: to.position, quaternion: turned, fov: to.fov };
+      const t = Math.max(0, (now - start) / duration);
+      const eased = t * t * (3 - 2 * t);
+      const position = path(eased);
+      const level = a.pitch + (b.pitch - a.pitch) * eased;
+      const atHouse = Math.atan2(1.5 - position.z, Math.hypot(position.x - focus.x, position.y - focus.y));
+      const pitch = level + (atHouse - level) * Math.sin(Math.PI * eased) ** 2;
+      const pose = cameraAt({ x: position.x, y: position.y, z: position.z, heading: a.heading + yaw * eased, pitch }, this.camera.up);
+      return { ...pose, fov: from.fov + (to.fov - from.fov) * eased };
     };
     this.follow(course, instant ? start : start + duration, () => {
       if (!this.walking) {
@@ -1019,17 +1032,7 @@ export class PlanViewer3D {
     const clicked = !walking.drag.moved;
     walking.drag = undefined;
     if (!clicked) return;
-    // A door's handle: shut the door, or open it again.
-    const door = this.pickDoor(event);
-    if (door) {
-      this.toggleDoor(door);
-      return;
-    }
-    const fire = this.pickFire(event);
-    if (fire) {
-      this.toggleFire(fire);
-      return;
-    }
+    if (this.work(event)) return;
     this.aim(event);
     const meshes = [...this.drawnMeshes(), this.ground];
     const hit = this.raycaster.intersectObjects(meshes, false).find((candidate) => Number.isFinite(candidate.distance));
@@ -1067,7 +1070,7 @@ export class PlanViewer3D {
 
   /** The meshes drawn as they are: the merged buckets and the doors, not what is cut away or the other state of a door. */
   private drawnMeshes(): Mesh[] {
-    const meshes = this.buckets.map((bucket) => bucket.mesh!);
+    const meshes = this.buckets.map((bucket) => bucket.mesh);
     for (const door of this.doors) meshes.push(...door.meshes.filter((mesh) => mesh.parent!.visible));
     return meshes.filter((mesh) => mesh.visible && mesh.material !== this.ghost);
   }
@@ -1075,8 +1078,7 @@ export class PlanViewer3D {
   /**
    * The door under the pointer, unless something drawn stands in front of it: its leaf anywhere, or the box round its
    * handles, which is larger than they are so they are easy to hit (or a garage door's panel). The leaves and grips are
-   * a few hundred meshes at most, so they are tried first; only over one is the whole model tried, and only as far as
-   * it. See-through glass and guards are clicked through.
+   * a few hundred meshes at most (unhidden). See-through glass and guards are clicked through.
    */
   private pickDoor(event: { clientX: number; clientY: number }): DoorView | undefined {
     if (!this.model || this.flight !== undefined || this.walking?.arriving) return undefined;
@@ -1089,14 +1091,7 @@ export class PlanViewer3D {
     }
     if (grips.size === 0) return undefined;
     this.aim(event);
-    const hit = this.raycaster.intersectObjects([...grips.keys()], false)[0];
-    if (!hit) return undefined;
-    const blockers = this.drawnMeshes().filter((mesh) => !SEE_THROUGH.has(this.materialOf(mesh)) && !grips.has(mesh));
-    this.raycaster.far = hit.distance;
-    // Only a real hit stands in front: a part drawn with a broken corner gives no distance, and must not block the click.
-    const nearer = this.raycaster.intersectObjects([...blockers, this.ground], false).find((hit) => Number.isFinite(hit.distance));
-    this.raycaster.far = Infinity;
-    return nearer ? undefined : grips.get(hit.object as Mesh);
+    return this.unhidden(grips, (mesh) => !this.seeThrough(mesh) && !grips.has(mesh));
   }
 
   /** The fireplace under the pointer, unless something drawn stands in front of it: anywhere in the box round it. */
@@ -1105,14 +1100,43 @@ export class PlanViewer3D {
     const grips = new Map(this.fires.filter((fire) => fire.shown).map((fire) => [fire.grip, fire] as const));
     if (grips.size === 0) return undefined;
     this.aim(event);
+    return this.unhidden(grips, (mesh) => !this.seeThrough(mesh));
+  }
+
+  /** The styled look's lamp under the pointer, unless something drawn stands in front of it. */
+  private pickLamp(event: { clientX: number; clientY: number }): Lamp | undefined {
+    if (!this.look || this.flight !== undefined || this.walking?.arriving || this.transition) return undefined;
+    const grips = new Map(this.look.lamps.map((lamp) => [lamp.grip, lamp] as const));
+    if (grips.size === 0) return undefined;
+    this.aim(event);
+    return this.unhidden(grips, (mesh) => !this.seeThrough(mesh));
+  }
+
+  /**
+   * Which of `grips` the pointer (aimed) is over, unless one of the drawn meshes that `blocks` stands in front of it. The
+   * grips are few, so they are tried first, and only over one is the whole model tried, only as far as it.
+   */
+  private unhidden<T>(grips: ReadonlyMap<Mesh, T>, blocks: (mesh: Mesh) => boolean): T | undefined {
     const hit = this.raycaster.intersectObjects([...grips.keys()], false)[0];
     if (!hit) return undefined;
-    const blockers = this.drawnMeshes().filter((mesh) => !SEE_THROUGH.has(this.materialOf(mesh)));
     this.raycaster.far = hit.distance;
     // Only a real hit stands in front: a part drawn with a broken corner gives no distance, and must not block the click.
-    const nearer = this.raycaster.intersectObjects([...blockers, this.ground], false).find((hit) => Number.isFinite(hit.distance));
+    const nearer = this.raycaster.intersectObjects([...this.drawnMeshes().filter(blocks), this.ground], false).find((other) => Number.isFinite(other.distance));
     this.raycaster.far = Infinity;
     return nearer ? undefined : grips.get(hit.object as Mesh);
+  }
+
+  /** Works what is under the pointer: switches a lamp, opens or shuts a door, lights a fire or puts it out. False over none of them. */
+  private work(event: { clientX: number; clientY: number }): boolean {
+    const lamp = this.pickLamp(event);
+    const door = lamp ? undefined : this.pickDoor(event);
+    const fire = lamp || door ? undefined : this.pickFire(event);
+    if (lamp) {
+      this.look!.lights.toggle(lamp);
+      this.set(this.options);
+    } else if (door) this.toggleDoor(door);
+    else if (fire) this.toggleFire(fire);
+    return lamp !== undefined || door !== undefined || fire !== undefined;
   }
 
   /** Lights a fire, or puts it out. */
@@ -1128,10 +1152,11 @@ export class PlanViewer3D {
       const on = fire.lit && fire.shown;
       fire.flames.visible = on;
       fire.light.visible = on;
-      fire.light.intensity = on ? FIRE.candela : 0;
+      fire.light.intensity = on ? fire.power : 0;
       fire.flames.scale.set(1, 1, 1);
     }
-    if (!this.fires.some((fire) => fire.lit && fire.shown) || reducedMotion() || this.flickering) return;
+    // In a style the fire burns by itself (styled/inhabited).
+    if (this.look || !this.fires.some((fire) => fire.lit && fire.shown) || reducedMotion() || this.flickering) return;
     let last = 0;
     const tick = (now: number): void => {
       this.flickering = 0;
@@ -1152,22 +1177,15 @@ export class PlanViewer3D {
   }
 
   /** Draws each fireplace's fire, unlit, and the box round the fireplace a click takes hold of. */
-  private buildFires(model: Scene3D): void {
-    const lit = new Set(this.fires.filter((fire) => fire.lit).map((fire) => fire.solid.id));
-    this.dropFires();
+  private buildFires(model: Scene3D, lit: ReadonlySet<string>): void {
     model.solids.forEach((solid, index) => {
       if (!solid.fire || solid.fire.flames.length === 0) return;
       const { flames: parts, light: at } = solid.fire;
-      // The flames stand on their base, which they flicker up from.
-      const xs = parts.flatMap((part) => part.footprint.map((point) => point.x));
-      const ys = parts.flatMap((part) => part.footprint.map((point) => point.y));
-      const base = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2, z: Math.min(...parts.map((part) => part.bottom)) };
-      const flames = this.partsGroup(parts, index, -base.x, -base.y, -base.z);
-      flames.position.set(base.x / 1000, base.y / 1000, base.z / 1000);
-      for (const mesh of flames.children as Mesh[]) mesh.material = this.flameMaterial;
+      const flames = this.look ? this.look.flames(solid) : this.plainFlames(parts, index);
       flames.visible = false;
       this.scene.add(flames);
-      const light = new PointLight(FIRE.colour, 0, FIRE.reach, 1.6);
+      const power = this.look ? STYLED_FIRE : FIRE;
+      const light = new PointLight(power.colour, 0, power.reach, 1.6);
       light.position.set(at.x / 1000, at.y / 1000, at.z / 1000);
       light.visible = false;
       this.scene.add(light);
@@ -1190,8 +1208,19 @@ export class PlanViewer3D {
       const grip = new Mesh(geometry, this.gripMaterial);
       grip.visible = false;
       this.scene.add(grip);
-      this.fires.push({ solid, flames, light, grip, lit: lit.has(solid.id), shown: true });
+      this.fires.push({ solid, flames, light, grip, power: power.candela, lit: lit.has(solid.id), shown: true });
     });
+  }
+
+  /** A fire's flames, standing on their base, which they flicker up from. */
+  private plainFlames(parts: readonly Part[], index: number): Group {
+    const xs = parts.flatMap((part) => part.footprint.map((point) => point.x));
+    const ys = parts.flatMap((part) => part.footprint.map((point) => point.y));
+    const base = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2, z: Math.min(...parts.map((part) => part.bottom)) };
+    const flames = this.partsGroup(parts, index, -base.x, -base.y, -base.z);
+    flames.position.set(base.x / 1000, base.y / 1000, base.z / 1000);
+    for (const mesh of flames.children as Mesh[]) mesh.material = this.flameMaterial;
+    return flames;
   }
 
   /** Takes the fires away, their meshes and lights. */
@@ -1200,7 +1229,11 @@ export class PlanViewer3D {
     this.flickering = 0;
     for (const fire of this.fires) {
       this.scene.remove(fire.flames, fire.light, fire.grip);
-      for (const mesh of fire.flames.children as Mesh[]) mesh.geometry.dispose();
+      fire.flames.traverse((object) => {
+        if (!(object instanceof Mesh)) return;
+        object.geometry.dispose();
+        if (object.material !== this.flameMaterial) (object.material as ThreeMaterial).dispose();
+      });
       fire.grip.geometry.dispose();
       fire.light.dispose();
     }
@@ -1208,8 +1241,18 @@ export class PlanViewer3D {
   }
 
   /** The material a mesh is drawn in, whether it is drawn now or cut away. */
-  private materialOf(mesh: Mesh): Material {
-    return mesh.userData.material as Material;
+  private materialOf(mesh: Mesh): StyledMaterial {
+    return mesh.userData.material as StyledMaterial;
+  }
+
+  /** A material as the look shown has it. */
+  private surface(material: StyledMaterial): MeshStandardMaterial {
+    return this.look ? this.look.library.get(material) : this.materials.get(material as Material)!;
+  }
+
+  private seeThrough(mesh: Mesh): boolean {
+    const material = this.materialOf(mesh);
+    return SEE_THROUGH.has(material as Material) || material === "shower-glass" || material === "smoked";
   }
 
   /** Shows a pointer over a door, looking on the next frame so a fast move costs one look a frame. */
@@ -1226,7 +1269,7 @@ export class PlanViewer3D {
       this.hoverFrame = 0;
       if (!this.hover) return;
       const at = { clientX: this.hover.x, clientY: this.hover.y };
-      this.canvas.style.cursor = this.pickDoor(at) || this.pickFire(at) ? "pointer" : "";
+      this.canvas.style.cursor = this.pickLamp(at) || this.pickDoor(at) || this.pickFire(at) ? "pointer" : "";
     });
   }
 
@@ -1350,6 +1393,7 @@ export class PlanViewer3D {
 
   /** Parts drawn into a group, one mesh a material, moved by (dx, dy, dz) mm: to the group's origin at a hinge or a head. */
   private partsGroup(parts: readonly Part[], index: number, dx: number, dy: number, dz: number): Group {
+    if (this.look) return new Group().add(...this.look.partMeshes(parts, index, dx, dy, dz));
     const sinks = new Map<Material, MeshSink>();
     parts.forEach((part, partIndex) => {
       let sink = sinks.get(part.material);
@@ -1364,19 +1408,13 @@ export class PlanViewer3D {
 
   /** Draws each door that opens and shuts on its own, standing as it stood (or as the reader left it). */
   private buildDoors(model: Scene3D): void {
-    for (const door of this.doors) {
-      this.scene.remove(door.leaf);
-      if (door.raised) this.scene.remove(door.raised);
-      for (const mesh of [...door.meshes, door.grip]) mesh.geometry.dispose();
-    }
-    this.doors = [];
     model.solids.forEach((solid, index) => {
       if (!solid.open || !solid.parts || !solid.grip) return;
       // A hinged leaf is drawn about its hinge, which the group stands on and turns about; a sliding leaf where it
       // stands shut, for the group to move; a garage door's panel hangs
       // from its head, which the group shrinks it up into.
       const origin = solid.hinge ? { x: solid.hinge.pivot.x, y: solid.hinge.pivot.y, z: 0 } : { x: 0, y: 0, z: solid.slide ? 0 : solid.top };
-      const leaf = this.partsGroup(solid.parts, index, -origin.x, -origin.y, -origin.z);
+      const leaf = this.partsGroup(this.look ? this.look.doorParts(solid as StyledSolid) as readonly Part[] : solid.parts, index, -origin.x, -origin.y, -origin.z);
       leaf.position.set(origin.x / 1000, origin.y / 1000, origin.z / 1000);
       const sink: MeshSink = { positions: [], normals: [] };
       const grip = solid.grip.footprint.map((point) => ({ x: point.x - origin.x, y: point.y - origin.y }));
@@ -1496,14 +1534,75 @@ export class PlanViewer3D {
   }
 
   /** Shows a new model. The camera stays where it is unless `resetCamera` or this is the first model. */
-  show(model: Scene3D, options: ViewOptions = this.options, resetCamera = false): void {
+  show(scene: Scene3D, options: ViewOptions = this.options, resetCamera = false): void {
+    this.endTransition();
     const first = !this.model;
+    const lit = new Set(this.fires.filter((fire) => fire.lit).map((fire) => fire.solid.id));
+    this.source = scene;
+    this.takeDown();
+    let model = scene;
+    if (this.look && this.shownStyle !== "off") {
+      // What a style adds to a solid is for its own drawing; walking and the doors read the rest of it as ever.
+      model = this.look.prepare(scene) as Scene3D;
+      this.look.build(this.shownStyle);
+      this.buckets = this.look.buckets;
+    } else this.build(model);
     this.model = model;
-    for (const bucket of this.buckets) {
-      if (!bucket.mesh) continue;
-      this.scene.remove(bucket.mesh);
-      bucket.mesh.geometry.dispose();
+    this.buildMirrors(model);
+    this.buildDoors(model);
+    this.buildFires(model, lit);
+    this.look?.furnish(this.fires);
+    this.aimDoors(this.walking !== undefined && !this.walking.arriving, true);
+    if (this.walking) {
+      // The plan changed while walking: keep walking from the same spot if it is still free, else start again.
+      const world = this.walkWorld(model);
+      const { walker } = this.walking;
+      const floor = world.floorAt(walker.x, walker.y, walker.z);
+      if (Math.abs(floor - walker.z) <= 1 && world.clear(walker.x, walker.y, floor)) this.walking.world = world;
+      else if (!this.startWalk()) this.stopWalk();
+    } else if (first || resetCamera) this.fly(this.restAt("home"), 0);
+    else if (this.turnedFrom) this.stayBy(model, this.turnedFrom);
+    delete this.turnedFrom;
+    this.set(options);
+  }
+
+  /** Takes away all that is drawn of the model: a new one comes, or another look. */
+  private takeDown(): void {
+    this.roofChange?.dispose();
+    this.roofChange = undefined;
+    if (!this.look) {
+      for (const { mesh } of this.buckets) {
+        this.scene.remove(mesh);
+        mesh.geometry.dispose();
+      }
     }
+    this.buckets = [];
+    for (const plant of this.plantMeshes) plant.mesh.geometry.dispose();
+    this.plantMeshes = [];
+    for (const door of this.doors) {
+      this.scene.remove(door.leaf);
+      if (door.raised) this.scene.remove(door.raised);
+      for (const mesh of [...door.meshes, door.grip]) mesh.geometry.dispose();
+    }
+    this.doors = [];
+    this.dropFires();
+    this.dropMirrors();
+    for (const { light } of this.lamps) {
+      this.scene.remove(light);
+      light.dispose();
+    }
+    this.lamps = [];
+    for (const mesh of [this.glow, this.beams]) {
+      if (!mesh) continue;
+      this.scene.remove(mesh);
+      mesh.geometry.dispose();
+    }
+    this.glow = this.beams = undefined;
+    this.look?.clear();
+  }
+
+  /** Builds the plain look of a model. */
+  private build(model: Scene3D): void {
     const buckets = new Map<string, Bucket>();
     const bucketFor = (material: Material, solid: Solid): Bucket => {
       const name = `${material}|${solid.storey}|${solid.ceiling ? 1 : 0}`;
@@ -1521,20 +1620,13 @@ export class PlanViewer3D {
     model.solids.forEach((solid, index) => {
       if (!(solid.open && solid.parts && solid.grip)) draw(solid, index, (material) => bucketFor(material, solid));
     });
-    this.buckets = [...buckets.values()];
-    for (const plant of this.plantMeshes) plant.mesh.geometry.dispose();
-    this.plantMeshes = [];
-    for (const bucket of this.buckets) {
+    this.buckets = [...buckets.values()].map((bucket) => {
       const mesh = this.meshOf(bucket.material, bucket);
-      bucket.mesh = mesh;
       const role = PLANT_ROLES[bucket.material];
       if (role && bucket.plants) this.plantMeshes.push(new PlantMesh(mesh, new Float32Array(bucket.plants), role, new Color(LOOKS[bucket.material].colour)));
-      bucket.positions = [];
-      bucket.normals = [];
-      delete bucket.uvs;
-      delete bucket.plants;
       this.scene.add(mesh);
-    }
+      return { material: bucket.material, storey: bucket.storey, ceiling: bucket.ceiling, mesh };
+    });
     this.shownSeason = undefined;
     this.buildLights(model);
     if (!this.festive) {
@@ -1542,24 +1634,11 @@ export class PlanViewer3D {
       this.scene.add(this.festive.group);
     }
     this.festive.build(model.festive);
-    this.buildMirrors(model);
-    this.buildDoors(model);
-    this.buildFires(model);
-    this.aimDoors(this.walking !== undefined && !this.walking.arriving, true);
     const { min, max } = model.bounds;
     // Grass out to the horizon (ground.ts), its texture repeated at its real size.
     this.ground.scale.set(2 * GROUND_REACH, 2 * GROUND_REACH, 1);
     this.ground.position.set((min.x + max.x) / 2000, (min.y + max.y) / 2000, 0);
     this.groundCut = undefined;
-    if (this.walking) {
-      // The plan changed while walking: keep walking from the same spot if it is still free, else start again.
-      const world = this.walkWorld(model);
-      const { walker } = this.walking;
-      const floor = world.floorAt(walker.x, walker.y, walker.z);
-      if (Math.abs(floor - walker.z) <= 1 && world.clear(walker.x, walker.y, floor)) this.walking.world = world;
-      else if (!this.startWalk()) this.stopWalk();
-    } else if (first || resetCamera) this.fly(this.restAt("home"), 0);
-    this.set(options);
   }
 
   /** Shows the season: the shared snow and grass uniforms, and the plants grown, shrunk and coloured for it. */
@@ -1587,31 +1666,69 @@ export class PlanViewer3D {
     this.ground.geometry = groundGeometry(deep?.holes ?? model.groundHoles, { x: this.ground.position.x, y: this.ground.position.y });
   }
 
-  /** Changes what is shown and how it is lit. */
-  set(options: ViewOptions): void {
+  /** Changes what is shown and how it is lit. `animated` lifts the roof on or off where that changed, for a reader who chose it. */
+  set(options: ViewOptions, animated = false): void {
+    this.endTransition();
+    const { model, options: before } = this;
     this.options = options;
-    const model = this.model;
     if (!model) return;
     // Walking, the whole house stands round you, roofed, with its doors open.
     const walking = this.walking !== undefined && !this.walking.arriving;
     const cut = cutStorey(model.storeys.length, options.storey, walking);
+    const roof = options.roof === true;
+    if (walking || reducedMotion() || (this.roofChange && this.roofChange.on !== roof && !animated)) this.endRoofChange();
+    else if (animated && roof !== (before.roof === true)) {
+      const from = this.roofChange?.closed ?? Number(!roof);
+      this.endRoofChange();
+      const cutBefore = cutStorey(model.storeys.length, before.storey);
+      this.roofChange = new RoofChange({ model, buckets: this.buckets, surface: (material) => this.surface(material) }, roof, roof ? cut : cutBefore, from, VIEW_FLIGHT);
+    }
+    // Another storey dissolves in over the one shown.
+    const seen = animated && !walking && !reducedMotion() && roof === (before.roof === true) && cut !== cutStorey(model.storeys.length, before.storey) ? this.stillHere() : undefined;
+    // Each door as the reader left it, else open while walking and shut from outside, swinging there from where it is.
+    for (const door of this.doors) {
+      door.shown = door.solid.storey <= cut;
+      for (const mesh of door.meshes) mesh.material = door.shown ? this.surface(this.materialOf(mesh)) : this.ghost;
+    }
+    this.aimDoors(walking, false);
+    for (const fire of this.fires) fire.shown = fire.solid.storey <= cut;
+    this.showFires();
+    if (this.look) this.look.set(options, cut, walking);
+    else this.setPlain(model, options, cut, walking);
+    this.render();
+    void seen?.();
+  }
+
+  /** A still of the view as it stands, to fade into what comes next (transitions/still.ts); in `over` rather than the view's own box. */
+  private stillHere(over?: HTMLElement): (() => Promise<void>) | undefined {
+    if (!this.model || this.canvas.clientWidth === 0) return undefined;
+    return still(this.canvas, () => this.paint(performance.now()), over);
+  }
+
+  /** Moves the camera as far as the middle of the model moved from `before`, the plan having turned. */
+  private stayBy(model: Scene3D, before: { x: number; y: number }): void {
+    const { min, max } = model.bounds;
+    const by = new Vector3((min.x + max.x) / 2000 - before.x, (min.y + max.y) / 2000 - before.y, 0);
+    for (const point of [this.camera.position, this.controls.target, ...(this.rest ? [this.rest.position, this.rest.target] : [])]) point.add(by);
+    this.controls.update();
+  }
+
+  private endRoofChange(): void {
+    this.roofChange?.dispose();
+    this.roofChange = undefined;
+  }
+
+  /** The storeys shown and the light, in the plain look. */
+  private setPlain(model: Scene3D, options: ViewOptions, cut: number, walking: boolean): void {
     this.layGround(model, cut);
     // Cut to a basement, the house is gone from the ground, and so is its shadow there.
     this.ground.receiveShadow = cut >= (model.groundStorey ?? 0);
     for (const bucket of this.buckets) {
       const shown = solidShown(bucket, cut, options.roof === true || walking);
       // A cut-away solid still shades what is below it; those that cast no shadow simply go.
-      bucket.mesh!.material = shown ? this.materials.get(bucket.material)! : this.ghost;
-      bucket.mesh!.visible = shown || !NO_SHADOW.has(bucket.material);
+      bucket.mesh.material = shown ? this.surface(bucket.material) : this.ghost;
+      bucket.mesh.visible = shown || !NO_SHADOW.has(bucket.material as Material);
     }
-    // Each door as the reader left it, else open while walking and shut from outside, swinging there from where it is.
-    for (const door of this.doors) {
-      door.shown = door.solid.storey <= cut;
-      for (const mesh of door.meshes) mesh.material = door.shown ? this.materials.get(this.materialOf(mesh))! : this.ghost;
-    }
-    this.aimDoors(walking, false);
-    for (const fire of this.fires) fire.shown = fire.solid.storey <= cut;
-    this.showFires();
     this.renderer.toneMappingExposure = walking ? WALK_EXPOSURE : 1;
     this.light.visible = true;
     const sun = options.sun;
@@ -1657,15 +1774,10 @@ export class PlanViewer3D {
     this.lightHouse(sun ? lampsOn(sun.altitude) : 0, cut, walking);
     this.festive?.show(season.festive, sun ? lampsOn(sun.altitude) : 0, cut, options.roof === true || walking);
     this.aimLight(direction);
-    this.render();
   }
 
   /** The model's room lamps, brightest first, and one mesh of the window light on the ground outside. */
   private buildLights(model: Scene3D): void {
-    for (const { light } of this.lamps) {
-      this.scene.remove(light);
-      light.dispose();
-    }
     const order = model.lamps.map((lamp, index) => ({ lamp, index })).sort((a, b) => b.lamp.reach - a.lamp.reach || a.index - b.index);
     this.lamps = order.map(({ lamp }) => {
       const light = new PointLight("#ffffff", 0, (lamp.reach / 1000) * 1.2, 1.6);
@@ -1676,13 +1788,9 @@ export class PlanViewer3D {
       this.scene.add(light);
       return { light, storey: lamp.storey };
     });
-    for (const mesh of [this.glow, this.beams]) {
-      if (!mesh) continue;
-      this.scene.remove(mesh);
-      mesh.geometry.dispose();
-    }
-    this.glow = this.patches(model.glows, this.glowMaterial);
-    this.beams = this.patches(model.beams, this.beamMaterial);
+    this.glow = lightPatches(model.glows, this.glowMaterial);
+    this.beams = lightPatches(model.beams, this.beamMaterial);
+    for (const mesh of [this.glow, this.beams]) if (mesh) this.scene.add(mesh);
   }
 
   /**
@@ -1690,7 +1798,6 @@ export class PlanViewer3D {
    * faces into the room, 1mm proud of the glass.
    */
   private buildMirrors(model: Scene3D): void {
-    this.dropMirrors();
     const size = this.mirrorSize();
     this.reflections = model.mirrors.map((glass) => {
       const width = Math.hypot(glass.end.x - glass.start.x, glass.end.y - glass.start.y) / 1000;
@@ -1762,35 +1869,6 @@ export class PlanViewer3D {
   }
 
   /**
-   * Patches of light on the ground, as one mesh, hidden until night: each patch's first edge is where the light comes
-   * from (v = 0), and it fades towards the opposite edge.
-   */
-  private patches(patches: ReadonlyArray<{ footprint: Point[]; z: number }>, material: MeshBasicMaterial): Mesh | undefined {
-    if (patches.length === 0) return undefined;
-    const positions: number[] = [];
-    const uvs: number[] = [];
-    for (const patch of patches) {
-      const [a, b, c, d] = patch.footprint as [Point, Point, Point, Point];
-      const z = patch.z / 1000 + 0.004;
-      const corner = (point: Point, u: number, v: number): void => {
-        positions.push(point.x / 1000, point.y / 1000, z);
-        uvs.push(u, v);
-      };
-      corner(a, 0, 0); corner(b, 1, 0); corner(c, 1, 1);
-      corner(a, 0, 0); corner(c, 1, 1); corner(d, 0, 1);
-    }
-    const geometry = new BufferGeometry();
-    geometry.setAttribute("position", new BufferAttribute(new Float32Array(positions), 3));
-    geometry.setAttribute("uv", new BufferAttribute(new Float32Array(uvs), 2));
-    geometry.computeBoundingSphere();
-    const mesh = new Mesh(geometry, material);
-    mesh.renderOrder = 1;
-    mesh.visible = false;
-    this.scene.add(mesh);
-    return mesh;
-  }
-
-  /**
    * The house lit from inside, `on` from 0 by day to 1 at night: the window panes glow, light falls on the ground
    * outside them, and a lamp lights each room on the storeys shown, the largest rooms first up to the lamp limit.
    * The glow is the lamplight seen from outside. From inside, `walking`, a window at night shows the dark outside,
@@ -1850,13 +1928,13 @@ export class PlanViewer3D {
    * goes on slowly round the house until the reader presses on the model, turns the wheel or a key, or the camera is
    * sent anywhere else; not for a reader who asks for reduced motion.
    */
-  resetView(spin = false): void {
+  resetView(spin = false, instant = false): void {
     if (!this.model) return;
     const turn = (): void => {
       if (spin) this.spin();
     };
     if (this.walking) this.stopWalk("home", turn);
-    else this.fly(this.restAt("home"), VIEW_FLIGHT, turn);
+    else this.fly(this.restAt("home"), instant ? 0 : VIEW_FLIGHT, turn);
   }
 
   /** Whether the camera is turning round the house by itself (resetView's spin). */
@@ -2035,7 +2113,7 @@ export class PlanViewer3D {
     const height = this.canvas.clientHeight;
     if (width === 0 || height === 0) return;
     this.renderer.setSize(width, height, false);
-    this.composer?.setSize(width, height);
+    this.look?.setSize(width, height);
     const mirror = this.mirrorSize();
     for (const { mesh } of this.reflections) mesh.getRenderTarget().setSize(mirror.x, mirror.y);
     // A camera the reader has not moved fits the plan to the new shape, as on going full screen.
@@ -2051,71 +2129,261 @@ export class PlanViewer3D {
 
   /** Draws on the next frame. */
   render(): void {
-    if (this.frame) return;
-    this.frame = requestAnimationFrame(() => {
+    if (this.frame || this.closed) return;
+    this.frame = requestAnimationFrame((now) => {
       this.frame = 0;
-      this.sky.follow(this.camera.position);
-      this.aimMirrors();
-      // The same shading in every frame, as while walking: dropping it while the model turns made it flicker on and off.
-      if (this.occlusion) this.withOcclusion().render();
-      else this.renderer.render(this.scene, this.camera);
+      this.transition?.frame(now);
+      this.paint(now);
       this.onRender?.();
     });
   }
 
-  /**
-   * Ambient occlusion on ("on"), off ("off") or as the device decides ("auto"), from the next frame. Off frees the
-   * passes and their render targets; on builds them again when the next frame is drawn.
-   */
-  setShading(shading: Shading): void {
-    const occlusion = occlusionFor(shading);
-    if (occlusion === this.occlusion) return;
-    this.occlusion = occlusion;
-    if (!occlusion) this.dropOcclusion();
-    this.render();
-  }
-
-  /** Whether frames are drawn with ambient occlusion now. */
-  get shaded(): boolean {
-    return this.occlusion;
-  }
-
-  /** Frees the ambient occlusion passes and their render targets; withOcclusion builds them again. */
-  private dropOcclusion(): void {
-    if (!this.composer) return;
-    for (const pass of this.composer.passes) pass.dispose();
-    this.composer.dispose();
-    this.composer = undefined;
-  }
-
-  /** The passes that add ambient occlusion: the scene, GTAO over it, then tone mapping and colour space. */
-  private withOcclusion(): EffectComposer {
-    if (this.composer) return this.composer;
-    const width = Math.max(1, this.canvas.clientWidth);
-    const height = Math.max(1, this.canvas.clientHeight);
-    // Multisampled, so edges stay smooth as with the antialiased canvas.
-    const target = new WebGLRenderTarget(width, height, { type: HalfFloatType, samples: 4 });
-    const composer = new EffectComposer(this.renderer, target);
-    composer.setPixelRatio(this.renderer.getPixelRatio());
-    composer.setSize(width, height);
-    composer.addPass(new RenderPass(this.scene, this.camera));
-    const skip = (object: Object3D): boolean => {
-      if (!(object instanceof Mesh)) return false;
-      const material = object.material as MeshStandardMaterial;
-      return material === this.ghost || material.transparent || object === this.sky.mesh || object.userData.reflection === true;
+  /** Draws a frame, with the roof as far on or off as it is at `now` (ms). */
+  private paint(now: number): void {
+    this.aimMirrors();
+    const draw = (): void => {
+      if (this.look) this.look.draw();
+      else {
+        this.sky.follow(this.camera.position);
+        this.renderer.render(this.scene, this.camera);
+      }
     };
-    const occlusion = new SolidOcclusion(this.scene, this.camera, width, height, skip);
-    // Only what stands within OCCLUSION.thickness of a surface shades it: with a metre, a chair a hand's breadth from a
-    // wall darkened the wall behind it as if the two touched, a dark smudge above each chair back.
-    occlusion.updateGtaoMaterial({ radius: OCCLUSION.radius, distanceExponent: 1, thickness: OCCLUSION.thickness, scale: OCCLUSION.scale, samples: 16 });
-    // Denoised across a corner too (normalPhi), and wider: at night, by lamplight, the shade up an inside corner
-    // showed as a dotted line.
-    occlusion.updatePdMaterial({ radius: 12, rings: 3, samples: 24, normalPhi: 1 });
-    occlusion.blendIntensity = 1;
-    composer.addPass(occlusion);
-    composer.addPass(new OutputPass());
-    this.composer = composer;
-    return composer;
+    const roofed = (): void => {
+      if (!this.roofChange) draw();
+      else if (this.roofChange.draw(now, draw)) this.render();
+      else {
+        this.endRoofChange();
+        draw();
+      }
+    };
+    if (this.look) this.look.frame(now, roofed);
+    else roofed();
+  }
+
+  /** The style shown: "off" for the plain look. */
+  get style(): Style {
+    return this.shownStyle;
+  }
+
+  /**
+   * Shows the model in a style: "off", the plain look, or one of the furnished ones, which loads what they are drawn with
+   * the first time. The new look fades in over the old, at once for a reader who asks for reduced motion. The camera, the
+   * walk, the doors and the fires stay as they are. Resolves once it is shown, or another style was asked for since;
+   * rejects, with the look as it was, when it cannot be loaded.
+   */
+  async setStyle(style: Style): Promise<void> {
+    this.wantedStyle = style;
+    if (style !== this.shownStyle) this.endTransition();
+    if (style !== "off" && !styles) {
+      const loaded = await import("./styled/look.js");
+      styles = loaded;
+    }
+    if (this.closed || this.wantedStyle !== style || this.shownStyle === style) return;
+    const seen = reducedMotion() ? undefined : this.stillHere();
+    this.takeDown();
+    this.shownStyle = style;
+    if (style === "off") this.dropLook();
+    else if (!this.look) this.useLook(new styles!.StyledLook(this.lookHost()));
+    if (this.source) this.show(this.source, this.options);
+    if (!seen) return;
+    // Drawn before the old picture goes, so the page never shows through while the shaders compile.
+    this.paint(performance.now());
+    await seen();
+  }
+
+  /**
+   * Plays a transition over `duration` ms: `pose` sets it at 0 to 1 before each frame, and `restore` puts all back at the
+   * end, or at once when something else wants the model. `last`, if given, is called with the last pose still standing.
+   */
+  private play(duration: number, pose: (t: number) => void, restore: () => void, last?: () => void): Promise<void> {
+    this.endTransition();
+    this.endRoofChange();
+    this.cancelFlight();
+    this.stopSpin();
+    this.controls.enabled = false;
+    if (this.look) this.look.moving = true;
+    return new Promise((resolve) => {
+      let drawn = false;
+      let start: number | undefined;
+      const transition = {
+        frame: (now: number): void => {
+          // The clock starts after the first frame, which may wait for shaders to compile.
+          if (drawn) start ??= now;
+          const t = start === undefined ? 0 : (now - start) / duration;
+          drawn = true;
+          if (t < 1) {
+            pose(t);
+            this.render();
+            return;
+          }
+          if (last) {
+            pose(1);
+            last();
+          }
+          transition.finish();
+        },
+        finish: (): void => {
+          if (this.transition !== transition) return;
+          delete this.transition;
+          restore();
+          this.controls.enabled = !this.walking;
+          if (this.look) this.look.moving = false;
+          this.render();
+          resolve();
+        }
+      };
+      this.transition = transition;
+      this.render();
+    });
+  }
+
+  /** Ends the transition under way, if any, with the model and the camera where it was taking them. */
+  endTransition(): void {
+    this.transition?.finish();
+  }
+
+  /**
+   * Stands the model up out of its drawing, whose storeys lie in the view as `paper` says, the camera ending where it is
+   * now (topView or resetView, instantly); or `backwards`, lays it down into the drawing. `fade` hears how clearly the
+   * drawing shows over the model, 1 to 0, for the host to draw it so. At once for a reader who asks for reduced motion.
+   * Resolves when it is done, or something else took the model over.
+   */
+  async assemble(paper: PaperLayout, backwards = false, fade?: (opacity: number) => void): Promise<void> {
+    const { model, look } = this;
+    if (!model || this.walking || reducedMotion()) return;
+    // A flight still under way would leave the camera on its course.
+    if (this.flight !== undefined) this.fly(this.restAt(this.rest?.view ?? "top"), 0);
+    this.endTransition();
+    const position = this.camera.position.clone();
+    const quaternion = this.camera.quaternion.clone();
+    const { min, max } = model.bounds;
+    const camera = paperCamera(this.camera, this.controls.target.clone(), new Vector3((min.x + max.x) / 2000, (min.y + max.y) / 2000, 0), paper);
+    const house = new PaperHouse({
+      scene: this.scene,
+      model,
+      parts: [
+        ...(look?.parts ?? []),
+        ...this.fires.flatMap((fire) => [fire.flames, fire.light].map((node) => ({ node, storey: fire.solid.storey, phase: "furnish" as const }))),
+        ...this.doors.flatMap((door) => [door.leaf, ...(door.raised ? [door.raised] : [])].map((node) => ({ node, storey: door.solid.storey, phase: "shell" as const }))),
+        ...this.buckets.map((bucket) => ({ node: bucket.mesh, storey: bucket.storey, phase: bucket.phase ?? (bucket.ceiling ? "roof" as const : "shell" as const) }))
+      ],
+      setting: [...(look?.setting ?? [this.glow, this.beams, this.festive?.group].filter((node) => node !== undefined)), ...this.reflections.map((reflection) => reflection.mesh)],
+      garden: look?.garden?.group,
+      joinery: look?.joinery ?? []
+    }, paper);
+    await this.play(ASSEMBLY, (share) => {
+      const t = backwards ? 1 - share : share;
+      house.pose(t);
+      camera(t);
+      fade?.(1 - ease(t, 0.055, 0.225));
+    }, () => {
+      house.restore();
+      this.camera.position.copy(position);
+      this.camera.quaternion.copy(quaternion);
+      this.camera.updateMatrixWorld();
+    });
+  }
+
+  /**
+   * Leaves a walk for the drawing: the roofs and the storeys above go, and the camera rises from the walker's eyes to
+   * over the storey they are on, as large as its drawing. Returns what fades the last picture away over the drawing,
+   * once the host has put that in the model's place in `stage`; undefined where nothing moved.
+   */
+  async liftToPaper(paper: PaperLayout, stage: HTMLElement): Promise<(() => Promise<void>) | undefined> {
+    const { model, walking } = this;
+    if (!model || !walking || reducedMotion()) return undefined;
+    const from = this.cameraPose();
+    const storey = this.modelView.walk?.storey ?? model.groundStorey ?? 0;
+    const { min, max } = model.bounds;
+    const top = overPaper(new Vector3((min.x + max.x) / 2000, (min.y + max.y) / 2000, 0), (model.storeys[storey]?.elevation ?? 0) / 1000, storey, VIEW_FOV, paper);
+    const lift = planLift(from, top);
+    const { options } = this;
+    this.leaveWalk();
+    this.onWalkChange?.(false);
+    this.set({ ...options, roof: false, storey });
+    let seen: (() => Promise<void>) | undefined;
+    await this.play(LIFT, (t) => {
+      const pose = lift(t);
+      this.camera.position.copy(pose.position);
+      this.camera.quaternion.copy(pose.quaternion);
+      this.camera.fov = pose.fov;
+      this.camera.updateProjectionMatrix();
+    }, () => {
+      this.set(options);
+      this.fly(this.restAt("top"), 0);
+    }, () => (seen = this.stillHere(stage)));
+    return seen;
+  }
+
+  /**
+   * Turns the house on its ground as Rotate or Mirror turns its plan. The host then shows the turned plan's model, with
+   * the camera kept by the house, and calls what this returns, which fades the turned house into it; undefined where
+   * nothing moved.
+   */
+  async turn(turn: Turn): Promise<(() => Promise<void>) | undefined> {
+    const { model, look } = this;
+    if (!model || this.walking) return undefined;
+    const { min, max } = model.bounds;
+    const middle = { x: (min.x + max.x) / 2000, y: (min.y + max.y) / 2000 };
+    if (reducedMotion() || this.canvas.clientWidth === 0) {
+      this.turnedFrom = middle;
+      return undefined;
+    }
+    this.endTransition();
+    const fixed = look?.fixed ?? [this.hemisphere, this.ambient, this.light, this.light.target, this.sky.mesh, this.ground];
+    const house = new TurningHouse(this.scene, new Set<Object3D>(fixed), middle.x, middle.y);
+    let seen: (() => Promise<void>) | undefined;
+    await this.play(TURN_TIME[turn], (t) => house.pose(turn, ease(t)), () => house.restore(), () => (seen = this.stillHere()));
+    this.turnedFrom = middle;
+    return seen;
+  }
+
+  private lookHost(): LookHost {
+    const viewer = this;
+    return {
+      renderer: this.renderer,
+      camera: this.camera,
+      ghost: this.ghost,
+      grip: this.gripMaterial,
+      get mirrors() {
+        return viewer.reflections.map((reflection) => reflection.mesh);
+      },
+      get doorsMoving() {
+        return viewer.swinging !== 0;
+      },
+      get inside() {
+        return viewer.walking !== undefined && !viewer.walking.arriving;
+      },
+      get still() {
+        return reducedMotion();
+      },
+      render: () => this.render()
+    };
+  }
+
+  private useLook(look: StyledLook): void {
+    this.look = look;
+    this.scene = look.scene;
+    this.ground = look.ground;
+    look.use();
+    this.fit();
+  }
+
+  /** Back to the plain look, the styled one's textures and materials freed. */
+  private dropLook(): void {
+    this.look?.dispose();
+    delete this.look;
+    this.scene = this.plain.scene;
+    this.ground = this.plain.ground;
+    this.plainRenderer();
+    this.fit();
+  }
+
+  private plainRenderer(): void {
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.toneMapping = NeutralToneMapping;
+    this.renderer.toneMappingExposure = 1;
+    this.renderer.shadowMap.type = PCFShadowMap;
   }
 
   /**
@@ -2128,20 +2396,20 @@ export class PlanViewer3D {
   }
 
   dispose(): void {
+    this.endTransition();
+    this.closed = true;
     if (this.walking) cancelAnimationFrame(this.walking.loop);
     this.cancelFlight();
     this.stopSpin();
     this.resize.disconnect();
     cancelAnimationFrame(this.frame);
     this.controls.dispose();
-    for (const bucket of this.buckets) bucket.mesh?.geometry.dispose();
-    this.plantMeshes = [];
+    this.takeDown();
+    this.look?.dispose();
     this.seasonUniforms.dispose();
     this.festive?.dispose();
     cancelAnimationFrame(this.swinging);
     cancelAnimationFrame(this.hoverFrame);
-    for (const door of this.doors) for (const mesh of [...door.meshes, door.grip]) mesh.geometry.dispose();
-    this.dropFires();
     this.gripMaterial.dispose();
     this.flameMaterial.dispose();
     for (const material of this.materials.values()) {
@@ -2150,17 +2418,12 @@ export class PlanViewer3D {
     }
     this.groundTexture?.dispose();
     this.groundMaterial.dispose();
-    this.glow?.geometry.dispose();
-    this.beams?.geometry.dispose();
     this.beamMaterial.dispose();
     this.glowMaterial.map?.dispose();
     this.glowMaterial.dispose();
-    for (const { light } of this.lamps) light.dispose();
-    this.dropMirrors();
     this.environment.dispose();
     this.skyEnvironment.dispose();
     this.sky.dispose();
-    this.dropOcclusion();
     this.ghost.dispose();
     this.renderer.dispose();
     this.canvas.remove();

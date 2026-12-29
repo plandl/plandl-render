@@ -41,7 +41,7 @@ test("every view on the page hears the choice, and other tabs' changes", () => {
   setWalkingPreference("solid");
   const storage = (key, newValue) => Object.assign(new Event("storage"), { key, newValue });
   window.dispatchEvent(storage("plandl-walking", "free"));
-  window.dispatchEvent(storage("plandl-shading", "off"));
+  window.dispatchEvent(storage("plandl-style", "off"));
   window.dispatchEvent(storage("plandl-walking", null));
   assert.deepEqual(heard, ["solid", "free", "free"]);
 });

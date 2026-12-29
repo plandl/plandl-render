@@ -1,13 +1,23 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DAY_RATE, OPENING_TIME, YEAR_RATE, yearPlayTime } from "../dist/sun-play.js";
+import { DAY_RATE, OPENING_TIME, playedOn, YEAR_RATE, yearPlayTime } from "../dist/sun-play.js";
 
 const LONDON = { latitude: 51.51, longitude: -0.13, utcOffset: 0 };
 const SYDNEY = { latitude: -33.87, longitude: 151.21, utcOffset: 10 };
 
 test("the day and the year each play in 16 seconds, the year from 1 January to 31 December", () => {
   assert.equal(Math.round(1440 / DAY_RATE), 16000);
-  assert.equal(Math.round(1 + YEAR_RATE * 16000), 365);
+  assert.equal(Math.round(YEAR_RATE * 16000), 365);
+  const days = new Set(Array.from({ length: 1600 }, (_, i) => Math.floor(playedOn(1, i * 10, YEAR_RATE, { start: 1, end: 366 }))));
+  assert.equal(days.size, 365);
+  assert.ok(days.has(1) && days.has(365));
+});
+
+test("Play starts over at the end, however long a frame took", () => {
+  const day = { start: 150, end: 1500 };
+  assert.equal(playedOn(1490, 20, 1, day), 160);
+  assert.equal(playedOn(150, 1350 * 3 + 5, 1, day), 155);
+  assert.equal(playedOn(400, -50, 1, day), 400, "a clock that steps back does not");
 });
 
 test("the year plays at the time chosen, where the sun is up then on some day", () => {

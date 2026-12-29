@@ -22,6 +22,8 @@ export const ENTER_FULL_ICON = icon('<path stroke-width="1.6" d="M2 6V2h4M10 2h4
 export const EXIT_FULL_ICON = icon('<path stroke-width="1.6" d="M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4"/>');
 export const MINUS_ICON = icon('<path d="M3 8h10"/>');
 export const PLUS_ICON = icon('<path d="M3 8h10M8 3v10"/>');
+/** Back to the day, the time and the weather the Sun strip opens at. */
+export const RESET_ICON = icon('<path d="M2.4 2.8v3.8h3.8M2.6 6.6a5.7 5.7 0 1 1 1 4.7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>');
 export const PLAY_ICON = icon('<path d="M5 3.2v9.6L13 8z" fill="currentColor"/>');
 export const PAUSE_ICON = icon('<path d="M5.5 3.5v9M10.5 3.5v9" stroke-width="2.4"/>');
 /** The compass: a ring, a needle whose red half points north, and an N beyond its tip. The needle's group turns. */

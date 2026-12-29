@@ -1,11 +1,11 @@
 import type { ResolvedPlan } from "@plandl/core";
 import { renderSvg } from "@plandl/svg";
 import { buildScene, seasonAt, sunPatches, WalkWorld } from "@plandl/3d";
-import type { Scene3D, SunPatch } from "@plandl/3d";
-import type { ModelView, PlanViewer3D, ViewOptions } from "@plandl/3d/viewer";
-import { connectShadingButtons, connectWalkingButtons, showShading, showWalking } from "./controls.js";
+import type { Scene3D, Style, SunPatch, Weather } from "@plandl/3d";
+import type { ModelView, PaperLayout, PlanViewer3D, Turn, ViewOptions } from "@plandl/3d/viewer";
+import { connectStyleButtons, connectWalkingButtons, showStyle, showWalking } from "./controls.js";
 import type { PlanControls } from "./controls.js";
-import { onShadingChange, shadingPreference } from "./shading-preference.js";
+import { onStyleChange, stylePreference } from "./style-preference.js";
 import { onWalkingChange, walkingPreference } from "./walking-preference.js";
 import { connectCompass } from "./compass-pull.js";
 import { COMPASS, MINUS_ICON, PLUS_ICON } from "./icons.js";
@@ -24,6 +24,10 @@ import { connectPanZoom, ZOOM_STEP } from "./pan-zoom.js";
 import type { PanZoom } from "./pan-zoom.js";
 import { nearestPanel, sheetFrame, sheetToPlan } from "./drawing-point.js";
 import type { PlanPoint, SheetFrame } from "./drawing-point.js";
+import { lightLand, moveSunlight } from "./drawing-sun.js";
+import { paperCopy, paperLayout, sheetsOf } from "./paper.js";
+import { turnDrawing } from "./turn-drawing.js";
+import type { DrawnPlan } from "./turn-drawing.js";
 import type { Look, SunView } from "./view-state.js";
 
 // The plan on its stage, and the views of it, shared by the plan viewers and the playground: one bar of controls
@@ -46,8 +50,13 @@ import type { Look, SunView } from "./view-state.js";
 // "Sun" opens the strip: in 2D the sunlit floor is drawn over the plan, in 3D the sun lights the model and casts its
 // shadows, and a compass stands bottom right, over the drawing or the model, whose camera it turns with. Pulling an arrow
 // out of it sets north (compass-pull.ts). The drawing itself never turns.
-// Shading and Walking, in More, apply to every 3D view on the site and are remembered (shading-preference.ts,
-// walking-preference.ts); they are greyed in 2D, where they mean nothing, as Units, Rotate and Mirror are in 3D.
+// The day, the time and the weather the reader chose there light the model with the strip shut too.
+// Style and Walking, in More, apply to every 3D view on the site and are remembered (style-preference.ts,
+// walking-preference.ts); they are greyed in 2D, where they mean nothing, as Units are in 3D.
+// Going from the drawing to 3D or Outside, the model stands up out of the drawing, and lies down into it on the way
+// back (paper.ts, PlanViewer3D.assemble); from a walk the camera rises to over the drawing. Rotate and Mirror turn what is
+// shown. A press on the plan or on a control ends the movement at once, where it was going, and does what it does. With
+// reduced motion asked for, nothing moves.
 // three.js is not in this bundle: the 3D view (@plandl/3d/viewer) is loaded the first time a reader turns 3D on, from
 // where setThreeSource says (mountViewer's `three`), by default plandl-3d.js at the data-plandl-3d attribute of the
 // script tag that loaded this bundle.
@@ -128,6 +137,9 @@ export interface StageView {
   /** In 3D: from the top or from outside, which decides the roofs; while walking, the one Esc goes back to. */
   look?: Look;
   sun?: SunView;
+  /** In 3D. */
+  style?: Style;
+  weather?: Weather;
   model?: ModelView;
 }
 
@@ -142,7 +154,17 @@ export interface StageParts {
   planKey?: string;
   /** Whether the bar offers full screen; true unless false (a frame that refuses it). */
   fullscreen?: boolean;
+  /** The style the model shows until the reader chooses one; DEFAULT_STYLE unless given. */
+  style?: Style;
 }
+
+/** The drawing over the model's box while one becomes the other. */
+interface Paper {
+  element: HTMLDivElement;
+  layout: PaperLayout;
+}
+
+const reducedMotion = (): boolean => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export class PlanStage {
   /** The SVG goes here. */
@@ -196,6 +218,20 @@ export class PlanStage {
   /** Where to walk in once the model is shown: a press on the drawing, or Walk pressed while the model still loads. */
   private pendingWalk?: WalkSpot;
   private pendingStart = false;
+  /** Settled once the 3D view has the style it starts in. */
+  private dressed?: Promise<void>;
+  /** The style a view or a link asked for, until the reader chooses one. */
+  private askedStyle?: Style;
+  /** The drawing the model is to stand up out of, once it is there. */
+  private paper?: Paper;
+  /** While the model lies down into the drawing: 2D is the view chosen already. */
+  private landing = false;
+  /** The weather last shown. */
+  private weather: Weather = "clear";
+  /** The movement between the drawing and the model, or of a turn, under way. */
+  private moving?: Promise<void>;
+  /** The label style whose sheet a drawing has, for drawing its sunlit floors again (sunOnDrawing). */
+  private readonly sheetLabels = new WeakMap<SVGSVGElement, "dimensions" | "numbers">();
   /** Resolves walkIn's promise once show3d has begun the pending walk (or could not). */
   private walkBegun?: () => void;
 
@@ -265,7 +301,7 @@ export class PlanStage {
       layer: () => (this.toggle.active ? canvas : document.body)
     });
 
-    controls.mode2d.addEventListener("click", () => this.setMode("2d"));
+    controls.mode2d.addEventListener("click", () => this.setMode("2d", undefined, true));
     controls.mode3d.addEventListener("click", () => this.chooseLook("top"));
     controls.outside.addEventListener("click", () => this.chooseLook("outside"));
     controls.walk.addEventListener("click", () => this.pressWalk());
@@ -299,10 +335,15 @@ export class PlanStage {
       if (this.mode === "2d") this.zoom.apply();
     }).observe(canvas);
 
-    connectShadingButtons(controls.shading);
-    onShadingChange((shading) => {
-      showShading(controls.shading, shading);
-      this.viewer?.setShading(shading);
+    // A press on the plan or on a control, or a key there, ends a movement under way before it is acted on.
+    for (const element of [canvas, controls.root]) {
+      for (const type of ["pointerdown", "keydown"]) element.addEventListener(type, () => this.settle(), { capture: true });
+    }
+
+    connectStyleButtons(controls.style);
+    onStyleChange(() => {
+      delete this.askedStyle;
+      void this.dress();
     });
     connectWalkingButtons(controls.walking);
     onWalkingChange((walking) => {
@@ -313,22 +354,68 @@ export class PlanStage {
     this.layout();
   }
 
+  /** The style the model is shown in: a link's, else the reader's or the page's. Where the page hides Style, the page's. */
+  private get style(): Style {
+    if (this.askedStyle) return this.askedStyle;
+    const { controls, style } = this.parts;
+    return style && controls.style[0]?.closest("[hidden]") ? style : stylePreference(style);
+  }
+
+  /** Shows the model in the style chosen, and what goes with it in the controls. */
+  private async dress(): Promise<void> {
+    this.showWeather();
+    try {
+      await this.viewer?.setStyle(this.style);
+    } catch (error) {
+      // Its code did not load: the model stays as it is, and choosing a style again tries again.
+      console.warn("The 3D view's style could not be loaded.", error);
+    }
+  }
+
+  /** The weather is outside a styled model only: the Sun strip offers it there. */
+  private showWeather(): void {
+    const { controls } = this.parts;
+    const styled = this.mode === "3d" && this.style !== "off";
+    showStyle(controls.style, this.style);
+    this.panel.offerWeather(styled);
+    controls.sun.title = this.mode === "2d"
+      ? "Sun study: where the sun reaches the floor, for a place, a day and a time"
+      : styled ? "Time and weather: the light of a place, a day and a time" : "The light of a place, a day and a time";
+  }
+
+  /** Ends a movement under way, with everything where it was going. */
+  private settle(): void {
+    if (this.moving) this.viewer?.endTransition();
+  }
+
+  /** Runs a movement, during which another does not begin. */
+  private async move(run: () => Promise<void>): Promise<void> {
+    const moving = run().catch((error: unknown) => console.warn("The view could not be moved.", error)).finally(() => {
+      if (this.moving === moving) delete this.moving;
+    });
+    this.moving = moving;
+    await moving;
+  }
+
   /**
    * Shows the model from outside it: 3D, straight down with the roofs off, or Outside, from the front left with them on.
    * Choosing it again puts its camera back; while walking it stops, flying out to it.
    */
   private chooseLook(look: Look): void {
+    if (this.landing) return this.afterLanding(() => this.chooseLook(look));
     this.closeStoreyMenu();
     // Outside, chosen, goes slowly round the house until the reader takes hold of the model.
     this.pendingSpin = look === "outside";
     if (this.mode === "2d") {
-      this.setMode("3d", look);
+      this.setMode("3d", look, true);
       return;
     }
     this.look = look;
     this.pendingStart = false;
-    if (!this.viewer) this.pendingLook = look;
-    this.viewer?.set(this.viewOptions());
+    this.settle();
+    // While it is still loading, or about to rise from the drawing, it opens in the view asked for last.
+    if (!this.viewer || this.pendingLook) this.pendingLook = look;
+    this.viewer?.set(this.viewOptions(), true);
     this.leaving = true;
     try {
       if (look === "top") this.viewer?.topView();
@@ -340,9 +427,16 @@ export class PlanStage {
     this.showModes();
   }
 
+  /** Does something asked for on the way down to the drawing, which is there at once. */
+  private afterLanding(run: () => void): void {
+    this.settle();
+    void this.moving?.then(run);
+  }
+
   /** Walk pressed: from the drawing it arms walking in, from the model it walks in, and while walking it stops. */
   private pressWalk(): void {
     if (!this.plan) return;
+    if (this.landing) return this.afterLanding(() => this.pressWalk());
     if (this.mode === "2d") this.press.arm(!this.press.armed);
     else if (this.viewer?.isWalking) this.chooseLook(this.look);
     else this.startWalking();
@@ -350,7 +444,7 @@ export class PlanStage {
 
   /** Walks in on the storey shown, in a site's only house or the one with the biggest room, once the model is there. */
   private startWalking(): void {
-    if (!this.viewer || !this.plan) {
+    if (!this.viewer || !this.plan || this.pendingLook) {
       this.pendingStart = true;
       return;
     }
@@ -402,7 +496,7 @@ export class PlanStage {
     if (this.toggle.active) return;
     const box = this.box.getBoundingClientRect();
     if (box.top < 0 || box.bottom > window.innerHeight) {
-      const smooth = typeof matchMedia === "function" && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const smooth = !reducedMotion();
       this.box.scrollIntoView({ block: "nearest", behavior: smooth ? "smooth" : "auto" });
     }
   }
@@ -464,6 +558,7 @@ export class PlanStage {
       const markup = renderSvg(plan, { grid: true, keepGridSpace: true, gridLabels, labels: false, ...(storey !== undefined ? { storey } : {}) });
       frame ??= sheetFrame(markup, plan.grid);
       if (viewBox && markup.includes(`viewBox="${viewBox}"`)) {
+        this.sheetLabels.set(svg, gridLabels);
         frame = sheetFrame(markup, plan.grid);
         break;
       }
@@ -637,7 +732,7 @@ export class PlanStage {
   /** Shows which view is on, and what Walk does from it. */
   private showModes(): void {
     const { mode2d, mode3d, outside, walk, root } = this.parts.controls;
-    const three = this.mode === "3d";
+    const three = this.mode === "3d" && !this.landing;
     const walking = three && (this.viewer?.isWalking === true || this.pendingStart);
     const armed = this.press.armed;
     mode2d.setAttribute("aria-pressed", String(!three));
@@ -683,6 +778,7 @@ export class PlanStage {
   /** Opens or closes the Sun panel; opening it reads the remembered place and north, unless `restore` is false. */
   private showSun(on: boolean, restore = true): void {
     const { controls } = this.parts;
+    if (!on) this.panel.close();
     this.sun = on;
     controls.sun.setAttribute("aria-expanded", String(on));
     this.panel.element.hidden = !on;
@@ -708,11 +804,16 @@ export class PlanStage {
   view(): StageView {
     const view: StageView = { mode: this.mode };
     if (this.mode === "3d") view.look = this.look;
-    if (this.sun) {
+    if (this.lit) {
       const { settings, north } = this.panel.state();
       view.sun = { latitude: settings.latitude, longitude: settings.longitude, dayOfYear: settings.dayOfYear, minutes: settings.minutes, north };
     }
-    if (this.mode === "3d" && this.viewer) view.model = this.viewer.modelView;
+    if (this.mode === "3d") {
+      view.style = this.style;
+      const { weather } = this.panel.state();
+      if (view.style !== "off" && weather !== "clear") view.weather = weather;
+      if (this.viewer) view.model = this.viewer.modelView;
+    }
     return view;
   }
 
@@ -721,12 +822,19 @@ export class PlanStage {
    * model view applies once the 3D view has the plan, which this waits for.
    */
   async applyView(view: Partial<StageView>): Promise<void> {
+    this.settle();
+    await this.moving;
+    if (view.style) {
+      this.askedStyle = view.style;
+      await this.dress();
+    }
     if ("sun" in view) {
       if (view.sun) {
         if (!this.sun) this.showSun(true, false);
         this.panel.set(view.sun);
       } else if (this.sun) this.showSun(false);
     }
+    if (view.weather) this.panel.setWeather(view.weather);
     // Turning 3D on opens from the top, with the roofs off: the view's own look then goes over that.
     const changed = view.mode !== undefined && view.mode !== this.mode;
     this.pendingSpin = false;
@@ -818,11 +926,19 @@ export class PlanStage {
   }
 
   /** Shows the drawing or the model, which opens from the top with the roofs off unless asked for from outside. */
-  private setMode(mode: "2d" | "3d", look: Look = "top"): void {
+  private setMode(mode: "2d" | "3d", look: Look = "top", animated = false): void {
     this.press.arm(false);
     if (mode === this.mode) return;
     this.closeStoreyMenu();
     this.pendingStart = false;
+    this.dropPaper();
+    if (animated && !reducedMotion() && !this.moving) {
+      if (mode === "2d" && this.viewer && this.shownPlan) {
+        void this.move(() => this.landOnPaper());
+        return;
+      }
+      if (mode === "3d") this.paper = this.paperNow();
+    }
     if (mode === "2d") {
       this.leaving = true;
       try {
@@ -836,8 +952,116 @@ export class PlanStage {
       this.box.style.height = `${this.modelHeight()}px`;
     }
     this.mode = mode;
+    if (this.paper) this.box.append(this.paper.element);
     this.layout();
     this.parts.redraw();
+  }
+
+  /** The drawing as it stands on the stage, and where it has the storeys in the model's box; undefined where it cannot be measured. */
+  private paperNow(): Paper | undefined {
+    const { plan } = this;
+    const drawn = this.drawnPlan();
+    const svg = this.drawing.querySelector<SVGSVGElement>(":scope > svg");
+    if (!plan || !drawn || !svg) return undefined;
+    const { left, top, width } = this.drawing.getBoundingClientRect();
+    const height = this.toggle.active ? this.drawing.offsetHeight : this.mode === "3d" ? this.box.offsetHeight : this.modelHeight();
+    const box = { left, top, width, height };
+    const layout = paperLayout(this.sceneOf(plan), drawn.sheets, box);
+    return layout ? { element: paperCopy(svg, box), layout } : undefined;
+  }
+
+  /** The storeys' drawings on the page, and the middle of the plan they are of. */
+  private drawnPlan(): DrawnPlan {
+    const { plan } = this;
+    const svg = this.drawing.querySelector<SVGSVGElement>(":scope > svg");
+    const frame = svg && this.frameOf(svg);
+    if (!plan || !svg || !frame) return undefined;
+    const { min, max } = this.sceneOf(plan).bounds;
+    const chosen = (plan.storeys?.length ?? 0) > 0 ? this.parts.controls.storeySelect?.value || undefined : undefined;
+    return { sheets: sheetsOf(svg, frame, chosen), middle: { x: (min.x + max.x) / 2, y: (min.y + max.y) / 2 } };
+  }
+
+  private dropPaper(): void {
+    this.paper?.element.remove();
+    delete this.paper;
+  }
+
+  /** From the model to the drawing: it lies down into it, or from a walk the camera rises to over it. */
+  private async landOnPaper(): Promise<void> {
+    const { viewer, drawing } = this;
+    // Shown for a moment, unseen, to be measured where it will stand.
+    drawing.style.visibility = "hidden";
+    drawing.style.position = "absolute";
+    drawing.style.inset = "0 0 auto";
+    drawing.hidden = false;
+    this.zoom.apply();
+    const paper = this.paperNow();
+    drawing.hidden = true;
+    drawing.style.visibility = "";
+    drawing.style.position = "relative";
+    drawing.style.inset = "";
+    let fade: (() => Promise<void>) | undefined;
+    if (paper && viewer) {
+      this.landing = true;
+      this.showModes();
+      try {
+        if (viewer.isWalking) {
+          this.leaving = true;
+          fade = await viewer.liftToPaper(paper.layout, this.parts.canvas);
+        } else {
+          paper.element.style.opacity = "0";
+          this.box.append(paper.element);
+          await viewer.assemble(paper.layout, true, (opacity) => (paper.element.style.opacity = String(opacity)));
+        }
+      } finally {
+        this.leaving = false;
+        this.landing = false;
+      }
+    }
+    this.setMode("2d");
+    paper?.element.remove();
+    await fade?.();
+  }
+
+  /** The model shown, stands it up out of the drawing it was asked for from. */
+  private async riseFromPaper(viewer: PlanViewer3D, spin: boolean): Promise<void> {
+    const { paper } = this;
+    if (!paper) return;
+    await viewer.assemble(paper.layout, false, (opacity) => (paper.element.style.opacity = String(opacity)));
+    paper.element.remove();
+    if (this.paper === paper) delete this.paper;
+    // Where it stands already, and on round the house from there.
+    if (spin && this.mode === "3d" && this.look === "outside" && !viewer.isWalking && viewer.atRest) viewer.resetView(true, true);
+  }
+
+  /** Turns what is shown as Rotate or Mirror turns the plan, which `change` then shows. */
+  async turn(turn: Turn, change: () => void): Promise<void> {
+    this.settle();
+    await this.moving;
+    const { viewer } = this;
+    if (this.mode === "2d") return this.move(() => turnDrawing(turn, change, () => this.drawnPlan()));
+    if (!viewer || !this.shownPlan || viewer.isWalking) {
+      change();
+      return;
+    }
+    await this.move(async () => {
+      const rested = viewer.atRest;
+      const spinning = viewer.isSpinning;
+      const fade = await viewer.turn(turn);
+      change();
+      await fade?.();
+      // The view that fitted the house fits it again, now that it is as wide as it was deep.
+      if (this.mode !== "3d" || viewer.isWalking || !(rested || spinning)) return;
+      if (this.look === "top") viewer.topView();
+      else viewer.resetView(spinning);
+    });
+  }
+
+  /** Greys Rotate and Mirror where they do nothing: a walker would be turned with the house round them, and a plot lies as it lies. */
+  private showTurns(): void {
+    const { rotate, mirror } = this.parts.controls;
+    const fixed = this.plan?.plot !== undefined || (this.mode === "3d" && this.viewer?.isWalking === true);
+    for (const control of [rotate, mirror]) if (control) control.disabled = fixed;
   }
 
   /** Shows the drawing or the model, and greys what does nothing in it: nothing in the bar goes or moves. */
@@ -848,10 +1072,12 @@ export class PlanStage {
     this.box.hidden = !three;
     controls.root.dataset.mode = this.mode;
     this.parts.canvas.dataset.stageMode = this.mode;
-    for (const control of [controls.grid, controls.labels, controls.clearances, controls.issues, controls.rotate, controls.mirror, ...controls.units]) {
+    for (const control of [controls.grid, controls.labels, controls.clearances, controls.issues, ...controls.units]) {
       if (control) control.disabled = three;
     }
-    for (const button of [...controls.shading, ...controls.walking]) button.disabled = !three;
+    this.showTurns();
+    for (const button of [...controls.style, ...controls.walking]) button.disabled = !three;
+    this.showWeather();
     this.showModes();
     this.turnCompass();
   }
@@ -861,6 +1087,42 @@ export class PlanStage {
     if (!this.sun) return {};
     const { position, north } = this.panel.state();
     return { sunlight: sunPatches(plan, position, north) };
+  }
+
+  /** Whether the Sun strip lights what is shown: while it is open, and the model by what the reader chose there. */
+  private get lit(): boolean {
+    return this.sun || (this.mode === "3d" && this.panel.chosen());
+  }
+
+  /**
+   * Moves the sun on the drawing there is, rather than have the host draw it again: the sunlit floors, from a fresh
+   * drawing with nothing else in it, and a plot's light and shadows. False where it cannot.
+   */
+  private sunOnDrawing(): boolean {
+    const { plan } = this;
+    const svg = this.drawing.querySelector<SVGSVGElement>(":scope > svg");
+    if (!plan || !svg || !this.frameOf(svg)) return false;
+    const storeys = [...svg.querySelectorAll("g.plandl-storey")];
+    const storey = storeys.length === 0 && (plan.storeys?.length ?? 0) > 1 ? this.parts.controls.storeySelect?.value || undefined : undefined;
+    for (const gridLabels of [this.sheetLabels.get(svg) ?? "dimensions", "numbers"] as const) {
+      const markup = renderSvg(plan, { grid: true, keepGridSpace: true, gridLabels, labels: false, ...(storey !== undefined ? { storey } : {}), ...this.svgOptions(plan) });
+      if (!markup.includes(`viewBox="${svg.getAttribute("viewBox")}"`)) continue;
+      this.sheetLabels.set(svg, gridLabels);
+      if (!moveSunlight(svg, markup)) return false;
+      this.lightDrawing();
+      return true;
+    }
+    return false;
+  }
+
+  /** The day, the night and the shadows on a plot's land, while the Sun strip is open over its drawing. */
+  private lightDrawing(): void {
+    const { plan } = this;
+    const svg = this.drawing.querySelector<SVGSVGElement>(":scope > svg");
+    if (!this.sun || this.mode !== "2d" || !plan?.plot || !svg) return;
+    const frame = this.frameOf(svg);
+    const { position, north } = this.panel.state();
+    if (frame) lightLand(svg, plan, this.sceneOf(plan), frame, position, north);
   }
 
   /** Shows a hint along the top, in the words for a mouse or for a finger, fading after HINT_SECONDS; or none. */
@@ -889,8 +1151,14 @@ export class PlanStage {
   private turnCompass(): void {
     const three = this.mode === "3d";
     this.compass.hidden = !this.sun || (three && !this.viewer);
+    this.parts.controls.sun.toggleAttribute("data-chosen", this.panel.chosen());
     if (this.compass.hidden) return;
     const { north } = this.panel.state();
+    const fixed = this.panel.northFixed();
+    this.compass.classList.toggle("plandl-north-fixed", fixed);
+    this.compass.setAttribute("aria-disabled", String(fixed));
+    this.compass.tabIndex = fixed ? -1 : 0;
+    this.compass.title = fixed ? `This plot fixes north at ${north}°` : "North: pull an arrow out of the compass to set it";
     this.needle.setAttribute("transform", `rotate(${(three ? this.viewer!.northOnScreen(north) : north).toFixed(1)})`);
     this.compass.setAttribute("aria-valuenow", String(north));
     this.compass.setAttribute("aria-valuetext", `${north}°`);
@@ -901,12 +1169,14 @@ export class PlanStage {
     this.plan = plan;
     // A plot on the compass fixes north; a plan alone has none of its own.
     this.panel.fixNorth(plan.plot?.north);
+    this.showTurns();
     // The zoom goes on the new SVG; a drawing of other proportions (turned, another storey) fits again.
     const sheet = this.drawing.querySelector(":scope > svg")?.getAttribute("viewBox") ?? "";
     if (sheet !== this.sheet) {
       this.sheet = sheet;
       this.zoom.reset();
     } else this.zoom.apply();
+    this.lightDrawing();
     // A storey's name, or on a site a level (storey-picker.ts), as the index the model counts storeys by.
     this.storey = storeyIndex(plan, storey);
     // The houses and storeys may have changed (in the playground): the Storey menu follows.
@@ -919,12 +1189,15 @@ export class PlanStage {
   /** Leaves full screen and lets the 3D view, its WebGL context with it, go. */
   dispose(): void {
     if (this.toggle.active) void this.toggle.exit();
+    this.dropPaper();
     this.viewer?.dispose();
     this.viewer = undefined;
   }
 
   /** The plan has errors: show the message in the drawing's place. */
   showError(message: HTMLElement): void {
+    this.settle();
+    this.dropPaper();
     this.drawing.replaceChildren(message);
     this.drawing.hidden = false;
     this.box.hidden = true;
@@ -935,10 +1208,11 @@ export class PlanStage {
     // 3D cuts the model away above a storey: Outside shows the whole house, and walking every storey.
     const options: ViewOptions = { roof: this.look === "outside" };
     if (this.storey !== undefined && this.look === "top") options.storey = this.storey;
-    if (this.sun) {
-      const { position, north, settings } = this.panel.state();
+    if (this.lit) {
+      const { position, north, settings, weather } = this.panel.state();
+      options.weather = weather;
       options.sun = { azimuth: position.azimuth, altitude: position.altitude, north };
-      // The season follows the day and the latitude (season.ts); without the Sun panel the garden is in summer.
+      // The season follows the day and the latitude (season.ts); with no day chosen the garden is in summer.
       options.season = seasonAt(settings.dayOfYear, settings.latitude);
     }
     return options;
@@ -956,43 +1230,55 @@ export class PlanStage {
         if (!this.viewer) {
           created = true;
           this.viewer = new module.PlanViewer3D(this.box);
-          this.viewer.setShading(shadingPreference());
           this.viewer.setWalking(walkingPreference());
           this.viewer.wheelZooms = this.toggle.active;
           this.viewer.onRender = () => this.rendered();
           this.viewer.onWalkChange = (walking) => this.walkChanged(walking);
+          // Dressed before its first picture. What is asked for meanwhile waits for that too.
+          this.dressed = this.dress();
         }
+        await this.dressed;
+        if (!this.viewer) return;
         this.status.textContent = "";
       } catch (error) {
         this.status.textContent = threeFailure(error);
+        this.dropPaper();
         this.walkBegun?.();
         this.walkBegun = undefined;
         return;
       }
     }
     if (this.plan !== plan) return;
-    if (this.shownPlan === plan) this.viewer.set(this.viewOptions());
+    if (this.shownPlan === plan) this.viewer.set(this.viewOptions(), this.mode === "3d" && !this.paper && !this.pendingLook);
     else {
       this.shownPlan = plan;
       this.viewer.show(this.sceneOf(plan), this.viewOptions());
     }
     if (!this.pendingLook && !this.pendingWalk && !this.pendingStart) return;
     // A new view sizes its canvas on the next frame (PlanViewer3D.fit), and the top view fits the model to its shape.
-    if (created) await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    if (created || this.paper) await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const look = this.pendingLook;
     const spot = this.pendingWalk;
     const begun = this.walkBegun;
     const start = this.pendingStart;
     const spin = this.pendingSpin;
+    const paper = this.paper;
     this.pendingStart = false;
     this.pendingSpin = false;
     this.pendingLook = undefined;
     this.pendingWalk = undefined;
     this.walkBegun = undefined;
     try {
-      if (this.mode !== "3d" || this.viewer.isWalking) return;
+      if (this.mode !== "3d" || this.viewer.isWalking) {
+        this.dropPaper();
+        return;
+      }
       if (look === "top") this.viewer.topView(true);
-      else if (look) this.viewer.resetView(spin);
+      else if (look) this.viewer.resetView(spin && !paper, paper !== undefined);
+      if (paper && !spot && !start) {
+        const { viewer } = this;
+        void this.move(() => this.riseFromPaper(viewer, spin));
+      } else this.dropPaper();
       // A press on the drawing: down from the top into that spot (straight there with reduced motion, PlanViewer3D.fly).
       if (spot && this.plan === plan) {
         this.viewer.startWalk(spot.storey, spot.house, spot);
@@ -1029,22 +1315,32 @@ export class PlanStage {
 
   /** A Sun control moved: light the model again, or draw the plan again once per frame while a slider or compass is dragged. */
   private sunChanged(): void {
+    // The panel hears from the other viewers before this stage is built.
+    if (!this.needle || !this.panel) return;
     this.turnCompass();
     if (this.mode === "3d") {
+      // Weather falls outside, and an open floor has no roof to keep it out.
+      const { weather } = this.panel.state();
+      if (weather !== this.weather && weather !== "clear" && this.style !== "off" && this.viewer && !this.viewer.isWalking && this.look === "top" && !this.applying) {
+        this.weather = weather;
+        this.chooseLook("outside");
+        return;
+      }
+      this.weather = weather;
       this.viewer?.set(this.viewOptions());
       return;
     }
-    if (this.redrawing) return;
+    if (this.redrawing || !this.sun) return;
     this.redrawing = requestAnimationFrame(() => {
       this.redrawing = 0;
-      this.parts.redraw();
+      if (this.mode === "2d" && !this.sunOnDrawing()) this.parts.redraw();
     });
   }
 }
 
 /** The stage of a plan viewer figure (partials/plandl-view.html), or undefined when it has no canvas or controls. */
-export function figureStage(view: HTMLElement, controls: PlanControls | undefined, redraw: () => void, planKey?: string, fullscreen?: boolean): PlanStage | undefined {
+export function figureStage(view: HTMLElement, controls: PlanControls | undefined, redraw: () => void, planKey?: string, fullscreen?: boolean, style?: Style): PlanStage | undefined {
   const canvas = view.querySelector<HTMLElement>(".plandl-view-canvas");
   if (!canvas || !controls) return undefined;
-  return new PlanStage({ canvas, controls, redraw, planKey, ...(fullscreen === false ? { fullscreen } : {}) });
+  return new PlanStage({ canvas, controls, redraw, planKey, ...(fullscreen === false ? { fullscreen } : {}), ...(style ? { style } : {}) });
 }
