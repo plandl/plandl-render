@@ -1,5 +1,5 @@
 import { Color, MeshStandardMaterial, Path, PlaneGeometry, Shape, ShapeGeometry } from "three";
-import type { BufferGeometry, Texture } from "three";
+import type { BufferGeometry, ColorRepresentation, Texture } from "three";
 import type { Point } from "@plandl/core";
 
 // The land round the model: grass (textures.ts) out to the horizon. Two things keep it from looking like a tiled
@@ -92,7 +92,7 @@ float groundNoise(vec2 p) {
   }
 
   /** The colour the far ground fades to: the sky's at the horizon. */
-  setHaze(colour: string): void {
+  setHaze(colour: ColorRepresentation): void {
     this.haze.value.set(colour);
   }
 }

@@ -1,0 +1,91 @@
+import { StyledFrame, rounded } from "./frame.js";
+import type { Furnished, StyledForm, StyledMaterial, StyledPart, StyleName } from "./types.js";
+
+// Draws a wardrobe in each style: its case, and each of its doors, which are solids of their own.
+
+// Keep the leaf's hinge, swing limit and click target. All trim is cut out of the panel thickness. Only the pull
+// projects into the room.
+export function wardrobeParts(s: Furnished, style: StyleName): StyledPart[] {
+  const [first, handle] = s.parts;
+  if (!first || first.footprint.length !== 4) return s.parts;
+  const deco = style === "art-deco",
+    country = style === "country";
+  if (!s.id.includes(":door:")) {
+    // Keep the scene's shelves, rails and clothes, including short sections fitted under a stair. Finish the case and
+    // recessed plinth.
+    return s.parts.map((part, i) => {
+      if (part.material === "lacquer" && (country || (!deco && i >= 1 && i <= 4))) return { ...part, material: "wood" };
+      if (i === 0 && deco) return { ...part, material: "metal" };
+      return part;
+    });
+  }
+  // A stair may split the panel into several sloping sections. Never replace those with an uncut rectangular front that
+  // would poke through.
+  if (s.parts.length !== 2 || !handle || first.form || first.material !== "lacquer" || handle.material !== "metal") return s.parts;
+  const f = StyledFrame.of(first.footprint, first.bottom),
+    p = f.start;
+  const W = f.width,
+    D = f.depth,
+    H = first.top - first.bottom;
+  if (W < 180 || D < 16 || H < 400) return s.parts;
+  const handleX = handle.footprint.reduce((x, a) => x + ((a.x - p.x) * f.along.x + (a.y - p.y) * f.along.y) / 4, 0);
+  const middle = (handle.top + handle.bottom) / 2 - first.bottom;
+  if (middle < 126 || H - middle < 126) return s.parts;
+  const parts: StyledPart[] = [];
+  function board(mat: StyledMaterial, x0: number, x1: number, z0: number, z1: number, d0: number, d1: number, form?: StyledForm): void {
+    parts.push(f.box(mat, x0, d0, x1, d1, z0, z1, form));
+  }
+  function frame(mat: StyledMaterial, inset: number, bottom: number, top: number, rail: number, depth: number): void {
+    const edge = W - inset;
+    for (const x of [inset, edge - rail]) board(mat, x, x + rail, bottom, top, D - depth, D);
+    for (const z of [bottom, top - rail]) board(mat, inset + rail, edge - rail, z, z + rail, D - depth, D);
+  }
+  function roundPull(mat: StyledMaterial, radius: number, start: number, end: number): void {
+    const form: StyledForm = { shape: "roller", segments: 24 };
+    parts.push(f.box(mat, handleX - radius, start, handleX + radius, end, middle - radius, middle + radius, form, true));
+  }
+  if (country) {
+    // Painted tongue-and-groove panels sit back in an oak shaker frame.
+    const rail = Math.min(68, W * 0.14),
+      split = 0.36 * H;
+    board("lacquer", 0, W, 0, H, 0, D - 8);
+    frame("wood", 0, 0, H, rail, 8);
+    board("wood", rail, W - rail, split, split + rail, D - 8, D);
+    const grooves = Math.max(2, Math.round((W - rail * 2) / 78));
+    for (let i = 0; i < grooves; i++) {
+      const step = (W - rail * 2) / grooves;
+      for (const [z0, z1] of [
+        [rail, split],
+        [split + rail, H - rail]
+      ] as const) {
+        board("linen", rail + i * step + 1.5, rail + (i + 1) * step - 1.5, z0, z1, D - 8, D - 5, rounded(1));
+      }
+    }
+    roundPull("metal", 24, D - 7, D + 4);
+    roundPull("metal", 10, D + 4, D + 13);
+    roundPull("linen", 18, D + 13, D + 25);
+  } else if (deco) {
+    // Stepped brass inlay and paired circular escutcheons in deep lacquer.
+    board("lacquer", 0, W, 0, H, 0, D - 4);
+    frame("metal", 18, 22, H - 22, 5, 4);
+    frame("metal", 32, 50, H - 50, 3, 4);
+    for (const x of [35, W - 48]) {
+      for (const z of [53, H - 144]) board("metal", x, x + 13, z, z + 91, D - 4, D);
+    }
+    roundPull("metal", 39, D - 4, D + 2);
+    roundPull("lacquer", 32, D + 2, D + 4);
+    for (const z of [middle - 108, middle + 108]) board("metal", handleX - 6, handleX + 6, z - 6, z + 6, D - 4, D + 18);
+    parts.push(f.ellipse("metal", handleX, D + 18, 8, 7, middle - 126, middle + 126));
+  } else {
+    // Flush slab with an off-centre oak channel and slim black edge pull.
+    board("lacquer", 0, W, 0, H, 0, D - 5);
+    const left = handleX < W / 2;
+    board("wood", left ? 0 : W - 74, left ? 74 : W, 0, H, D - 5, D);
+    board("lacquer", left ? 78 : 0, left ? W : W - 78, 0, H, D - 5, D);
+    const half = Math.min(226, middle - 12, H - middle - 12);
+    board("dark", handleX - 12, handleX + 12, middle - half, middle + half, D, D + 3);
+    for (const z of [middle - half + 9, middle + half - 9]) board("dark", handleX - 5, handleX + 5, z - 7, z + 7, D + 3, D + 20);
+    board("dark", handleX - 6, handleX + 6, middle - half, middle + half, D + 15, D + 25, rounded(3));
+  }
+  return parts;
+}

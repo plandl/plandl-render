@@ -1,3 +1,4 @@
+import type { Weather } from "./weather.js";
 import {
   NeutralToneMapping,
   AdditiveBlending,
@@ -440,6 +441,8 @@ export interface ViewOptions {
    * blossom, and the winter light. Without it, summer.
    */
   season?: Season;
+  /** The weather round the house, in a style other than "off": shown with the roof on, falling as snow in winter. Clear without it. */
+  weather?: Weather;
 }
 
 interface Bucket extends MeshSink {
