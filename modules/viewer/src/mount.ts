@@ -10,7 +10,7 @@ import type { PlanControls } from "./controls.js";
 import { createControls } from "./controls-template.js";
 import type { ControlsChoice } from "./controls-template.js";
 import { gridPreference, setGridPreference } from "./grid-preference.js";
-import { figureStage, setThreeSource } from "./stage.js";
+import { figureStage, setThreeSource, UPDATING } from "./stage.js";
 import type { PlanStage, ThreeSource } from "./stage.js";
 import { useStorage } from "./storage.js";
 import type { ViewerStorage } from "./storage.js";
@@ -87,6 +87,8 @@ export interface ViewerHandle extends PlanViewHandle {
 
 /** How long the view must stay still before onViewChange hears of it, ms. */
 const QUIET_MS = 900;
+/** Plans given this soon after one another are being typed, ms. */
+const TYPING_MS = 1000;
 
 interface Mounted {
   element: HTMLElement;
@@ -167,10 +169,11 @@ export function mountViewer(element: HTMLElement, options: ViewerOptions = {}): 
   const optionsMenu = connectOptionsMenu(controls, () => shown?.plan, (option) => {
     if (!shown?.plan.options) return;
     wanted = toggledSelection(shown.document, shown.plan.options.picked, option);
-    render();
+    render(UPDATING);
   });
 
-  function render(): void {
+  /** Draws the plan again. `message` is what the pill says while a changed plan's model is built (PlanStage.show). */
+  function render(message?: string): void {
     const canvas = element.querySelector<HTMLElement>(".plandl-view-canvas");
     if (!canvas) return;
     const { rotate, mirror } = orientation;
@@ -226,7 +229,7 @@ export function mountViewer(element: HTMLElement, options: ViewerOptions = {}): 
       units,
       ...stage?.svgOptions(plan)
     });
-    stage?.show(plan, storey);
+    stage?.show(plan, storey, message);
     // Several plans share a page: give each SVG title a unique id and the element's description.
     const svg = (stage?.drawing ?? canvas).querySelector("svg");
     const title = svg?.querySelector("title");
@@ -344,6 +347,7 @@ export function mountViewer(element: HTMLElement, options: ViewerOptions = {}): 
   };
   if (options.onViewChange) for (const type of listened) element.addEventListener(type, changed, { passive: true });
 
+  let sourceSet = -Infinity;
   const handle: ViewerHandle = {
     element,
     state,
@@ -360,7 +364,10 @@ export function mountViewer(element: HTMLElement, options: ViewerOptions = {}): 
       element.dataset.source = source;
       if (placed) element.dataset.placed = JSON.stringify(placed);
       else delete element.dataset.placed;
-      render();
+      // One change after another is someone typing: they are not told of each.
+      const now = performance.now();
+      render(now - sourceSet < TYPING_MS ? undefined : UPDATING);
+      sourceSet = now;
       if (options.onViewChange) changed();
     },
     applyPatch(patch) {

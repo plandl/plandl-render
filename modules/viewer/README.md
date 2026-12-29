@@ -33,6 +33,8 @@ More has the 3D view's **Style**: Off, Modern, Art Deco or Country. Off is the p
 mountViewer(element, { source: planJson, style: "off", controls: { style: false } });
 ```
 
+Work that blocks the page for longer than 0.4 s, such as loading the 3D view, putting on a style or building a changed plan's model, shows a pill over the plan that says so. The Sun's sliders, walking and plans given with `setSource` in quick succession, as while one is typed, never show it.
+
 A style given to `apply`, or in a view link, is shown without being remembered. `state()` has the style and, in one of the furnished ones, the weather. The view moves between the drawing, 3D and Outside, and as it turns or changes style; for a reader who asks their device for reduced motion it changes at once.
 
 ## Without a bundler

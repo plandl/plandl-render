@@ -635,6 +635,53 @@ details.plandl-source-panel > summary span { font: 500 0.85em/1 var(--plandl-fon
 
 .plandl-over > :not(.plandl-hint) { pointer-events: auto; }
 
+/* What is being done while the page stands still for it (busy.ts). The page is blocked by then, so the pill comes in, after
+   BUSY_DELAY, and its ring turns by what the compositor animates without the page: opacity and transform. */
+.plandl-over > .plandl-busy {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.plandl-busy-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  max-width: calc(100% - 20px);
+  padding: 11px 18px 11px 15px;
+  border: var(--plandl-rule-hair) solid var(--plandl-color-rule-2);
+  border-radius: 24px;
+  background: var(--plandl-color-paper);
+  box-shadow: 0 6px 22px oklch(0% 0 0 / 0.2);
+  color: var(--plandl-color-ink);
+  font: 600 14px/1.25 var(--plandl-font-sans);
+  opacity: 0;
+  will-change: opacity;
+  animation: plandl-busy-in 120ms linear 400ms forwards;
+}
+
+.plandl-busy-pill::before {
+  content: "";
+  flex: none;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  border: 2.5px solid color-mix(in oklch, var(--plandl-color-accent) 22%, transparent);
+  border-top-color: var(--plandl-color-accent);
+  border-radius: 50%;
+}
+
+@keyframes plandl-busy-in { to { opacity: 1; } }
+@keyframes plandl-busy-turn { to { transform: rotate(1turn); } }
+
+@media (prefers-reduced-motion: no-preference) {
+  .plandl-busy-pill::before { will-change: transform; animation: plandl-busy-turn 700ms linear infinite; }
+}
+
 .plandl-hint {
   position: absolute;
   top: 10px;

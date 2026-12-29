@@ -14,7 +14,7 @@ function stageForWalk() {
   const controls = { mode2d: button(), mode3d: button(), outside: button(), walk: button(), root: { dataset: {} } };
   return Object.assign(Object.create(PlanStage.prototype), {
     plan: {}, mode: "3d", look: "outside", pendingStart: false, press: { armed: false }, parts: { controls },
-    box: { dataset: {} }, status: {}, layout() {}, showStorey() {}, showZoom() {}
+    box: { dataset: {} }, status: {}, busy: { begin: () => () => {} }, awaited: [], layout() {}, showStorey() {}, showZoom() {}
   });
 }
 
