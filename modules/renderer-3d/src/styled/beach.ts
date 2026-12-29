@@ -14,11 +14,13 @@ import {
   Mesh,
   MeshStandardMaterial,
   Object3D,
-  Vector3
+  Vector3,
+  Vector4
 } from "three";
 import type { Camera } from "three";
 import type { Point } from "@plandl/core";
 import type { Season } from "../season.js";
+import { SUNSET_WATER } from "./coastal-sunset.js";
 import { grassTuft } from "./groundcover.js";
 import { neighbourhoodLayout } from "./neighbourhood/layout.js";
 import type { Land } from "./neighbourhood/layout.js";
@@ -28,6 +30,8 @@ export type CoastField = (x: number, y: number) => number;
 
 export interface Beach {
   mesh: Mesh<BufferGeometry, MeshStandardMaterial>;
+  /** Lights the sea and the wet sand by a low sun (coastal-sunset.ts). */
+  sunset(sun: Vector4): void;
   season(season: Pick<Season, "snow">): void;
   /** Whether the surf near the plot is in the camera's view, and so worth another frame. */
   seen(camera: Camera): boolean;
@@ -134,11 +138,12 @@ function profile(x: number, y: number, d: number): [reach: number, z: number] {
 }
 
 /** Sand, wet where the waves have been, and the sea with its foam, which move with `clock` (seconds). */
-function shoreMaterial(clock: { value: number }, snow: { value: number }): MeshStandardMaterial {
+function shoreMaterial(clock: { value: number }, snow: { value: number }, sun: { value: Vector4 }): MeshStandardMaterial {
   const material = new MeshStandardMaterial({ roughness: 0.89 });
   material.onBeforeCompile = (shader) => {
     shader.uniforms["surfTime"] = clock;
     shader.uniforms["shoreSnow"] = snow;
+    shader.uniforms["coastSun"] = sun;
     shader.vertexShader =
       `
       attribute float coast;
@@ -159,6 +164,7 @@ function shoreMaterial(clock: { value: number }, snow: { value: number }): MeshS
       varying vec3 shore;
       uniform float surfTime;
       uniform float shoreSnow;
+      uniform vec4 coastSun;
       float grain(vec2 p) {
         vec3 q = fract(p.xyx * vec3(.1031,.1030,.0973));
         q += dot(q,q.yzx+33.33);
@@ -218,6 +224,15 @@ function shoreMaterial(clock: { value: number }, snow: { value: number }): MeshS
       normal = normalize(normal + mat3(viewMatrix)*vec3(chop*.36*sea,0.));
       float fresnel = pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),4.);
       diffuseColor.rgb += sea*fresnel*vec3(.19,.24,.31);
+    `
+        )
+        .replace("#include <opaque_fragment>", `${SUNSET_WATER}\n#include <opaque_fragment>`)
+        .replace(
+          "#include <fog_fragment>",
+          `
+      vec3 seaColour = gl_FragColor.rgb;
+      #include <fog_fragment>
+      gl_FragColor.rgb = mix(gl_FragColor.rgb,seaColour,.91*coastSun.w*sea);
     `
         );
   };
@@ -315,7 +330,8 @@ export function beach(plot: Land | undefined, ground: number, clock = { value: 0
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   const snow = { value: 0 };
-  const mesh = new Mesh(geometry, shoreMaterial(clock, snow));
+  const sun = { value: new Vector4(0, 0, 1, 0) };
+  const mesh = new Mesh(geometry, shoreMaterial(clock, snow, sun));
   mesh.name = "Beach";
   mesh.receiveShadow = true;
   scatter(mesh, stones, tufts);
@@ -323,6 +339,9 @@ export function beach(plot: Land | undefined, ground: number, clock = { value: 0
   const projection = new Matrix4();
   return {
     mesh,
+    sunset({ x, y, z, w }) {
+      sun.value.set(x, y, z, w);
+    },
     season(season) {
       snow.value = season.snow;
     },

@@ -13,7 +13,8 @@ import {
   PlaneGeometry,
   PMREMGenerator,
   Scene,
-  SRGBColorSpace
+  SRGBColorSpace,
+  Vector4
 } from "three";
 import type {
   BufferGeometry,
@@ -46,6 +47,7 @@ import type { ViewOptions, ViewSun } from "../viewer.js";
 import { boundary } from "./boundary.js";
 import { bathroomModel } from "./bathroom.js";
 import { LOOKS, NO_SHADOW, PLANT_ROLES } from "./catalog.js";
+import { coastLight } from "./coastal-sunset.js";
 import { elevations, exteriorWindows, reveals } from "./details.js";
 import { diningDecor, diningModel } from "./dining.js";
 import { roomDoorParts } from "./door-panels.js";
@@ -487,6 +489,10 @@ export class StyledLook {
     const sunward = sunVector(sun, sun.north);
     this.sky.setHaze(cold);
     this.sky.update(sunward, sun.altitude, sky.background);
+    const coast = roof && this.context?.shore ? coastLight(sun.altitude, this.options.weather ?? "clear") : 0;
+    const coastSun = new Vector4(sunward.x, sunward.y, sunward.z, coast);
+    this.sky.sunset(coastSun);
+    this.context?.sunset(coastSun);
     (scene.background as Color).set(sky.background);
     this.ground.material.setHaze(sky.background);
     scene.fog = roof ? new FogExp2(sky.background, Math.min(0.0065, 140 / Math.max(1, max.x - min.x, max.y - min.y))) : null;
