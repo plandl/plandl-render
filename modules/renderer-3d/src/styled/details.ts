@@ -154,10 +154,13 @@ export function elevations(plan: SitePlan, model: StyledModel): Elevations {
     });
   }
   const bands: FacadeBand[] = [];
+  const attics = model.solids.filter((s) => s.attic);
   for (const w of plan.walls) {
     if (w.type !== "OUTER") continue;
-    const level = model.storeys[w.levelIndex ?? model.storeys.findIndex((s) => s.name === w.storey)];
-    if (!level) continue;
+    const index = w.levelIndex ?? model.storeys.findIndex((s) => s.name === w.storey);
+    const level = model.storeys[index];
+    // A full-height band would project through the slopes above the knee walls.
+    if (!level || attics.some((s) => s.storey === index && s.id.startsWith(`${w.prefix ?? ""}roof:`))) continue;
     const dx = w.end.x - w.start.x,
       dy = w.end.y - w.start.y;
     const length = Math.hypot(dx, dy);
