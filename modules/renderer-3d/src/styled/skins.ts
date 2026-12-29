@@ -1,7 +1,7 @@
 import { animateWater, poolMap, poolColors } from "./pool.js";
 import { gardenColors } from "./garden.js";
 import { designs, finishes, finishRelief } from "./styles.js";
-import { CanvasTexture, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace } from "three";
+import { CanvasTexture, DoubleSide, FrontSide, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace } from "three";
 import type { Color, Texture } from "three";
 import { textureFor } from "../textures.js";
 import { addSnow } from "../season-look.js";
@@ -67,6 +67,33 @@ function boards(metal: boolean): CanvasTexture {
   return map;
 }
 
+/** Fine soil under chips of bark, at a garden's scale. */
+function mulch(): CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 512;
+  const g = canvas.getContext("2d")!;
+  let seed = 611;
+  const random = (): number => (seed = Math.imul(seed, 16807) >>> 0) / 4294967296;
+  g.fillStyle = "#402a21";
+  g.fillRect(0, 0, 512, 512);
+  const chips = ["#281b18", "#4d3425", "#39221a", "#654834", "#75533b", "#563622"];
+  for (let i = 0; i < 6500; i++) {
+    const length = 2 + random() ** 3 * 19;
+    g.setTransform(1, 0, 0, 1, 512 * random(), 512 * random());
+    g.rotate(random() * Math.PI);
+    g.fillStyle = chips[Math.floor(random() * chips.length)]!;
+    g.fillRect(-length * 0.5, 0, length, 1 + length * 0.26);
+    g.fillStyle = "#daa86848";
+    g.fillRect(-length * 0.38, 0, length * 0.74, 0.94);
+  }
+  const map = new CanvasTexture(canvas);
+  map.wrapS = map.wrapT = RepeatWrapping;
+  map.repeat.setScalar(1 / 0.74);
+  map.colorSpace = SRGBColorSpace;
+  map.anisotropy = 4;
+  return map;
+}
+
 /** What a material is without a style's finish. */
 interface Plain {
   color: Color;
@@ -88,11 +115,13 @@ export class SkinLibrary {
       const map =
         key === "water" || key === "deck"
           ? poolMap(key === "water")
-          : key === "outer-wall"
-            ? boards(false)
-            : key === "roof-tile"
-              ? boards(true)
-              : (textureFor((key === "path" ? "terrace" : key) as Material) ?? null);
+          : key === "soil"
+            ? mulch()
+            : key === "outer-wall"
+              ? boards(false)
+              : key === "roof-tile"
+                ? boards(true)
+                : (textureFor((key === "path" ? "terrace" : key) as Material) ?? null);
       const transparent = SEE_THROUGH.has(key);
       const role = PLANT_ROLES[key];
       const material = new MeshStandardMaterial({
@@ -105,8 +134,14 @@ export class SkinLibrary {
         roughness: key === "roof-tile" ? 0.5 : look.roughness,
         metalness: key === "roof-tile" ? 0.32 : (look.metalness ?? 0),
         flatShading: FACETED.has(key),
+        // Leaves and petals are single faces, seen from below too.
+        side: FACETED.has(key) ? DoubleSide : FrontSide,
         vertexColors: role !== undefined
       });
+      if (key === "soil") {
+        material.bumpMap = map;
+        material.bumpScale = 0.005;
+      }
       if (!NO_SNOW.has(key)) addSnow(material, season, { grass: key === "lawn" });
       if (key === "water") {
         animateWater(material);
@@ -152,7 +187,7 @@ export class SkinLibrary {
     // Narrow LED strips stay red under the night's exposure.
     this.get("brake").emissive.set(name === "art-deco" ? "#960019" : "#ff2a12");
     const { colors } = designs[name];
-    const painted = { ...gardenColors(name), ...poolColors(name), ...colors };
+    const painted = { ...gardenColors(name), ...poolColors(name), ...colors, "door-lining": name === "modern" ? colors.lacquer : colors.frame };
     for (const [key, colour] of Object.entries(painted) as Array<[StyledMaterial, string]>) this.get(key).color.set(colour);
     // These are painted in some styles only: back to their own colour in the others.
     for (const key of ["metal", "dark", "floor"] as const) if (!colors[key]) this.get(key).color.copy(this.plain.get(key)!.color);

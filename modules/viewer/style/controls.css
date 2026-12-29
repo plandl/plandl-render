@@ -675,8 +675,6 @@ details.plandl-source-panel > summary span { font: 500 0.85em/1 var(--plandl-fon
 
 .plandl-north svg { display: block; width: 100%; height: 100%; }
 .plandl-north-pulled { cursor: crosshair; }
-/* A plot is on the compass already. */
-.plandl-north-fixed { cursor: default; touch-action: auto; }
 
 .plandl-north-arrow {
   position: fixed;

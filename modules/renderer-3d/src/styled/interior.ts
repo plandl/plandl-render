@@ -3,9 +3,10 @@
 import { BoxGeometry, CylinderGeometry, Group, InstancedMesh, Mesh, MeshStandardMaterial, Object3D } from "three";
 import type { Matrix4 } from "three";
 import type { RoomType } from "@plandl/core";
-import { SLAB_THICKNESS, rectangle, subtractConvex } from "@plandl/core/geometry";
+import { SLAB_THICKNESS, openingHeights, opensToCeiling, rectangle, subtractConvex } from "@plandl/core/geometry";
 import { layoutLights, lightMaterials } from "./lighting.js";
 import type { LightingUniforms } from "./lighting.js";
+import { designs } from "./styles.js";
 import type { DisposableGroup, PlacedRoom, Point, SitePlan, StyledModel, StyleName } from "./types.js";
 
 /** An opening in a wall run, from `a` to `b` along it, `sill` to `head` above the room's floor, mm. */
@@ -14,6 +15,10 @@ export interface WallHole {
   b: number;
   sill: number;
   head: number;
+  /** Open up to the ceiling, with no lintel to carry a casing or a cornice. */
+  fullHeight?: true;
+  /** An attic's gable window, whose head slopes with the roof. */
+  raked?: true;
 }
 
 /** A straight piece of a room's wall, mm: its face at `face`, the room on the `sign` side, from `start` to `end`. */
@@ -50,6 +55,7 @@ export function wallRuns(plan: SitePlan, model: StyledModel): WallRun[] {
     if (!level || room.half) continue;
     // The panes' heights are the site's, so the floor they are measured from must be the one the trim stands on.
     const floor = room.floor ?? level.elevation;
+    const heights = openingHeights(room.roomHeight ?? level.height);
     for (const [vertical, line, sign] of [
       [true, minX, 1],
       [true, maxX, -1],
@@ -93,7 +99,17 @@ export function wallRuns(plan: SitePlan, model: StyledModel): WallRun[] {
           const id = `${o.prefix ?? ""}window@${o.location.line}`;
           const pane = o.type === "WINDOW" ? panes.get(id) : undefined;
           const upperPane = o.doors ? (panes.get(`${id}:over`) ?? pane) : pane;
-          openings.set(key, { a, b, sill: pane && !o.doors ? pane.bottom - floor : 0, head: upperPane ? upperPane.top - floor : 2100 });
+          // Beside stairs and voids a wall can be left open whole.
+          const fullHeight = o.type === "OPENING" && (o.edge !== undefined || opensToCeiling(plan, o) || heights.opening === heights.ceiling);
+          const head = fullHeight ? heights.ceiling : o.type === "OPENING" ? heights.opening : heights.door;
+          openings.set(key, {
+            a,
+            b,
+            sill: pane && !o.doors ? pane.bottom - floor : 0,
+            head: upperPane ? upperPane.top - floor : head,
+            ...(upperPane?.surfaces ? { raked: true } : {}),
+            ...(fullHeight ? { fullHeight } : {})
+          });
         }
         const holes = [...openings.values()].sort((a, b) => a.a - b.a);
         runs.push({ room, storey, floor, vertical, sign, face, start: start + inset(start), end: end - inset(end), holes });
@@ -106,7 +122,7 @@ export function wallRuns(plan: SitePlan, model: StyledModel): WallRun[] {
 type Finish = "panel" | "base" | "edge" | "frame" | "crown";
 
 const FINISHES: Record<StyleName, Record<Finish, string>> = {
-  modern: { panel: "#dac1a3", base: "#987c61", edge: "#6d5340", frame: "#c29e78", crown: "#f8f5eb" },
+  modern: { panel: "#dac1a3", base: designs.modern.colors.lacquer!, edge: "#6d5340", frame: "#c29e78", crown: "#f8f5eb" },
   "art-deco": { panel: "#1c4947", base: "#132f31", edge: "#d7ab61", frame: "#143b3c", crown: "#f4e3c2" },
   country: { panel: "#a6b4a1", base: "#efe4cc", edge: "#647761", frame: "#faf0db", crown: "#fff2d8" }
 };
@@ -145,7 +161,7 @@ export function interior(plan: SitePlan, model: StyledModel, style: StyleName, l
   const deco = style === "art-deco",
     country = style === "country";
   for (const [key, color] of Object.entries(FINISHES[style]) as Array<[Finish, string]>) {
-    materials.set(key, new MeshStandardMaterial({ color, roughness: 0.6, metalness: key === "edge" && deco ? 0.44 : 0 }));
+    materials.set(key, new MeshStandardMaterial({ color, roughness: key === "base" && style === "modern" ? 0.45 : 0.6, metalness: key === "edge" && deco ? 0.44 : 0 }));
   }
   lightMaterials(materials, lighting);
   // The worktops, piece by piece: a dishwasher's cover and the strip behind a sink are pieces of their own.
@@ -187,15 +203,17 @@ export function interior(plan: SitePlan, model: StyledModel, style: StyleName, l
       );
     }
     // The cornice, with a thin gilt line in Art Deco. A room open to the roof has no flat ceiling to carry one.
-    if (!model.vaults?.some((v) => v.room === room.name)) {
-      for (const [drop, depth] of CORNICES[style]) strip("crown", start, end, height - drop, height, depth, true);
-      if (deco) strip("edge", start, end, height - 95, height - 86, 45, true);
+    const vaulted = model.vaults?.some((v) => v.room === room.name) ?? false;
+    function cornice(a: number, b: number): void {
+      if (vaulted || b <= a) return;
+      for (const [drop, depth] of CORNICES[style]) strip("crown", a, b, height - drop, height, depth, true);
+      if (deco) strip("edge", a, b, height - 95, height - 86, 45, true);
     }
     function panels(a: number, b: number, cap = 840): void {
       if (b - a < 1) return;
       const skirting = deco ? 132 : country ? 115 : 76;
       strip("base", a, b, 1, skirting, 28);
-      strip(deco ? "edge" : "frame", a, b, skirting - 10, skirting + 3, 32);
+      strip(deco ? "edge" : country ? "frame" : "base", a, b, skirting - 10, skirting + 3, 32);
       if (!paneled || cap < skirting + 100) return;
       strip("panel", a, b, skirting, cap, 13);
       strip("base", a, b, cap - 38, cap, 26);
@@ -214,16 +232,31 @@ export function interior(plan: SitePlan, model: StyledModel, style: StyleName, l
         } else if (i) strip("edge", x - 2, x + 2, skirting + 4, cap - 38, 16);
       }
     }
-    let cursor = start;
-    for (const { a, b, sill, head } of holes) {
+    let cursor = start,
+      crownStart = start;
+    for (const { a, b, sill, head, fullHeight, raked } of holes) {
+      if (raked) {
+        panels(cursor, a);
+        if (sill > 0) panels(a, b, Math.min(840, sill - 85));
+        cursor = b;
+        continue;
+      }
+      if (fullHeight) {
+        cornice(crownStart, a);
+        panels(cursor, a);
+        crownStart = cursor = b;
+        continue;
+      }
       const left = Math.max(start, a - width),
         right = Math.min(end, b + width);
       panels(cursor, left);
       if (sill > 0) panels(left, right, Math.min(840, sill - 85));
       const low = sill ? Math.max(0, sill - 65) : 0;
-      strip("frame", left, a, low, head, 35);
-      strip("frame", b, right, low, head, 35);
-      strip("frame", left, right, head, head + width, 36);
+      // The modern door casings are the leaves' lacquer.
+      const casing = style === "modern" && !sill ? "base" : "frame";
+      strip(casing, left, a, low, head, 35);
+      strip(casing, b, right, low, head, 35);
+      strip(casing, left, right, head, head + width, 36);
       if (sill) {
         // Where a worktop is level with the sill, the two would lie in one plane, so the sill is cut away over it.
         const depth = 68;
@@ -253,6 +286,7 @@ export function interior(plan: SitePlan, model: StyledModel, style: StyleName, l
       }
       cursor = right;
     }
+    cornice(crownStart, end);
     panels(cursor, end);
   }
   // A stepped plaster rose over each hanging lamp.

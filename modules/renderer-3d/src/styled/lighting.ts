@@ -7,23 +7,28 @@ import {
   MeshBasicMaterial,
   MeshStandardMaterial,
   PointLight,
+  Quaternion,
   SphereGeometry,
   Vector3,
   Vector4
 } from "three";
-import type { Material as ThreeMaterial, Scene, Texture } from "three";
+import type { BufferGeometry, Material as ThreeMaterial, Scene, Texture } from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { spaceContains } from "@plandl/core/geometry";
 import { lightPatches } from "../patches.js";
 import type { StyleName } from "../styles.js";
 import type { FrontDoor } from "./details.js";
 import { furnitureShadows } from "./shadows.js";
 import type { SkinLibrary } from "./skins.js";
-import type { SitePlan, StyledModel, Vault } from "./types.js";
+import type { SitePlan, StyledModel, StyledPart, StyledSolid, Vault } from "./types.js";
 import { vaultHeight, vaultPatch } from "./vaults.js";
+import { SPILL, wallShadows } from "./wall-shadow.js";
+import type { WallDoor, WallShadows } from "./wall-shadow.js";
 
 // The lamps of the styled house: a fitting in every room and on every nightstand, which come on at dusk and by a click.
-// Their light is worked out in the materials' shaders in plan coordinates, each lamp's kept to its own room and storey,
-// so a house can have LIMIT of them, and switching one never recompiles a material.
+// Their light is worked out in the materials' shaders in plan coordinates, each lamp's kept to its own storey and by the
+// walls to its own room and what is seen of the next through an open door, so a house can have LIMIT of them, and
+// switching one never recompiles a material.
 
 // Colour, luminous strength, drop below ceiling and diffuser radius in metres.
 const PROFILES = {
@@ -87,7 +92,9 @@ export function layoutLights(plan: SitePlan, model: StyledModel): RoomLight[] {
       const at = { x: point.x * 1000, y: point.y * 1000 };
       const slope = type === "BEDSIDE" ? undefined : vaultPatch(model.vaults, room.name, at);
       const ridge = slope ? vaultHeight(model.vaults, room.name, at) : undefined;
-      let mount = ridge ? Math.max(ceiling, ridge / 1000) : ceiling;
+      let mount = ridge === undefined ? ceiling : slope?.attic ? ridge / 1000 : Math.max(ceiling, ridge / 1000);
+      // An attic's roof may come lower than a lamp would hang from a flat ceiling.
+      if (slope?.attic) point.z = Math.min(point.z, mount - drop);
       if (type !== "BEDSIDE") {
         // Under a void it hangs from the ceiling over it, its light still at the height for the room it is in.
         for (let i = storey + 1; i < model.storeys.length; i++) {
@@ -110,7 +117,7 @@ export function layoutLights(plan: SitePlan, model: StyledModel): RoomLight[] {
         color,
         power,
         radius,
-        drop: drop + (mount - ceiling)
+        drop: drop + Math.max(0, mount - ceiling)
       });
     };
     const count = type === "LIVING" && maxX - minX > 6500 ? 2 : 1;
@@ -146,6 +153,8 @@ export interface LightingUniforms {
   lampBox: { value: Vector4[] };
   /** The furniture's shadows on the floor under each lamp (shadows.ts). */
   floorShadow: { value: Texture | null };
+  /** Where each lamp's light reaches past the walls, and the shade along them (wall-shadow.ts). */
+  wallShadow: { value: WallShadows | null };
   /** How much of the sky the windows reflect. */
   windowGain: { value: number };
 }
@@ -158,11 +167,15 @@ export function lightingUniforms(): LightingUniforms {
     lampTint: { value: vectors() },
     lampBox: { value: vectors() },
     floorShadow: { value: null },
+    wallShadow: { value: null },
     windowGain: { value: 0 }
   };
 }
 
-/** Has materials lit by the lamps, and the windows' glass reflect the sky at a grazing angle. */
+/**
+ * Has materials lit by the lamps, and the windows' glass reflect the sky at a grazing angle. A room's rectangle bounds the
+ * work, while the walls' picture says what a lamp lights; its other channel darkens the corners, by day too.
+ */
 export function lightMaterials(materials: Iterable<[string, ThreeMaterial]>, u: LightingUniforms): void {
   for (const [name, m] of materials) {
     const before = m.onBeforeCompile.bind(m);
@@ -204,33 +217,48 @@ export function lightMaterials(materials: Iterable<[string, ThreeMaterial]>, u: 
         `varying vec3 roomPoint;
       uniform int lampCount;
       uniform vec4 lampPos[${LIMIT}], lampTint[${LIMIT}], lampBox[${LIMIT}];
-      uniform sampler2D floorShadow;
+      uniform sampler2D floorShadow,wallShadow;
       ` +
         s.fragmentShader.replace(
           "#include <lights_fragment_end>",
           `#include <lights_fragment_end>
       vec3 rn=inverseTransformDirection(normal,viewMatrix);
+      float cornerShade=0.;
+      const float spill=${SPILL.toFixed(2)};
       for(int i=0;i<lampCount;i++){
         vec4 p=lampPos[i], c=lampTint[i], b=lampBox[i];
         if(roomPoint.z<p.w-.015 || roomPoint.z>c.w+.02) continue;
         vec2 edge=min(roomPoint.xy-b.xz,b.yw-roomPoint.xy);
-        if(min(edge.x,edge.y)<-.025)continue;
+        float outsideRoom=max(-edge.x,-edge.y);
+        if(outsideRoom>=spill)continue;
+        vec2 cell=vec2(float(i%8),float(i/8));
+        // Offset the sample towards the visible side of a wall. This keeps
+        // the face itself lit without shining through to the opposite side.
+        vec2 atRoom=(roomPoint.xy+.04*rn.xy-b.xz+spill)/(b.yw-b.xz+2.*spill);
+        vec2 mask=texture2D(wallShadow,(cell+clamp(atRoom,.005,.995))/vec2(8.,4.)).rg;
+        float fade=1.-smoothstep(.06,spill,outsideRoom);
+        float floorEdge=1.-smoothstep(.02,.28,roomPoint.z-p.w);
+        float ceilingEdge=1.-smoothstep(.02,.18,c.w-roomPoint.z);
+        cornerShade=max(cornerShade,mask.y*fade*(.16+.44*floorEdge+.30*ceilingEdge));
+        if(mask.x<.001 || dot(c.rgb,c.rgb)<.00001)continue;
         vec3 d=p.xyz-roomPoint;
         float d2=dot(d,d);
         float nd=max(0.,dot(rn,d)*inversesqrt(d2+.001));
-          float falloff=(.17+.83*nd)/(1.12+d2);
+          float falloff=mask.x*fade*(.17+.83*nd)/(1.12+d2);
           falloff*=1.-.62*smoothstep(0.,.55,-d.z);
           ${
             floor
               ? `if(roomPoint.z<p.w+.02){
             vec2 uv=clamp((roomPoint.xy-b.xz)/(b.yw-b.xz),vec2(.005),vec2(.995));
-            vec2 cell=vec2(float(i%8),float(i/8));
-            falloff*=1.-.77*texture2D(floorShadow,(cell+uv)/vec2(8.,4.)).a;
+            float shadow=texture2D(floorShadow,(cell+uv)/vec2(8.,4.)).a;
+            falloff*=1.-.77*shadow*(1.-smoothstep(-.07,.14,outsideRoom));
           }`
               : ""
           }
           reflectedLight.directDiffuse+=diffuseColor.rgb*c.rgb*falloff;
-      }`
+      }
+      reflectedLight.indirectDiffuse*=1.-cornerShade;
+      reflectedLight.directDiffuse*=1.-.42*cornerShade;`
         );
     };
   }
@@ -245,6 +273,63 @@ export interface Lamp extends RoomLight {
   trim: MeshStandardMaterial;
   /** How brightly it burns now, 0 to 1. */
   level: number;
+}
+
+/**
+ * A lamp's fitting in a style, metres from the lamp: its glass or shade, and its metal with what it hangs by. The rod and
+ * the plate on the ceiling are the same in every style, and the plate lies on a sloping ceiling.
+ */
+export function fixture(
+  { type, radius: r, drop, slope }: Pick<RoomLight, "type" | "radius" | "drop" | "slope">,
+  style: StyleName
+): { shade: BufferGeometry; trim: BufferGeometry } {
+  const bedside = type === "BEDSIDE";
+  const h = bedside ? 0.19 : Math.min(drop * 1.2, drop > 0.25 ? 0.18 : 0.083);
+  const shade: BufferGeometry[] = [];
+  const trim: BufferGeometry[] = [];
+  const ring = (parts: BufferGeometry[], top: number, bottom: number, height: number, z: number, sides = 32): void => {
+    parts.push(new CylinderGeometry(top, bottom, height, sides).rotateX(Math.PI / 2).translate(0, 0, z));
+  };
+  if (style === "modern") {
+    const t = h * (bedside ? 0.98 : 0.55);
+    ring(trim, r, r, t, 0);
+    ring(shade, r * 0.92, r * 0.9, t * 0.31, -t * 0.54);
+    ring(shade, r * 0.81, r * 0.83, t * 0.19, t * 0.51);
+  } else if (style === "art-deco") {
+    // Stepped opal glass, bronze waist and a pendant finial.
+    for (let i = 0; i < 3; i++) {
+      const w = r * (1 - 0.19 * i);
+      const z = h * (0.26 - i * 0.32);
+      ring(shade, w, w * 0.86, h * 0.32, z, 12);
+      ring(trim, w * 1.01, w * 1.01, h * 0.058, z + h * 0.15, 12);
+    }
+    ring(trim, r * 0.24, r * 0.13, h * 0.16, -h * 0.58, 12);
+  } else {
+    // Flared shade with a rolled hem and a turned cap.
+    ring(shade, r * 0.43, r, h * 0.95, 0);
+    ring(trim, r * 1.01, r * 0.99, 0.012, -h * 0.46);
+    ring(trim, r * 0.48, r * 0.42, 0.017, h * 0.46);
+    ring(trim, r * 0.12, r * 0.22, 0.032, h * 0.56);
+  }
+  if (!bedside) {
+    const plate = new CylinderGeometry(0.075, 0.075, 0.042, 24);
+    const normal = new Vector3(-(slope?.dx ?? 0), -(slope?.dy ?? 0), 1).normalize();
+    plate.applyQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), normal));
+    plate.translate(-normal.x * 0.02, -normal.y * 0.02, drop - normal.z * 0.02);
+    trim.push(plate);
+    if (drop > 0.04) ring(trim, 0.007, 0.007, drop, drop / 2, 12);
+  }
+  const merged = (parts: BufferGeometry[]): BufferGeometry => {
+    const geometry = mergeGeometries(parts);
+    for (const part of parts) part.dispose();
+    return geometry;
+  };
+  return { shade: merged(shade), trim: merged(trim) };
+}
+
+/** Where the furniture a click has moved stands now (furniture-motion.ts). */
+export interface MovedFurniture {
+  transform(solid: StyledSolid, part: StyledPart): StyledPart;
 }
 
 const TRIM: Readonly<Record<StyleName, number>> = { modern: 0x303536, "art-deco": 0xd7aa53, country: 0x8a5030 };
@@ -269,8 +354,11 @@ export class RoomLights {
     lightMaterials(library.materials, this.uniforms);
   }
 
-  /** Hangs a model's lamps, off until `update`. */
-  build(plan: SitePlan, model: StyledModel, style: StyleName): void {
+  /**
+   * Hangs a model's lamps, off until `update`. They light nothing until `shadeWalls` has drawn the walls round them. `moved`:
+   * the furniture a click has moved, for its shadows.
+   */
+  build(plan: SitePlan, model: StyledModel, style: StyleName, moved?: MovedFurniture): void {
     this.clear();
     const u = this.uniforms;
     let lights = layoutLights(plan, model);
@@ -297,7 +385,23 @@ export class RoomLights {
       this.scene.add(mesh);
       this.spills.push({ mesh, material: mesh.material as MeshBasicMaterial, lamps });
     }
-    this.uniforms.floorShadow.value = furnitureShadows(this.lamps, model, style);
+    this.shade(model, style, moved);
+  }
+
+  /** Draws the furniture's shadows under the lamps, again after a click has moved some of it. */
+  shade(model: StyledModel, style: StyleName, moved?: MovedFurniture): void {
+    this.uniforms.floorShadow.value?.dispose();
+    this.uniforms.floorShadow.value = furnitureShadows(this.lamps, model, style, moved && ((solid, part) => moved.transform(solid, part)));
+  }
+
+  /**
+   * Keeps the lamps' light to what the walls and the shut doors let it reach. Called before every frame: it draws the
+   * whole house the first time after `build`, and then only round a door that has opened or shut.
+   */
+  shadeWalls(model: StyledModel, doors: readonly WallDoor[]): void {
+    const { wallShadow } = this.uniforms;
+    if (wallShadow.value) wallShadow.value.updateDoors();
+    else wallShadow.value = wallShadows(model, this.lamps, doors);
   }
 
   /** A light over each of the house's outside doors. */
@@ -312,32 +416,16 @@ export class RoomLights {
   }
 
   private fitting(light: RoomLight, style: StyleName): Lamp {
-    const { point, radius, drop } = light;
+    const { point, radius } = light;
     const group = new Group();
     group.position.copy(point);
     const shade = new MeshStandardMaterial({ color: 0xfaf3dc, roughness: 0.45, emissive: light.color });
     const trim = new MeshStandardMaterial({ metalness: 0.58, roughness: 0.36, color: TRIM[style] });
-    const cylinder = (top: number, bottom: number, height: number, z: number, material: MeshStandardMaterial): Mesh => {
-      const mesh = new Mesh(new CylinderGeometry(top, bottom, height, 32), material);
-      mesh.rotation.x = Math.PI / 2;
-      mesh.position.z = z;
+    // Separate meshes for the shade and the metal, so a switch only changes the light the shade gives.
+    const shapes = fixture(light, style);
+    for (const mesh of [new Mesh(shapes.shade, shade), new Mesh(shapes.trim, trim)]) {
       mesh.receiveShadow = true;
       group.add(mesh);
-      return mesh;
-    };
-    if (light.type === "BEDSIDE") cylinder(0.105, 0.13, 0.205, 0, shade);
-    else {
-      const height = drop > 0.25 ? 0.16 : 0.08;
-      cylinder(radius * 0.92, radius, height, 0, shade);
-      cylinder(radius * 0.94, radius * 0.96, 0.036, height / 2, trim);
-      cylinder(radius * 0.76, radius * 0.76, 0.012, height / 2 + 0.019, shade);
-      const canopy = cylinder(0.075, 0.075, 0.042, drop - 0.02, trim);
-      if (light.slope) {
-        const normal = new Vector3(-light.slope.dx, -light.slope.dy, 1).normalize();
-        canopy.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), normal);
-        canopy.position.set(0, 0, drop).addScaledVector(normal, -0.02);
-      }
-      if (drop > height / 2 + 0.04) cylinder(0.009, 0.009, drop, drop / 2, trim);
     }
     const grip = new Mesh(new SphereGeometry(radius + 0.085, 12, 8), this.grip);
     grip.visible = false;
@@ -431,5 +519,7 @@ export class RoomLights {
     this.uniforms.lampCount.value = 0;
     this.uniforms.floorShadow.value?.dispose();
     this.uniforms.floorShadow.value = null;
+    this.uniforms.wallShadow.value?.dispose();
+    this.uniforms.wallShadow.value = null;
   }
 }

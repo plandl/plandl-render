@@ -1,5 +1,5 @@
-// The life inside the house: curtains that stir at the windows, a picture on the television, a cup of coffee on its table
-// and a cat asleep on the sofa. They move only while somebody is near enough to see them.
+// The life inside the house: curtains that stir at the windows, a television, a cup of coffee on its table and a cat
+// asleep on the sofa. They move only while somebody is near enough to see them, and a click works each of them.
 import {
   Box3,
   CircleGeometry,
@@ -7,30 +7,38 @@ import {
   Float32BufferAttribute,
   Frustum,
   Group,
+  InstancedMesh,
+  MathUtils,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
   PlaneGeometry,
   Sphere,
+  SphereGeometry,
   Vector3
 } from "three";
-import type { BufferGeometry, Camera, Material, Object3D, PointLight } from "three";
+import type { BufferGeometry, Camera, Material, Object3D, PointLight, Raycaster } from "three";
 import type { Point, WallSide } from "@plandl/core";
 import { lightMaterials } from "../lighting.js";
 import type { LightingUniforms } from "../lighting.js";
 import { designs } from "../styles.js";
 import type { Scenery } from "../trees.js";
 import type { SitePlan, StyledModel, StyledPart, StyledSolid, StyleName } from "../types.js";
+import { angledWindow } from "./angled-window.js";
 import { sleepingCat } from "./cat.js";
 import { coffee } from "./coffee.js";
 import { seascape, surface } from "./effects.js";
 import type { EffectMaterial } from "./effects.js";
+import type { SlopedRod } from "./tieback.js";
 
-/** Something that moves: what is drawn, and how it stands at a time in seconds. */
+/**
+ * Something that moves: what is drawn, and how it stands at a time in seconds and with its switch `amount` of the way from
+ * off (0) to on (1).
+ */
 export interface Detail {
   mesh: Object3D;
-  update(time: number): void;
+  update(time: number, amount?: number): void;
 }
 
 /** A detail with a design for each style. */
@@ -46,7 +54,30 @@ export interface Fire {
   power: number;
 }
 
+/** How far something a click works has got from off (0) to on (1), and which of the two it is on its way to. */
+export interface Switch {
+  target: 0 | 1;
+  amount: number;
+  /** Seconds until it goes back to off by itself. */
+  rest?: number | undefined;
+}
+
+/** What the reader has switched, by the thing's name and its solid. Kept by whoever builds the house again in another style. */
+export type HouseholdState = Map<string, Switch>;
+
+/** What of the household is under the pointer. */
+export interface HouseholdHit {
+  /** Metres from the eye. */
+  distance: number;
+  /** What a click does, in a few words. */
+  label: string;
+  /** `still`: at once, for a reader who asks for reduced motion. */
+  click(still: boolean): void;
+}
+
 export interface Inhabited extends Scenery {
+  /** The nearest thing along the ray that a click works, whatever stands before it. */
+  pick(raycaster: Raycaster): HouseholdHit | undefined;
   style(name: StyleName): void;
   /** Shows what is on the storeys up to `cut`. */
   show(cut: number): void;
@@ -78,11 +109,15 @@ function heading(s: { footprint: Point[] }): number {
   return Math.atan2(b.x - a.x, a.y - b.y);
 }
 
-function curtain(s: StyledSolid, fabric: Material): Detail {
+/** One curtain of a pair on a rod, and how much wider it gets to meet the other when it is drawn, metres. */
+function curtain(s: StyledSolid, fabric: Material, rod: StyledSolid | undefined): Detail & { extension: number } {
   const [a, b] = s.footprint as Corners;
   const w = Math.hypot(b.x - a.x, b.y - a.y) / 1000;
   const h = (s.top - s.bottom) / 1000;
-  const folds = Math.max(2, Math.round(w / 0.09));
+  const reach = rod ? center(rod).distanceTo(center(s, rod.top)) : w / 2;
+  const extension = Math.max(0, reach - w / 2);
+  // Folds for the whole cloth, so that it lies in soft waves once drawn.
+  const folds = Math.max(2, Math.min(14, Math.round((w + extension) / 0.18)));
   const across = folds * 12;
   const rows = 32;
   const geometry = new PlaneGeometry(1, 1, across, rows);
@@ -106,7 +141,7 @@ function curtain(s: StyledSolid, fabric: Material): Detail {
   const side = s.id.endsWith(":start") ? 1 : -1;
   const along = (b.x - a.x) * Math.cos(mesh.rotation.z) + (b.y - a.y) * Math.sin(mesh.rotation.z);
   const sign = along > 0 ? side : -side;
-  function update(t: number): void {
+  function update(t: number, amount = 0): void {
     const breeze = t * 1.28 + phase;
     for (let j = 0; j <= rows; j++) {
       const v = j / rows;
@@ -116,7 +151,7 @@ function curtain(s: StyledSolid, fabric: Material): Detail {
         const u = i / across;
         const edge = 0.5 + sign * (u - 0.5);
         const fold = 2 * Math.PI * folds * u;
-        const x = w * (u - 0.5) + sign * edge * sway;
+        const x = w * (u - 0.5) + sign * edge * (sway * (1 - amount) + extension * amount);
         const y = 0.039 * Math.sin(fold + 0.3 * v * Math.sin(wave + u)) - 0.019 * v * (1 + Math.sin(wave + u * 3));
         const tab = j === 0 ? 0.024 * Math.pow(Math.cos(fold), 6) : 0;
         const z = tab - h * v + v * v * (0.008 + 0.006 * Math.sin(fold) + 0.012 * edge * Math.sin(wave));
@@ -124,13 +159,14 @@ function curtain(s: StyledSolid, fabric: Material): Detail {
       }
     }
     pos.needsUpdate = true;
+    geometry.boundingBox = null;
     geometry.computeVertexNormals();
   }
   update(0);
   geometry.computeBoundingSphere();
   // Room for the fabric to move in.
-  geometry.boundingSphere!.radius += 0.12;
-  return { mesh, update };
+  geometry.boundingSphere!.radius += 0.12 + extension;
+  return { mesh, update, extension };
 }
 
 // A soft contact patch also grounds small objects when screen AO is disabled.
@@ -145,7 +181,7 @@ function contact(parent: Object3D, rx: number, ry: number): void {
   parent.add(shadow);
 }
 
-/** The picture on a stand's television; none when the stand has no television of the usual shape. */
+/** The screen of a stand's television, dark with a red light until it is switched on; none when the stand has no television of the usual shape. */
 function television(s: StyledSolid, parts: readonly StyledPart[]): Detail | undefined {
   const panel = parts.find((p) => p.material === "dark" && p.bottom > s.top && p.top - p.bottom > 100);
   if (!panel || panel.footprint.length !== 4) return undefined;
@@ -153,13 +189,20 @@ function television(s: StyledSolid, parts: readonly StyledPart[]): Detail | unde
   const w = Math.hypot(b.x - a.x, b.y - a.y) / 1000;
   const h = (panel.top - panel.bottom) / 1000;
   if (Math.abs(w / h - 16 / 9) > 0.05) return undefined;
-  const mesh = surface(w - 0.027, h - 0.027, seascape);
+  const mesh = surface(w - 0.016, h - 0.025, seascape);
+  const indicator = new Mesh(new SphereGeometry(0.0022, 10, 6), new MeshBasicMaterial({ color: 0xff491d }));
+  indicator.name = "Standby";
+  indicator.position.set(w * 0.43, -h / 2 + 0.0035, 0.003);
+  mesh.add(indicator);
   mesh.rotation.set(Math.PI / 2, 0, heading(s), "ZXY");
   mesh.position.copy(center(panel, (panel.bottom + panel.top) / 2));
   mesh.translateZ(Math.hypot(d.x - a.x, d.y - a.y) / 2000 + 0.001);
+  mesh.translateY(0.0045);
   return {
     mesh,
-    update(t) {
+    update(t, power = 0) {
+      indicator.visible = !power;
+      mesh.material.power.value = power;
       mesh.material.seconds.value = t;
     }
   };
@@ -185,7 +228,7 @@ function styledDetail(make: (name: StyleName) => Detail): StyledDetail {
     }
   }
   style("modern");
-  return { mesh, style, update: (t) => current?.update(t) };
+  return { mesh, style, update: (t, amount) => current?.update(t, amount) };
 }
 
 /** Which way somebody at a table by each wall faces it from. */
@@ -200,8 +243,38 @@ function catSeat(s: StyledSolid, parts: readonly StyledPart[]): StyledPart | und
   return Math.min(Math.hypot(b.x - a.x, b.y - a.y), Math.hypot(d.x - a.x, d.y - a.y)) < 420 ? undefined : seat;
 }
 
+/** What a click does to each thing that has no words of its own: while it is off, and while it is on. */
+const COMMANDS: Readonly<Record<string, readonly [off: string, on: string]>> = {
+  Curtain: ["Draw curtains", "Open curtains"],
+  Television: ["Turn TV on", "Turn TV off"],
+  Coffee: ["Turn the cup", "Turn the cup back"],
+  "Sleeping cat": ["Pet the cat", "Pet the cat"]
+};
+
+/** How long a petted cat looks up, seconds. */
+const ATTENTION = 1.75;
+
+/** The rod a pair of curtains hangs from, by the id of either of them. */
+const rodOf = (id: string): string => id.replace(/:(start|end)$/, ":rod");
+
+/** What some details have besides. */
+interface Extra {
+  /** How much further than it stands it may reach, metres. */
+  extension?: number;
+  style?: (name: StyleName) => void;
+  /** What a click does, where it is not in COMMANDS; and whether it stirs by itself, as most do. */
+  label?: (on: boolean) => string;
+  stirs?: boolean;
+}
+
 interface Living {
+  name: string;
   detail: Detail;
+  /** Shared by a pair of curtains, which are worked together. */
+  control: Switch;
+  label(on: boolean): string;
+  /** Whether it stirs by itself while it is watched. */
+  stirs: boolean;
   style?: (name: StyleName) => void;
   storey: number;
   /** How near the camera must be for it to move, metres, and the ball it moves in. */
@@ -209,24 +282,51 @@ interface Living {
   bounds: Sphere;
 }
 
-export function inhabited(plan: SitePlan, model: StyledModel, lighting?: LightingUniforms, fires: readonly Fire[] = []): Inhabited {
+/** `state` keeps what is switched on for the next house built with it. */
+export function inhabited(
+  plan: SitePlan,
+  model: StyledModel,
+  lighting?: LightingUniforms,
+  fires: readonly Fire[] = [],
+  state: HouseholdState = new Map()
+): Inhabited {
   const group = new Group();
   const live: Living[] = [];
   const fabric = new MeshStandardMaterial({ vertexColors: true, side: DoubleSide, roughness: 1 });
   const coat = new MeshStandardMaterial({ vertexColors: true, roughness: 0.98 });
   const furniture = new Map(plan.furniture.map((f) => [(f.prefix ?? "") + "furniture@" + f.location.line, f]));
   const rooms = new Set(plan.rooms.filter((r) => r.roomType === "LIVING" || r.roomType === "KITCHEN").map((r) => r.storey + "/" + r.name));
+  const rods = new Map(model.solids.filter((s) => s.kind === "curtain" && s.id.endsWith(":rod")).map((s) => [s.id, s]));
+  /** The windows with a sloping head, by the id of the rod at each. */
+  const raked = new Map(
+    model.solids.filter((s) => s.kind === "window" && s.surfaces).map((s) => [s.id.replace(/window@(\d+)$/, "curtains@$1:rod"), s])
+  );
   /** The buildings that have their cat. */
   const cats = new Set<string | undefined>();
-  function add(s: StyledSolid, name: string, detail: Detail | StyledDetail, range: number): void {
+  function add(s: StyledSolid, name: string, detail: Detail & Extra, range: number): void {
     detail.mesh.name = name;
+    detail.mesh.userData.storey = s.storey;
     group.add(detail.mesh);
     const bounds = new Box3().setFromObject(detail.mesh).getBoundingSphere(new Sphere());
-    bounds.radius += 0.12;
-    live.push({ detail, storey: s.storey, range, bounds, ...("style" in detail ? { style: detail.style } : {}) });
+    bounds.radius += 0.12 + (detail.extension ?? 0);
+    const key = `${name} ${name === "Curtain" ? rodOf(s.id) : s.id}`;
+    const control = state.get(key) ?? { target: 0, amount: 0 };
+    state.set(key, control);
+    if (control.amount > 0) detail.update(0, control.amount);
+    const { style, label = (on) => COMMANDS[name]![on ? 1 : 0], stirs = true } = detail;
+    live.push({ name, detail, control, label, stirs, storey: s.storey, range, bounds, ...(style ? { style } : {}) });
   }
   for (const s of model.solids) {
-    if (isDrape(s)) add(s, "Curtain", curtain(s, fabric), 9);
+    if (isDrape(s)) {
+      const rod = rods.get(rodOf(s.id));
+      const win = rod?.curtainTrack && raked.get(rod.id);
+      if (!win) add(s, "Curtain", curtain(s, fabric, rod), 9);
+      else if (s.id.endsWith(":start")) {
+        // What hangs at a sloping head is one thing, both curtains or the blinds.
+        const hung = angledWindow(win, rod as SlopedRod, s.bottom, fabric);
+        if (hung) add(rod, "Curtain", { ...hung, stirs: false }, 9);
+      }
+    }
     const f = furniture.get(s.id);
     if (!f || !s.parts?.length) continue;
     if (f.type === "TV_STAND" && s.footprint.length === 4) {
@@ -272,12 +372,61 @@ export function inhabited(plan: SitePlan, model: StyledModel, lighting?: Lightin
     for (const m of materials) if (m instanceof MeshStandardMaterial) lit.push([m.uuid, m]);
     lightMaterials(lit, lighting);
   }
+  /** Works a thing's switch. The television switches at once; the others are on their way there, unless `still`. */
+  function click({ name, control }: Living, still: boolean): void {
+    if (name === "Sleeping cat" && !still) {
+      control.target = 1;
+      control.rest = ATTENTION;
+    } else {
+      control.target = control.target ? 0 : 1;
+      control.rest = undefined;
+    }
+    if (!still && name !== "Television") return;
+    control.amount = control.target;
+    for (const item of live) if (item.control === control) item.detail.update(elapsed, control.amount);
+  }
+  /** Moves the switches on by `dt` seconds, and says which moved. */
+  function turn(dt: number): Set<Switch> {
+    const moved = new Set<Switch>();
+    for (const { name, control } of live) {
+      if (moved.has(control)) continue;
+      if (control.rest !== undefined && (control.rest -= dt) <= 0) {
+        control.target = 0;
+        control.rest = undefined;
+      }
+      if (control.amount === control.target) continue;
+      control.amount = MathUtils.damp(control.amount, control.target, name === "Curtain" ? 5 : 8, dt);
+      if (Math.abs(control.amount - control.target) < 0.001) control.amount = control.target;
+      moved.add(control);
+    }
+    return moved;
+  }
   return {
     group,
+    pick(raycaster) {
+      if (!group.visible) return undefined;
+      let nearest: { distance: number; item: Living } | undefined;
+      for (const item of live) {
+        if (!item.detail.mesh.visible || !raycaster.ray.intersectsSphere(item.bounds)) continue;
+        const meshes: Object3D[] = [];
+        item.detail.mesh.traverseVisible((o) => {
+          if (o instanceof Mesh && !(o.material as Material).transparent) meshes.push(o);
+        });
+        const hit = raycaster.intersectObjects(meshes, false)[0];
+        if (hit && (!nearest || hit.distance < nearest.distance)) nearest = { distance: hit.distance, item };
+      }
+      if (!nearest) return undefined;
+      const { distance, item } = nearest;
+      return { distance, label: item.label(item.control.target === 1), click: (still) => click(item, still) };
+    },
     style(name) {
       const { linen } = designs[name].colors;
       if (linen) fabric.color.set(linen);
-      for (const item of live) item.style?.(name);
+      for (const { style, detail, control } of live) {
+        if (!style) continue;
+        style(name);
+        detail.update(elapsed, control.amount);
+      }
     },
     show(cut) {
       for (const { detail, storey } of live) detail.mesh.visible = storey <= cut;
@@ -291,13 +440,20 @@ export function inhabited(plan: SitePlan, model: StyledModel, lighting?: Lightin
       }
       camera.updateMatrixWorld();
       frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-      elapsed += previous === undefined ? 0 : Math.min(0.1, (now - previous) / 1000);
+      const dt = previous === undefined ? 0 : Math.min(0.1, (now - previous) / 1000);
+      elapsed += dt;
       previous = now;
-      let active = false;
-      for (const { detail, range, bounds } of live) {
+      const moved = turn(dt);
+      let active = moved.size > 0;
+      for (const { name, detail, control, stirs, range, bounds } of live) {
+        if (moved.has(control)) {
+          detail.update(elapsed, control.amount);
+          continue;
+        }
+        if (!stirs || (name === "Television" && !control.target)) continue;
         if (!detail.mesh.visible || camera.position.distanceTo(detail.mesh.position) > range) continue;
         if (!frustum.intersectsSphere(bounds)) continue;
-        detail.update(elapsed);
+        detail.update(elapsed, control.amount);
         active = true;
       }
       for (const { flames, light, power } of fires) {
@@ -312,6 +468,7 @@ export function inhabited(plan: SitePlan, model: StyledModel, lighting?: Lightin
     dispose() {
       group.removeFromParent();
       group.traverse((o) => {
+        if (o instanceof InstancedMesh) o.dispose();
         if (o instanceof Mesh) o.geometry.dispose();
       });
       for (const m of materials) m.dispose();

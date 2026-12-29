@@ -5,7 +5,7 @@ This repository draws floor plans written in PlanDL. The language, its checker a
 ## Repository structure
 
 - `modules/renderer` (`@plandl/svg`): the deterministic SVG renderer and furniture symbols, and PNGs with resvg (`src/png.ts`, `fonts/`).
-- `modules/renderer-3d` (`@plandl/3d`): the 3D model, the sun and walking, and the three.js viewer. `src/styled/` draws the styles (Modern, Art Deco, Country), loaded when one is chosen: `styles.ts` has each one's materials, `furniture.ts` its furniture; `src/transitions/` moves between views. `dev/` builds a page that shows every test plan's roof.
+- `modules/renderer-3d` (`@plandl/3d`): the 3D model, the sun and walking, and the three.js viewer. `src/styled/` draws the styles (Modern, Art Deco, Country), loaded when one is chosen: `styles.ts` has each one's materials, `furniture.ts` its furniture; `neighbour-homes.ts` is written by `node modules/renderer-3d/dev/neighbours.mjs` from the plans in `dev/neighbours`. `src/transitions/` moves between views. `dev/` builds a page that shows every test plan's roof.
 - `modules/viewer` (`@plandl/viewer`): the plan viewer with its controls, used by plandl.org's figures (`src/auto.ts`) and playground, and by plandl.com. Its styles are in `style/`. `scripts/build-viewer.mjs` makes the files for a script tag; `node modules/viewer/dev/build.mjs [folder of plans]` makes a page to try the viewer on.
 - `test`: the plans the tests draw (`test/plans`, copies that need not follow plandl.org's examples) and helpers.
 

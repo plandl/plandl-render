@@ -4,18 +4,21 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Matrix4, Vector3 } from "three";
 import { area, clipConvex, convexPieces } from "@plandl/core/geometry";
-import { seasonAt, SUMMER } from "@plandl/3d";
+import { CITIES, seasonAt, SUMMER } from "@plandl/3d";
 import { elevations } from "../dist/styled/details.js";
 import { landscape } from "../dist/styled/landscape.js";
+import { NEIGHBOUR_HOMES } from "../dist/styled/neighbour-homes.js";
 import { plotTrees } from "../dist/styled/plot-trees.js";
 import { planting } from "../dist/styled/plotless.js";
 import { surroundings } from "../dist/styled/surroundings.js";
+import { dropsLeaves, localTree, treeRegion } from "../dist/styled/tree-regions.js";
 import { grove } from "../dist/styled/trees.js";
 import { blankCanvas, emptyPlot, finite, styledSite } from "./styled-plot.mjs";
 import { example, oneRoom, STYLES } from "./styled.mjs";
 
 const WINTER = seasonAt(15, 51.5);
 const AUTUMN = seasonAt(300, 51.5);
+const HOMES = new Set(NEIGHBOUR_HOMES.map((home) => home.name));
 const planted = (sides) => sides.flatMap(({ trees, garden }) => [...trees, ...garden]);
 const bytes = (attribute) => Buffer.from(attribute.array.slice().buffer);
 
@@ -31,7 +34,7 @@ function checkPlanting({ plan, model }) {
     return s.id.startsWith("furniture@") ? [s.footprint] : [];
   });
   for (const { edge, trees, garden } of sides) {
-    if (["ROAD", "FOOTPATH", "FIELD"].includes(edge.beyond)) assert.equal(trees.length, 0);
+    if (["ROAD", "FOOTPATH", "FIELD", "CLIFF"].includes(edge.beyond)) assert.equal(trees.length, 0);
     for (const tree of [...garden, ...trees]) {
       finite([tree.x, tree.y, tree.z, tree.r, tree.h]);
       const crown = Array.from({ length: 24 }, (_, i) => ({
@@ -98,18 +101,19 @@ test("the neighbours' trees keep off their roofs, and a garden gets no more tree
       plotTrees(plan, full).every((side) => side.garden.length === 0),
       name
     );
-    for (const { edge, houses, trees, at, dx, dy } of sides) {
-      if (edge.beyond !== "NEIGHBOUR") continue;
-      assert.ok(trees.length > houses.length);
+    let neighbours = 0;
+    for (const { lot, trees, at, dx, dy } of sides) {
+      if (!lot) continue;
+      neighbours += 1;
+      assert.ok(trees.length > 1);
+      const { x, y } = at(lot.u, (lot.near + lot.far) / 2);
       for (const tree of trees) {
-        for (const u of houses) {
-          const { x, y } = at(u, 8);
-          const along = Math.abs((tree.x - x) * dx + (tree.y - y) * dy);
-          const across = Math.abs((tree.y - y) * dx - (tree.x - x) * dy);
-          assert.ok(Math.hypot(Math.max(0, along - 3.8), Math.max(0, across - 3.05)) > tree.r);
-        }
+        const along = Math.abs((tree.x - x) * dx + (tree.y - y) * dy);
+        const across = Math.abs((tree.y - y) * dx - (tree.x - x) * dy);
+        assert.ok(Math.hypot(Math.max(0, along - lot.span / 2), Math.max(0, across - (lot.far - lot.near) / 2)) > tree.r);
       }
     }
+    assert.ok(neighbours > 0, name);
   }
 });
 
@@ -180,77 +184,95 @@ test("a crown turns in autumn, is bare in winter and comes back the same in summ
   assert.deepEqual(shown(), summer);
 });
 
-test("a low orbit never takes away the neighbours' houses or their gables, only trees", () => {
-  const { plan, model } = styledSite({
-    version: "1.0",
-    "plot:Site": {
-      points: [
-        [0, 0],
-        [16000, 0],
-        [16000, 16000],
-        [0, 16000]
-      ],
-      beyond: "neighbour"
-    }
-  });
+const SQUARE = [
+  [0, 0],
+  [16000, 0],
+  [16000, 16000],
+  [0, 16000]
+];
+const closedIn = () => styledSite({ version: "1.0", "plot:Site": { points: SQUARE, beyond: "neighbour" } });
+/** The neighbours' houses among what stands round a plot: the only meshes there named after a plan. */
+const housesIn = (context) => context.group.children.filter((child) => HOMES.has(child.name));
+
+test("the neighbours' houses keep their shadows whatever the trees do", () => {
+  const { plan, model } = closedIn();
   for (const style of STYLES) {
     const context = surroundings(plan, style, model);
-    const hidden = new Set();
-    for (let i = 0; i < 16; i++) {
-      const angle = (i * Math.PI) / 8;
-      context.update({ x: 8 + 22 * Math.cos(angle), y: 8 + 22 * Math.sin(angle), z: 6 }, true, true);
-      let houses = 0;
-      let gables = 0;
-      context.group.traverseVisible((mesh) => {
-        if (mesh.geometry?.type === "BoxGeometry") houses += 1;
-        if (mesh.geometry?.type === "ExtrudeGeometry") gables += 1;
-      });
-      assert.equal(houses, 4, `${style}: walls, windows and roofs`);
-      assert.equal(gables, style === "modern" ? 0 : 4, `${style}: gables`);
-      for (const child of context.group.children) if (!child.visible) hidden.add(child);
+    const trees = () => context.group.children.filter((child) => child.isGroup).flatMap((stand) => stand.children);
+    assert.equal(housesIn(context).length, 4);
+    assert.ok(trees().length > 0);
+    for (const on of [true, false]) {
+      context.setTreeShadows(on);
+      context.plant(on ? "northern" : "coastal");
+      assert.ok(trees().every((mesh) => mesh.castShadow === on));
+      assert.ok(housesIn(context).every((house) => house.visible && house.castShadow && house.receiveShadow));
     }
-    assert.ok(hidden.size > 0);
     context.dispose();
   }
 });
 
 test("snow lies on the neighbours' roofs, their windows light up at dusk, and both go back", () => {
-  const { plan, model } = styledSite({
-    version: "1.0",
-    "plot:Site": {
-      points: [
-        [0, 0],
-        [16000, 0],
-        [16000, 16000],
-        [0, 16000]
-      ],
-      beyond: "neighbour"
-    }
-  });
+  const { plan, model } = closedIn();
   const context = surroundings(plan, "country", model);
-  const houses = context.group.children.find((child) => child.geometry?.type === "BoxGeometry");
-  const day = bytes(houses.instanceColor);
+  for (const house of housesIn(context)) {
+    const colours = () => bytes(house.geometry.attributes.color);
+    const day = colours();
+    context.season(WINTER);
+    const snowy = colours();
+    assert.notDeepEqual(snowy, day);
+    context.evening(1);
+    assert.notDeepEqual(colours(), snowy);
+    context.evening(0);
+    context.season(SUMMER);
+    assert.deepEqual(colours(), day);
+  }
+  context.dispose();
+});
+
+test("each climate has its own trees, a city's the same a little way off, and none in the tropics is ever bare", () => {
+  assert.equal(new Set(CITIES.map((city) => treeRegion(city))).size, 6);
+  assert.equal(treeRegion(), "temperate");
+  for (const city of CITIES) {
+    const region = treeRegion(city);
+    assert.equal(treeRegion({ latitude: city.latitude + 0.3, longitude: city.longitude - 0.3 }), region, city.name);
+    for (const setting of ["garden", "forest"]) {
+      for (let i = 0; i < 21; i++) {
+        const tree = localTree({ setting, draw: i / 21, x: 0, y: 0, z: 0, r: 2, base: 2, h: 6 }, region);
+        assert.ok(tree.type && tree.base > 0 && tree.base < tree.h);
+        if (region === "tropical") assert.equal(dropsLeaves(tree.type), false);
+      }
+    }
+  }
+});
+
+test("another climate plants other trees in the same places and leaves the houses and the plan's own trees", (t) => {
+  blankCanvas(t);
+  const { plan, model } = styledSite(emptyPlot(SQUARE, { "tree:1": { type: "birch", at: [8500, 7500], width: 3500 } }));
+  assert.equal(model.trees[0].type, "BIRCH");
+  const authored = structuredClone(model.trees);
+  const context = surroundings(plan, "modern", model, "foothills");
+  const houses = housesIn(context);
+  assert.ok(houses.length > 0);
+  const before = context.leafSources;
+  assert.ok(before.some((tree) => tree.type === "FRUIT"));
   context.season(WINTER);
-  const snowy = bytes(houses.instanceColor);
-  assert.notDeepEqual(snowy, day);
-  context.evening(1);
-  assert.notDeepEqual(bytes(houses.instanceColor), snowy);
-  context.evening(0);
-  context.season(SUMMER);
-  assert.deepEqual(bytes(houses.instanceColor), day);
+  context.plant("tropical");
+  const places = (trees) => trees.map(({ x, y, z, h, r }) => [x, y, z, h, r]);
+  assert.deepEqual(places(context.leafSources), places(before));
+  assert.ok(context.leafSources.every((tree) => ["EVERGREEN", "PALM"].includes(tree.type)));
+  assert.deepEqual(housesIn(context), houses);
+  context.plant("foothills");
+  assert.deepEqual(context.leafSources, before);
+  assert.deepEqual(model.trees, authored);
+  // Planted in winter, the trees are bare from the start.
+  const leaves = context.group.children.flatMap((stand) => stand.children).filter((mesh) => mesh.name === "leaves");
+  assert.ok(leaves.length > 0 && leaves.every((mesh) => !mesh.visible));
   context.dispose();
 });
 
 test("a snowstorm covers the road once, and clearing it brings the markings back", (t) => {
   const calls = blankCanvas(t);
-  const { plan, model } = styledSite(
-    emptyPlot([
-      [0, 0],
-      [16000, 0],
-      [16000, 16000],
-      [0, 16000]
-    ])
-  );
+  const { plan, model } = styledSite(emptyPlot(SQUARE));
   const context = surroundings(plan, "modern", model);
   const count = (name) => calls.filter((call) => call === name).length;
   context.snowstorm(false);
@@ -286,14 +308,17 @@ test("a house without a plot has beds and trees clear of the building and its en
   }
 });
 
-test("snow buries the grass, and only a garden without a plot casts shadows", () => {
+test("snow buries the grass and the flowers, and only a garden without a plot casts shadows", () => {
   const house = styledSite(oneRoom({ "door:Entry": { wall: "bottom", offset: 2000, width: 900 } }));
   const land = landscape({ ...house, snowDepth: { value: 0 } });
   const drawn = () => land.group.children.filter((mesh) => mesh.visible).length;
   land.season(SUMMER);
   assert.equal(drawn(), land.group.children.length);
   land.season(WINTER);
-  assert.equal(drawn(), land.group.children.length - 1);
+  assert.deepEqual(
+    land.group.children.filter((mesh) => !mesh.visible).map((mesh) => mesh.name),
+    ["grass", "flower", "flower"]
+  );
   land.season(SUMMER);
   assert.equal(drawn(), land.group.children.length);
   land.castShadow(true);
@@ -302,17 +327,32 @@ test("snow buries the grass, and only a garden without a plot casts shadows", ()
   assert.ok(land.group.children.every((mesh) => !mesh.castShadow));
   land.dispose();
 
-  const plot = styledSite(
-    emptyPlot([
-      [0, 0],
-      [16000, 0],
-      [16000, 16000],
-      [0, 16000]
-    ])
-  );
-  const woods = landscape({ ...plot, snowDepth: { value: 0 } });
+  const woods = landscape({ ...styledSite(emptyPlot(SQUARE)), snowDepth: { value: 0 } });
   assert.deepEqual([woods.near, woods.paving], [[], []]);
   woods.castShadow(true);
   assert.ok(woods.group.children.every((mesh) => !mesh.castShadow));
   woods.dispose();
+});
+
+test("another climate changes the garden's trees and the distant woods, not its lawn, beds or paving", () => {
+  const { plan, model } = styledSite(example("first-plan"));
+  const mulch = { dispose: () => assert.fail("the soil's texture is not the garden's to free") };
+  const land = landscape({ model, plan, snowDepth: { value: 0 }, elevation: elevations(plan, model), mulch });
+  land.season(AUTUMN);
+  const kept = land.group.children.filter((mesh) => mesh.name !== "woods");
+  const woods = land.group.children.filter((mesh) => mesh.name === "woods");
+  assert.ok(kept.length > 0 && woods.length > 0);
+  const near = land.near;
+  land.plant("oasis");
+  assert.deepEqual(
+    land.near.map(({ x, y, r, h }) => [x, y, r, h]),
+    near.map(({ x, y, r, h }) => [x, y, r, h])
+  );
+  assert.notDeepEqual(land.near, near);
+  assert.ok(kept.every((mesh) => mesh.parent === land.group) && woods.every((mesh) => mesh.parent === null));
+  // What is planted in autumn has autumn's colours.
+  const tints = land.group.children.map((mesh) => mesh.material.color.getHexString());
+  assert.equal(new Set(tints).size, 1);
+  assert.notEqual(tints[0], "ffffff");
+  land.dispose();
 });

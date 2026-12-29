@@ -297,7 +297,6 @@ export class PlanStage {
       north: () => this.panel.state().north,
       northAt: (bearing) => this.northAt(bearing),
       setNorth: (north) => this.panel.setNorth(north),
-      fixed: () => this.panel.northFixed(),
       layer: () => (this.toggle.active ? canvas : document.body)
     });
 
@@ -1154,11 +1153,6 @@ export class PlanStage {
     this.parts.controls.sun.toggleAttribute("data-chosen", this.panel.chosen());
     if (this.compass.hidden) return;
     const { north } = this.panel.state();
-    const fixed = this.panel.northFixed();
-    this.compass.classList.toggle("plandl-north-fixed", fixed);
-    this.compass.setAttribute("aria-disabled", String(fixed));
-    this.compass.tabIndex = fixed ? -1 : 0;
-    this.compass.title = fixed ? `This plot fixes north at ${north}°` : "North: pull an arrow out of the compass to set it";
     this.needle.setAttribute("transform", `rotate(${(three ? this.viewer!.northOnScreen(north) : north).toFixed(1)})`);
     this.compass.setAttribute("aria-valuenow", String(north));
     this.compass.setAttribute("aria-valuetext", `${north}°`);
@@ -1167,8 +1161,8 @@ export class PlanStage {
   /** Called after each redraw with the plan drawn and the storey chosen (undefined for all). */
   show(plan: ResolvedPlan, storey?: string): void {
     this.plan = plan;
-    // A plot on the compass fixes north; a plan alone has none of its own.
-    this.panel.fixNorth(plan.plot?.north);
+    // A plot on the compass says where north starts; a plan alone has none of its own.
+    this.panel.startNorth(plan.plot?.north);
     this.showTurns();
     // The zoom goes on the new SVG; a drawing of other proportions (turned, another storey) fits again.
     const sheet = this.drawing.querySelector(":scope > svg")?.getAttribute("viewBox") ?? "";
@@ -1208,6 +1202,9 @@ export class PlanStage {
     // 3D cuts the model away above a storey: Outside shows the whole house, and walking every storey.
     const options: ViewOptions = { roof: this.look === "outside" };
     if (this.storey !== undefined && this.look === "top") options.storey = this.storey;
+    // The garden's trees are those of the place, whether or not the sun is shown, so opening the panel changes none.
+    const { latitude, longitude } = this.panel.state().settings;
+    options.place = { latitude, longitude };
     if (this.lit) {
       const { position, north, settings, weather } = this.panel.state();
       options.weather = weather;

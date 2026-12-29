@@ -194,6 +194,7 @@ function movingRoofs({ model, buckets }: RoofModel): MovingRoof[] {
     for (const [j, { solid, part, start }] of pieces.entries()) {
       const end = pieces[j + 1]?.start ?? positions.length;
       if (end <= start) continue;
+      const water = part && "rainwater" in part ? part : undefined;
       const lining = part !== undefined && "vault" in part && part.vault === true && material !== "outer-wall" && material !== "ceiling";
       if (under(solid) || lining) spans.push({ start, end, pose: (t) => (t < ROOF_END ? NOTHING : IDENTITY) });
       else if (stack) {
@@ -205,10 +206,23 @@ function movingRoofs({ model, buckets }: RoofModel): MovingRoof[] {
             return new Matrix4().makeScale(1, 1, f).setPosition(0, 0, top * (1 - f));
           }
         });
+      } else if (water && (water.downpipe || water.ridge !== undefined)) {
+        // The ridge's cover and the pipes come once the slopes are down, a pipe from the gutter it hangs from.
+        const from = (water.anchor ?? water.ridge!) / 1000;
+        spans.push({
+          start,
+          end,
+          pose: (t) => {
+            const f = ease(t, 0.858, ROOF_END);
+            return f ? new Matrix4().makeScale(1, 1, f).setPosition(0, 0, from * (1 - f)) : NOTHING;
+          }
+        });
       } else if (solid.surfaces) {
         let motion = motions.get(solid);
         if (!motion) motions.set(solid, (motion = pitchMotion(model, solid)));
-        for (let i = start; i < end; i += 9) spans.push({ start: i, end: i + 9, pose: motion(material, positions, i) });
+        // A gutter swings down with its slope in one piece.
+        if (water) spans.push({ start, end, pose: motion(material, positions, start) });
+        else for (let i = start; i < end; i += 9) spans.push({ start: i, end: i + 9, pose: motion(material, positions, i) });
       }
     }
     return [new MovingRoof(mesh, spans)];

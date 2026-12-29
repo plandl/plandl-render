@@ -1,3 +1,4 @@
+import type { LocalPoint } from "@plandl/core/geometry";
 import { LocalFrame, type LocalRing } from "../furniture.js";
 import type { Point, StyledForm, StyledMaterial, StyledPart } from "./types.js";
 
@@ -47,6 +48,11 @@ export class StyledFrame {
     alongD = false
   ): StyledPart {
     return { ...this.frame.box("floor", a0, d0, a1, d1, z0, z1, undefined, alongD), material, ...(form ? { form } : {}) };
+  }
+
+  /** An outline of points across and into the piece, z0 to z1 above the floor. */
+  polygon(material: StyledMaterial, points: readonly LocalPoint[], z0: number, z1: number, form?: StyledForm): StyledPart {
+    return { ...this.frame.polygon("floor", points, z0, z1), material, ...(form ? { form } : {}) };
   }
 
   /** A loft through cross-sections across the piece, each a ring at its `d`. */

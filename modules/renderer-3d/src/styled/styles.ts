@@ -94,26 +94,49 @@ function tile(size: number, draw: (g: CanvasRenderingContext2D, random: () => nu
   return map;
 }
 
-/** Limestone slabs, or bricks in a running bond. */
+/**
+ * Washes of lime over brick, laid across the joints. Those near an edge are drawn again on the other side, so a long
+ * wall and a chimney have one finish without a seam.
+ */
+function limewash(g: CanvasRenderingContext2D, random: () => number, rect: Rect): void {
+  rect(0, 0, 1024, 1024, "#fff6e036");
+  for (let i = 0; i < 120; i++) {
+    const u = random() * 1024,
+      v = random() * 1024,
+      radius = 32 + 140 * random();
+    const tint = random() < 0.7 ? "#fffbe853" : "#a6794926";
+    const wrap = (at: number): number[] => (at < radius ? [at, at + 1024] : at + radius > 1024 ? [at, at - 1024] : [at]);
+    for (const x of wrap(u))
+      for (const y of wrap(v)) {
+        const wash = g.createRadialGradient(x, y, 0, x, y, radius);
+        wash.addColorStop(0, tint);
+        wash.addColorStop(1, `${tint.slice(0, 7)}00`);
+        rect(x - radius, y - radius, 2 * radius, 2 * radius, wash);
+      }
+  }
+}
+
+/** Limestone slabs, or limewashed bricks in a running bond. */
 function masonry(deco: boolean): CanvasTexture {
   return tile(deco ? 3.2 : 1.92, (g, r, rect) => {
     const h = deco ? 128 : 1024 / 24,
       w = deco ? 256 : 128,
       gap = deco ? 2 : 5;
-    rect(0, 0, 1024, 1024, deco ? "#948367" : "#d2bc9e");
-    const palette = deco ? ["#ede0c6", "#e9dec7", "#e6d9c0", "#f0e5ce"] : ["#ae513a", "#8c4231", "#a34836", "#a9563c", "#964632", "#b56749"];
+    rect(0, 0, 1024, 1024, deco ? "#948367" : "#b3a689");
+    const palette = deco ? ["#ede0c6", "#e9dec7", "#e6d9c0", "#f0e5ce"] : ["#f4ead2", "#eadcbc", "#e7d6b6", "#f3e4c4", "#eee4cb", "#ddceb1"];
     for (let j = 0; j < Math.round(1024 / h); j++)
       for (let x = (-(j % 2) * w) / 2; x < 1024; x += w) {
         const y = j * h;
         const color = palette[Math.floor(r() * palette.length)]!;
         for (const a of x < 0 ? [x, x + 1024] : [x]) {
-          rect(a, y, w - gap, h - gap, "#77533c");
+          rect(a, y, w - gap, h - gap, deco ? "#77533c" : "#c9b99b");
           rect(a + 1, y + 1, w - gap - 1, h - gap - 2, color);
           rect(a + 2, y + 1, w - gap - 4, 2, "#fff8e74d");
           for (let k = 0; k < 52; k++)
             rect(a + 2 + r() * (w - gap - 10), y + 2 + r() * (h - gap - 6), r() * 7, r() * 3, r() < 0.5 ? "#fff8e71c" : "#35190219");
         }
       }
+    if (!deco) limewash(g, r, rect);
   });
 }
 /** Bronze shingles, or clay tiles. */

@@ -23,6 +23,9 @@ export type StyledMaterial =
   | "cast-iron"
   | "copper"
   | "deck"
+  | "door-lining"
+  | "stalk"
+  | "pollen"
   | "coping";
 
 /** A part's form: the scene's, or a turned profile, a hose through knots, or a rim round a hole. */
@@ -42,12 +45,23 @@ export interface Recline {
   angle: number;
 }
 
+/** Which way a cupboard's front opens: the hinge it turns about, in plan, and the turn, anticlockwise, radians. */
+export interface CabinetDoor {
+  side: "left" | "right";
+  hinge: Point;
+  angle: number;
+}
+
 export interface StyledPart extends Omit<Part, "material" | "form"> {
   material: StyledMaterial;
   form?: StyledForm;
   hinge?: Recline;
+  /** On a cupboard's front that opens; one object for all the parts of a front. */
+  cabinetDoor?: CabinetDoor;
   /** A shower's pane that is its door. */
   door?: boolean;
+  /** Triangles drawn as they are in place of the footprint, mm, three values a corner: a leaf, a petal, a twig. */
+  faces?: number[];
 }
 
 /** A shower's tray, the walls behind it that can be tiled, as spans along its back and its two sides, and its glass. */
@@ -76,10 +90,18 @@ export interface StyledSolid extends Omit<Solid, "parts" | "open" | "surfaces" |
   parts?: StyledPart[];
   open?: StyledPart[];
   surfaces?: StyledSurface[];
+  /** What is drawn of a roof over an attic in place of `surfaces`, its underside plastered in the rooms. */
+  displaySurfaces?: StyledSurface[];
   /** A floor's top in two finishes, where a kitchen's tiles meet a room's boards. */
   regions?: { wood: Point[][]; tiles: Point[][] };
   /** The lawn or wood past the plot's edge, drawn further out than it is walked on. */
   visualFootprint?: Point[];
+  /** The TYPE in the plan of a piece of furniture, and of a bush its species. */
+  fitting?: string;
+  plantType?: string;
+  /** A cabinet with a sink set in it, and an island whose stools stand at its front. */
+  underSink?: boolean | undefined;
+  reverseBase?: boolean;
   /** What a piece of furniture is, for the style's own shape of it. */
   bathFixture?: string;
   shower?: ShowerLayout | undefined;
@@ -103,6 +125,8 @@ export interface Furnished extends StyledSolid {
 /** A plane of a sloped ceiling over one room: its outline, and its height `z` at (x, y) rising by dx and dy. */
 export interface Vault {
   room: string;
+  /** Under an attic's roof, which PlanDL itself slopes the walls to. */
+  attic?: true;
   outline: Point[];
   x: number;
   y: number;
@@ -110,6 +134,9 @@ export interface Vault {
   dx: number;
   dy: number;
 }
+
+/** A kind of tree: those a plan can have, and more that the styles plant round it by its climate (tree-regions.ts). */
+export type TreeKind = ReturnType<typeof treeType> | "CYPRESS" | "PINE" | "EVERGREEN";
 
 /** A tree, metres: where it stands, the crown's radius `r`, its height `h` and the height `base` its crown begins at. */
 export interface TreeSpec {
@@ -121,7 +148,13 @@ export interface TreeSpec {
   r: number;
   h: number;
   base: number;
-  type: ReturnType<typeof treeType>;
+  type: TreeKind;
+}
+
+/** A place for a tree before the climate says which kind grows there: `draw`, 0 to 1, picks it from those of its setting. */
+export interface TreeRoot extends Omit<TreeSpec, "type"> {
+  setting: "garden" | "forest";
+  draw: number;
 }
 
 /** Flowers on a table or a rug under it, metres. */
@@ -137,6 +170,8 @@ export interface Artwork {
   w: number;
   angle: number;
   storey: number;
+  /** The id of the bed it hangs over, twice as wide as it is high; else it stands upright. */
+  bed?: string;
 }
 
 export interface StyledModel extends Omit<Scene3D, "solids"> {
@@ -174,13 +209,14 @@ export type PlacedOpening = ResolvedOpening & Placed;
 export type PlacedFurniture = ResolvedFurniture & Placed;
 
 /** A resolved plan, or a plot with its buildings' rooms, walls, openings and furniture brought up into it. */
-export interface SitePlan extends Omit<ResolvedPlan, "rooms" | "walls" | "openings" | "furniture" | "voids" | "stairs"> {
+export interface SitePlan extends Omit<ResolvedPlan, "rooms" | "walls" | "openings" | "furniture" | "terraces" | "voids" | "stairs"> {
   rooms: PlacedRoom[];
   walls: PlacedWall[];
   openings: PlacedOpening[];
   furniture: PlacedFurniture[];
-  voids?: PlacedRoom[];
-  stairs?: PlacedRoom[];
+  terraces: PlacedRoom[];
+  voids: PlacedRoom[];
+  stairs: PlacedRoom[];
 }
 
 export type { Form, LoftSection, Material, Part, ResolvedPlan, Scene3D, Solid };

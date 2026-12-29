@@ -7,14 +7,19 @@ import type { StyledPart, StyledSolid } from "../types.js";
 // These surfaces are self-lit. Work in linear light for the renderer's exposure and
 // bloom passes. The steam turns about its vertical axis to face the observer.
 export class EffectMaterial extends ShaderMaterial {
+  /** Whether it shows its picture, 1, or a dark screen, 0. Only a television has one. */
+  readonly power: { value: number };
+
   /** `seconds` is the clock its picture moves by, which several materials may share. */
   constructor(
     fragment: string,
     readonly seconds: { value: number } = { value: 0 }
   ) {
     const transparent = fragment === steam || fragment === fire;
+    const screen = fragment === seascape;
+    const power = { value: screen ? 0 : 1 };
     super({
-      uniforms: { seconds },
+      uniforms: { seconds, power },
       transparent,
       depthWrite: !transparent,
       side: fragment === steam ? DoubleSide : FrontSide,
@@ -34,7 +39,7 @@ export class EffectMaterial extends ShaderMaterial {
       }`,
       fragmentShader: `
       varying vec2 st;
-      uniform float seconds;
+      uniform float seconds, power;
       float hash(vec2 p) {
         vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
         q+=dot(q,q.yzx+33.33);
@@ -48,11 +53,25 @@ export class EffectMaterial extends ShaderMaterial {
       }
       ${fragment}
       void main(){
+        ${
+          screen
+            ? `
+        // A dark pane still catches soft, oblique highlights. Skip the
+        // animated scene altogether when the set is in standby.
+        if (power < 0.5) {
+          float x = st.x + 0.32 * (1.0-st.y);
+          float glare = smoothstep(0.18,0.54,x)*(1.0-smoothstep(0.54,0.59,x))
+            + 0.65*smoothstep(0.6,0.68,x)*(1.0-smoothstep(0.68,0.71,x));
+          gl_FragColor=vec4(vec3(.005,.008,.013)*(.48+st.y+glare*(.2+st.y)),1.);
+        } else `
+            : ""
+        }
         gl_FragColor=paint(st,seconds);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
     });
+    this.power = power;
   }
 }
 

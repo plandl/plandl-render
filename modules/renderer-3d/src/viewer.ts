@@ -64,7 +64,7 @@ import { arc, walkEntry, walkingEntrances } from "./course.js";
 import { glowTexture, lightPatches } from "./patches.js";
 import type { Style } from "./styles.js";
 import type { Lamp } from "./styled/lighting.js";
-import type { LookHost, StyledLook } from "./styled/look.js";
+import type { Detail, LookHost, StyledLook } from "./styled/look.js";
 import type { StyledMaterial, StyledSolid } from "./styled/types.js";
 import type { Weather } from "./weather.js";
 import { overPaper, paperCamera, PaperHouse, planLift } from "./transitions/paper.js";
@@ -405,6 +405,8 @@ export interface ViewOptions {
   season?: Season;
   /** The weather round the house, in a style other than "off": shown with the roof on, falling as snow in winter. Clear without it. */
   weather?: Weather;
+  /** Where the house stands, in degrees, which decides the trees that grow round it in a style. A temperate place without it. */
+  place?: { latitude: number; longitude: number };
 }
 
 /**
@@ -742,6 +744,7 @@ export class PlanViewer3D {
     this.canvas.addEventListener("pointerleave", () => {
       this.hover = undefined;
       this.canvas.style.cursor = "";
+      this.canvas.title = "";
     });
     this.canvas.addEventListener("keydown", (event) => this.walkKey(event, true));
     this.canvas.addEventListener("keyup", (event) => this.walkKey(event, false));
@@ -1112,6 +1115,20 @@ export class PlanViewer3D {
     return this.unhidden(grips, (mesh) => !this.seeThrough(mesh));
   }
 
+  /** What small thing of the styled look a click would work: a chair, a cupboard, a curtain. */
+  private pickDetail(event: { clientX: number; clientY: number }): Detail | undefined {
+    if (!this.look || this.flight !== undefined || this.walking?.arriving || this.transition) return undefined;
+    this.aim(event);
+    const detail = this.look.detail(this.raycaster);
+    if (!detail) return undefined;
+    // It is one of the drawn meshes itself, so only what stands clear of it is in front.
+    this.raycaster.far = detail.distance - 0.0005;
+    const blocks = this.drawnMeshes().filter((mesh) => !this.seeThrough(mesh));
+    const nearer = this.raycaster.intersectObjects(blocks, false).some((other) => Number.isFinite(other.distance));
+    this.raycaster.far = Infinity;
+    return nearer ? undefined : detail;
+  }
+
   /**
    * Which of `grips` the pointer (aimed) is over, unless one of the drawn meshes that `blocks` stands in front of it. The
    * grips are few, so they are tried first, and only over one is the whole model tried, only as far as it.
@@ -1126,8 +1143,19 @@ export class PlanViewer3D {
     return nearer ? undefined : grips.get(hit.object as Mesh);
   }
 
-  /** Works what is under the pointer: switches a lamp, opens or shuts a door, lights a fire or puts it out. False over none of them. */
+  /**
+   * Works what is under the pointer: moves a chair or a curtain, switches a lamp, opens or shuts a door, lights a fire or
+   * puts it out. False over none of them.
+   */
   private work(event: { clientX: number; clientY: number }): boolean {
+    const detail = this.pickDetail(event);
+    if (detail) {
+      detail.click(reducedMotion());
+      // What a click there does next: the pointer has not moved.
+      if (this.canvas.title) this.canvas.title = this.pickDetail(event)?.label ?? "";
+      this.render();
+      return true;
+    }
     const lamp = this.pickLamp(event);
     const door = lamp ? undefined : this.pickDoor(event);
     const fire = lamp || door ? undefined : this.pickFire(event);
@@ -1261,6 +1289,7 @@ export class PlanViewer3D {
     // Dragging the model or the view: no door to point at.
     if (event.buttons !== 0) {
       this.canvas.style.cursor = "";
+      this.canvas.title = "";
       return;
     }
     this.hover = { x: event.clientX, y: event.clientY };
@@ -1269,7 +1298,9 @@ export class PlanViewer3D {
       this.hoverFrame = 0;
       if (!this.hover) return;
       const at = { clientX: this.hover.x, clientY: this.hover.y };
-      this.canvas.style.cursor = this.pickLamp(at) || this.pickDoor(at) || this.pickFire(at) ? "pointer" : "";
+      const detail = this.pickDetail(at);
+      this.canvas.title = detail?.label ?? "";
+      this.canvas.style.cursor = detail || this.pickLamp(at) || this.pickDoor(at) || this.pickFire(at) ? "pointer" : "";
     });
   }
 
@@ -1544,7 +1575,7 @@ export class PlanViewer3D {
     if (this.look && this.shownStyle !== "off") {
       // What a style adds to a solid is for its own drawing; walking and the doors read the rest of it as ever.
       model = this.look.prepare(scene) as Scene3D;
-      this.look.build(this.shownStyle);
+      this.look.build(this.shownStyle, options);
       this.buckets = this.look.buckets;
     } else this.build(model);
     this.model = model;
@@ -2091,12 +2122,36 @@ export class PlanViewer3D {
 
   /** The first view: the whole plan from the front left, above it. */
   private homeCamera(): { position: Vector3; target: Vector3; fov: number } {
+    const house = this.options.roof && this.look?.houseBounds;
+    if (house) return this.houseCamera(house);
     const { min, max } = this.model!.bounds;
     const centre = new Vector3((min.x + max.x) / 2000, (min.y + max.y) / 2000, (min.z + max.z) / 4000);
     const radius = Math.hypot(max.x - min.x, max.y - min.y, max.z - min.z) / 2000;
     // Further off in a view narrower than it is tall, as on a phone, so that the plan's sides stay in it.
     const distance = (radius / Math.sin((VIEW_FOV * Math.PI) / 360) * 1.05) / Math.min(1, this.camera.aspect);
     return { position: centre.clone().addScaledVector(new Vector3(-0.45, -1, 1.05).normalize(), distance), target: centre, fov: VIEW_FOV };
+  }
+
+  /**
+   * The one house of a plot from outside, in a style, with the planting next to it: from the left of its front door, low
+   * enough to see its walls. The whole plot is for the view from above.
+   */
+  private houseCamera({ min, max }: Scene3D["bounds"]): { position: Vector3; target: Vector3; fov: number } {
+    const target = new Vector3((min.x + max.x) / 2000, (min.y + max.y) / 2000, (min.z + max.z) / 2000);
+    const out = this.model!.entrances[0]?.out ?? { x: 0, y: -1 };
+    const direction = new Vector3(out.x - 0.62 * out.y, out.y + 0.62 * out.x, 0.68).normalize();
+    const right = direction.clone().cross(this.camera.up).normalize();
+    const up = right.clone().cross(direction);
+    const tan = Math.tan((VIEW_FOV * Math.PI) / 360);
+    let distance = 1;
+    for (const x of [min.x, max.x])
+      for (const y of [min.y, max.y])
+        for (const z of [min.z, max.z]) {
+          const corner = new Vector3(x / 1000, y / 1000, z / 1000).sub(target);
+          const across = Math.max(Math.abs(corner.dot(up)), Math.abs(corner.dot(right)) / this.camera.aspect);
+          distance = Math.max(distance, corner.dot(direction) + (1.24 * across) / tan);
+        }
+    return { position: target.clone().addScaledVector(direction, distance), target, fov: VIEW_FOV };
   }
 
   /** Straight down on the plan, the top of the drawing up. */
@@ -2347,6 +2402,9 @@ export class PlanViewer3D {
       grip: this.gripMaterial,
       get mirrors() {
         return viewer.reflections.map((reflection) => reflection.mesh);
+      },
+      get doors() {
+        return viewer.doors;
       },
       get doorsMoving() {
         return viewer.swinging !== 0;

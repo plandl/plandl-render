@@ -5,9 +5,10 @@ import type { Placed, PlacedRoom, Point, ResolvedPlan, SitePlan, StyledModel } f
 export function sitePlan(plan: ResolvedPlan, model: StyledModel): SitePlan {
   if (!plan.plans?.length) return plan;
   const rooms: PlacedRoom[] = [...plan.rooms],
+    terraces: PlacedRoom[] = [...(plan.terraces ?? [])],
     voids: PlacedRoom[] = [...(plan.voids ?? [])],
     stairs: PlacedRoom[] = [...(plan.stairs ?? [])];
-  const out: SitePlan = { ...plan, rooms, voids, stairs, walls: [...plan.walls], openings: [...plan.openings], furniture: [...plan.furniture] };
+  const out: SitePlan = { ...plan, rooms, terraces, voids, stairs, walls: [...plan.walls], openings: [...plan.openings], furniture: [...plan.furniture] };
   for (const { name, offset, plan: p } of plan.plans) {
     const prefix = `${name}/`;
     const move = ({ x, y }: Point): Point => ({ x: x + offset.x, y: y + offset.y });
@@ -19,12 +20,13 @@ export function sitePlan(plan: ResolvedPlan, model: StyledModel): SitePlan {
       // The site's own storeys start at the ground, unnamed: a basement under it must not pass for it.
       return { ...item, prefix, storey: storey < 0 ? `basement:${-storey}` : model.storeys[storey]?.name, levelIndex: storey };
     };
-    for (const r of [...p.rooms, ...(p.voids ?? []), ...(p.stairs ?? [])]) {
+    for (const r of [...p.rooms, ...(p.terraces ?? []), ...(p.voids ?? []), ...(p.stairs ?? [])]) {
       const { minX, minY, maxX, maxY } = r.bounds;
       const room = located(r);
       // A building's floors may lie above the site's or below them.
-      const slab = model.solids.find((s) => s.id.startsWith(prefix) && s.kind === "slab" && s.storey === room.levelIndex && s.material === "floor");
-      const spaces = r.type === "VOID" ? voids : r.type === "STAIR" ? stairs : rooms;
+      const finish = r.type === "TERRACE" ? "terrace" : "floor";
+      const slab = model.solids.find((s) => s.id.startsWith(prefix) && s.kind === "slab" && s.storey === room.levelIndex && s.material === finish);
+      const spaces = r.type === "VOID" ? voids : r.type === "STAIR" ? stairs : r.type === "TERRACE" ? terraces : rooms;
       spaces.push({
         ...room,
         name: prefix + r.name,

@@ -58,7 +58,8 @@ export function exteriorWindows(plan: SitePlan, model: StyledModel): ExteriorWin
   const openings = new Map(plan.openings.filter((o) => o.type === "WINDOW").map((o) => [`${o.prefix ?? ""}window@${o.location.line}`, o]));
   const windows: ExteriorWindow[] = [];
   for (const s of model.solids) {
-    if (s.kind !== "window") continue;
+    // The windows of an attic's gable come with their sloped heads and reveals already.
+    if (s.kind !== "window" || s.surfaces) continue;
     const o = openings.get(s.id.replace(/(~\d+|:over)$/, ""));
     if (!o) continue;
     const normal = openingInward(o);

@@ -34,6 +34,7 @@ export const LOOKS: Readonly<Record<StyledMaterial, MaterialLook>> = {
   "shower-tile": { colour: "#ffffff", roughness: 0.32 },
   smoked: { colour: "#1b2936", roughness: 0.08, opacity: 0.72, metalness: 0.54 },
   pane: { colour: "#cfe6f5", roughness: 0.05, opacity: 0.25 },
+  "door-lining": { colour: "#e2ded4", roughness: 0.45 },
   door: { colour: "#f1ede6", roughness: 0.55 },
   frame: { colour: "#f7f7f4", roughness: 0.5 },
   stair: { colour: "#ffffff", roughness: 0.6 },
@@ -68,6 +69,8 @@ export const LOOKS: Readonly<Record<StyledMaterial, MaterialLook>> = {
   soil: { colour: "#5a4636", roughness: 1 },
   bloom: { colour: "#d9546e", roughness: 0.8 },
   petal: { colour: "#f2d65c", roughness: 0.8 },
+  stalk: { colour: "#527335", roughness: 0.94 },
+  pollen: { colour: "#ef9923", roughness: 0.86 },
   evergreen: { colour: "#3f6b3c", roughness: 0.9 },
   blossom: { colour: "#ffffff", roughness: 0.8 },
   litter: { colour: "#ffffff", roughness: 1 },
@@ -96,10 +99,13 @@ export const PLANT_ROLES: Readonly<Partial<Record<StyledMaterial, PlantRole>>> =
   blossom: "blossom",
   bloom: "bloom",
   petal: "bloom",
+  stalk: "bloom",
+  pollen: "bloom",
   litter: "fallen"
 };
 /** Materials that are never outdoors, or are a cut through a wall: no snow on them, so they need no cover test. */
 export const NO_SNOW: ReadonlySet<StyledMaterial> = new Set<StyledMaterial>([
+  "door-lining",
   "shower-glass",
   "shower-tile",
   "path",
@@ -126,6 +132,8 @@ export const NO_SNOW: ReadonlySet<StyledMaterial> = new Set<StyledMaterial>([
   "litter",
   "bloom",
   "petal",
+  "stalk",
+  "pollen",
   "brake",
   "lens",
   "tint",
@@ -138,6 +146,6 @@ export const NO_SNOW: ReadonlySet<StyledMaterial> = new Set<StyledMaterial>([
   "coir"
 ]);
 /** Faceted, like clumps of leaves. */
-export const FACETED: ReadonlySet<StyledMaterial> = new Set<StyledMaterial>(["foliage", "leaf", "evergreen", "blossom"]);
+export const FACETED: ReadonlySet<StyledMaterial> = new Set<StyledMaterial>(["foliage", "leaf", "evergreen", "blossom", "petal", "bloom", "pollen", "stalk"]);
 export const SEE_THROUGH: ReadonlySet<StyledMaterial> = new Set<StyledMaterial>(["shower-glass", "glass", "smoked", "pane", "railing", "water"]);
 export const NO_SHADOW: ReadonlySet<StyledMaterial> = new Set<StyledMaterial>([...SEE_THROUGH, "flame"]);

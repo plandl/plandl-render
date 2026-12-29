@@ -246,12 +246,17 @@ export function coffee(name: StyleName): Detail {
   }
   add(new ShapeGeometry(leaves), foam).position.z = 74.3;
   add(new PlaneGeometry(1.8, 53), foam).position.set(0, -6, 74.45);
+  // Keep the saucer on the table as the handle turns to the other side.
+  const cup = new Group();
+  cup.add(...group.children.slice(name === "art-deco" ? 3 : 1));
+  group.add(cup);
   const vapor = surface(160, 204, steam);
   vapor.position.z = 176;
   group.add(vapor);
   return {
     mesh: group,
-    update(t) {
+    update(t, turned = 0) {
+      cup.rotation.z = Math.PI * turned;
       vapor.material.seconds.value = t;
     }
   };

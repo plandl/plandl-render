@@ -78,9 +78,14 @@ test("the trim inside leaves each window's glass clear, at the height the plan g
         const hole = holes.find((h) => h.a === a && h.b === b);
         if (!hole || o.room !== room.name || vertical !== (axis === "y") || Math.abs(face - o.start[across]) > 500) continue;
         const level = model.storeys[storey];
+        checked += 1;
+        if (hole.raked) {
+          // The head of an attic's gable window slopes with the roof: only its sill is the plan's.
+          assert.ok(hole.head > hole.sill + 300, `${file} ${room.name}`);
+          continue;
+        }
         assert.deepEqual(hole, { a, b, ...windowGlass(o, openingHeights(room.roomHeight ?? level.height, level.basement)) }, `${file} ${room.name}`);
         assert.equal(holes.filter((h) => h.a < b && h.b > a).length, 1, `${file} ${room.name}: one casing an opening`);
-        checked += 1;
       }
     }
   }

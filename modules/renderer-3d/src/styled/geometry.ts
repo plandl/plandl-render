@@ -15,9 +15,13 @@ import { hash, planarUvs, prism, shaped, triangles } from "../mesh.js";
 import type { MeshSink } from "../mesh.js";
 import { NO_SHADOW, PLANT_ROLES, SEE_THROUGH } from "./catalog.js";
 import { chimneySections, isChimneyBreast, isStack, stackParts } from "./chimney.js";
+import { flowerParts } from "./flowers.js";
 import { furnitureParts } from "./furniture.js";
 import { fenceParts } from "./garden.js";
 import { recline } from "./lounger.js";
+import { rainwater, type Drainage } from "./rainwater.js";
+import { carportFrame, isCarport } from "./roof-joinery.js";
+import { shrubParts } from "./shrubs.js";
 import type { SkinLibrary } from "./skins.js";
 import type { Form, Point, SitePlan, StyledMaterial, StyledModel, StyledPart, StyledSolid, StyledSurface, StyleName } from "./types.js";
 
@@ -30,7 +34,7 @@ export type Phase = "backdrop" | "fence" | "roof" | "furnish" | "base" | "shell"
 /** Where a solid's part begins in its batch's positions. */
 export interface Piece {
   solid: StyledSolid;
-  part: StyledPart | StyledSurface | undefined;
+  part: StyledPart | StyledSurface | Drainage | undefined;
   start: number;
 }
 
@@ -123,10 +127,12 @@ export function batches(model: StyledModel, style: StyleName, houses: ReadonlySe
   const groups = new Map<string, Batch>();
   for (const [index, solid] of model.solids.entries()) {
     if (solid.open && solid.parts && solid.grip) continue;
+    // Modern blinds run in a track in the window's reveal, not on a rod on the wall.
+    if (solid.curtainTrack && style === "modern") continue;
     const stack = isStack(solid);
     const site = isSiteObject(solid, houses);
     const phase = phaseOf(solid);
-    const layer = (material: StyledMaterial, part?: StyledPart | StyledSurface): Batch => {
+    const layer = (material: StyledMaterial, part?: Piece["part"]): Batch => {
       const key = [solid.storey, phase, material, site, stack].join("/");
       let batch = groups.get(key);
       if (!batch) {
@@ -149,6 +155,7 @@ export function batches(model: StyledModel, style: StyleName, houses: ReadonlySe
       if (last?.solid !== solid || last.part !== part) batch.pieces.push({ solid, part, start: batch.positions.length });
       return batch;
     };
+    if (isCarport(solid)) for (const part of carportFrame(solid, model.solids, style)) triangles(layer(part.material, { ...part, rainwater: true }), part.positions);
     if (stack) {
       for (const part of stackParts(solid, style)) {
         const sink = layer(part.material, part);
@@ -160,11 +167,13 @@ export function batches(model: StyledModel, style: StyleName, houses: ReadonlySe
         prism(part.footprint, part.bottom, part.top, { caps: sink, sides: sink });
       }
     } else if (solid.parts) {
-      for (const [j, part] of furnitureParts(solid, style).entries()) {
+      const parts = solid.fitting === "BUSH" ? shrubParts(solid) : solid.fitting === "FLOWERS" ? flowerParts(solid, style) : furnitureParts(solid, style);
+      for (const [j, part] of parts.entries()) {
         const sink = layer(part.material, part);
         const start = sink.positions.length;
         if (turned(part, sink)) continue;
-        shaped(part.footprint, part.bottom, part.top, part.form as Form | undefined, sink, Math.floor(hash(index, j) * 100000));
+        if (part.faces) triangles(sink, part.faces);
+        else shaped(part.footprint, part.bottom, part.top, part.form as Form | undefined, sink, Math.floor(hash(index, j) * 100000));
         if (part.hinge) recline(sink, start, part.hinge);
         if (!PLANT_ROLES[part.material]) continue;
         const tag = part.plant;
@@ -172,7 +181,8 @@ export function batches(model: StyledModel, style: StyleName, houses: ReadonlySe
         for (let i = start; i < sink.positions.length; i += 3) sink.plants.push(...values);
       }
     } else if (solid.surfaces) {
-      for (const face of solid.surfaces) {
+      if (solid.kind === "roof") for (const part of rainwater(solid, model.solids, style)) triangles(layer(part.material, part), part.positions);
+      for (const face of solid.displaySurfaces ?? solid.surfaces) {
         const sink = layer(face.material, face.vault ? face : undefined);
         const offset = (sink.positions.length / 3) * 2;
         const uv = triangles(sink, face.positions, face.uvs);

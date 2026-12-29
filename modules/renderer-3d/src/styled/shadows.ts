@@ -3,7 +3,7 @@ import type { Vector4 } from "three";
 import type { StyleName } from "../styles.js";
 import { SEE_THROUGH } from "./catalog.js";
 import { furnitureParts } from "./furniture.js";
-import type { StyledModel, StyledPart } from "./types.js";
+import type { StyledModel, StyledPart, StyledSolid } from "./types.js";
 
 // The furniture's shadows on the floor under each lamp, drawn once a model into one picture, a square a lamp: casting
 // them as the sun's are cast would draw the house again for every lamp, in every frame.
@@ -40,8 +40,16 @@ export function project(part: StyledPart, lamp: Source): Array<Array<[number, nu
   return [foot, top, ...sides];
 }
 
-/** The picture of every lamp's shadows, for lighting.ts's shader. */
-export function furnitureShadows(lamps: readonly Source[], model: StyledModel, style: StyleName): CanvasTexture | null {
+/**
+ * The picture of every lamp's shadows, for lighting.ts's shader. `moved` gives a part where the reader has moved it to: a
+ * chair pulled out, a cupboard's door open.
+ */
+export function furnitureShadows(
+  lamps: readonly Source[],
+  model: StyledModel,
+  style: StyleName,
+  moved: (solid: StyledSolid, part: StyledPart) => StyledPart = (_solid, part) => part
+): CanvasTexture | null {
   if (typeof document === "undefined") return null;
   const atlas = document.createElement("canvas");
   const square = document.createElement("canvas");
@@ -55,7 +63,9 @@ export function furnitureShadows(lamps: readonly Source[], model: StyledModel, s
     .filter((solid) => solid.kind === "furniture" && solid.parts?.length)
     .map((solid) => ({
       storey: solid.storey,
-      parts: furnitureParts(solid, style).filter((part) => !SEE_THROUGH.has(part.material) && part.footprint.length >= 3)
+      parts: furnitureParts(solid, style)
+        .filter((part) => !SEE_THROUGH.has(part.material) && part.footprint.length >= 3)
+        .map((part) => moved(solid, part))
     }));
   for (const [i, lamp] of lamps.entries()) {
     g.clearRect(0, 0, SIZE, SIZE);

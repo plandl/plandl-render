@@ -22,6 +22,7 @@ import type {
   Material as ThreeMaterial,
   Object3D,
   PerspectiveCamera,
+  Raycaster,
   Vector3,
   WebGLRenderer,
   WebGLRenderTarget
@@ -35,7 +36,7 @@ import { glowTexture, lightPatches } from "../patches.js";
 import type { Scene3D } from "../scene.js";
 import { addSnow, PlantMesh, SeasonUniforms } from "../season-look.js";
 import { coverGrid, SUMMER } from "../season.js";
-import type { Season } from "../season.js";
+import type { CoverGrid, Season } from "../season.js";
 import { strongGraphics } from "../device.js";
 import type { StyleName } from "../styles.js";
 import { sunVector } from "../sun.js";
@@ -47,12 +48,16 @@ import { bathroomModel } from "./bathroom.js";
 import { LOOKS, NO_SHADOW, PLANT_ROLES } from "./catalog.js";
 import { elevations, exteriorWindows, reveals } from "./details.js";
 import { diningDecor, diningModel } from "./dining.js";
+import { roomDoorParts } from "./door-panels.js";
+import { FallingLeaves, leavesFall } from "./falling-leaves.js";
 import { SpruceLights } from "./festive.js";
 import { Film } from "./film.js";
+import { furnitureMotion } from "./furniture-motion.js";
+import type { FurnitureMotion } from "./furniture-motion.js";
 import { batches, houseNames, isSiteObject, meshFor, partSinks } from "./geometry.js";
 import type { Batch } from "./geometry.js";
 import { inhabited, isDrape } from "./inhabited/index.js";
-import type { Fire, Inhabited } from "./inhabited/index.js";
+import type { Fire, HouseholdState, Inhabited } from "./inhabited/index.js";
 import { fireSurface } from "./inhabited/effects.js";
 import { interior } from "./interior.js";
 import { landscape } from "./landscape.js";
@@ -69,10 +74,14 @@ import { SkinLibrary } from "./skins.js";
 import { StarrySky } from "./sky.js";
 import { surroundings } from "./surroundings.js";
 import type { Surroundings } from "./surroundings.js";
+import { ravines } from "./terrain.js";
+import { treeRegion } from "./tree-regions.js";
+import type { TreeRegion } from "./tree-regions.js";
 import { grove } from "./trees.js";
 import type { Grove } from "./trees.js";
 import type { DisposableGroup, Furnished, SitePlan, StyledMaterial, StyledModel, StyledPart, StyledSolid } from "./types.js";
 import { shelterVaults } from "./vaults.js";
+import type { WallDoor } from "./wall-shadow.js";
 import { vehicleDoorParts } from "./vehicles.js";
 import { wardrobeParts } from "./wardrobe.js";
 import { weatherDusk, WeatherEffects, weatherSun } from "./weather.js";
@@ -91,6 +100,8 @@ export interface LookHost {
   readonly grip: ThreeMaterial;
   /** The mirrors' reflections. */
   readonly mirrors: readonly Mesh[];
+  /** The doors that open and shut, and how far open each is. */
+  readonly doors: readonly WallDoor[];
   /** Whether a door is swinging. */
   readonly doorsMoving: boolean;
   /** Whether the camera is at a walker's eyes. */
@@ -103,6 +114,15 @@ export interface LookHost {
 
 /** A fire as the viewer keeps it: its flames are those `flames` gave it. */
 export type LookFire = Omit<Fire, "flames"> & Hearth & { flames: Object3D };
+
+/** Something small a click works: a chair, a cupboard's door, a curtain, a lamp's neighbour the television. */
+export interface Detail {
+  distance: number;
+  /** What a click does, in a few words. */
+  label: string;
+  /** `still`: at once, for a reader who asks for reduced motion. */
+  click(still: boolean): void;
+}
 
 /** One of the model's merged meshes. */
 export interface StyledBucket extends Pick<Batch, "material" | "phase" | "storey" | "ceiling" | "stack" | "site" | "pieces"> {
@@ -145,7 +165,19 @@ export class StyledLook {
   life: Inhabited | undefined;
   street: Neighbourhood | undefined;
   beams: Mesh | undefined;
+  leaves: FallingLeaves | undefined;
+  /** The chairs and cupboard doors a click moves, and those of the look before this one, of the same scene. */
+  motion: FurnitureMotion | undefined;
+  private moved: FurnitureMotion | undefined;
+  /** What the reader switched in the house: the cat, the television, the curtains. */
+  private household: HouseholdState = new Map();
+  private source: Scene3D | undefined;
+  /** Whether a chair or a cupboard's door is on its way. */
+  private furnitureMoving = false;
+  /** Which trees grow round the house, by where it stands. */
+  private region: TreeRegion = treeRegion();
 
+  private covers: CoverGrid | undefined;
   private readonly probe: WebGLRenderTarget;
   private readonly glow: MeshBasicMaterial;
   private readonly beam: MeshBasicMaterial;
@@ -219,27 +251,39 @@ export class StyledLook {
 
   /** The model as the styles draw it: the scene with notes for the furniture and finishes, and a fence's gates, pools and vaults. */
   prepare(scene: Scene3D): StyledModel {
+    // Chairs and cupboards stay as the reader left them from one style to the next, not from one plan to the next.
+    if (this.source !== scene) {
+      this.moved = undefined;
+      this.household = new Map();
+    }
+    this.source = scene;
     const model = scene as StyledModel;
     this.plan = scene.plan && sitePlan(scene.plan, model);
     this.model = this.plan ? siteFeatures(diningModel(bathroomModel(boundary(model, this.plan), this.plan), this.plan), this.plan) : model;
     return this.model;
   }
 
-  /** Builds the prepared model in a style. The viewer then adds its doors, fires and mirrors, and calls `furnish`. */
-  build(style: StyleName): void {
+  /**
+   * Builds the prepared model in a style, with the trees of the place in `options`. The viewer then adds its doors, fires
+   * and mirrors, and calls `furnish`.
+   */
+  build(style: StyleName, options: ViewOptions = this.options): void {
     const model = this.model!;
     this.clear();
     this.style = style;
+    this.region = treeRegion(options.place);
     this.library.style(style);
     const covers = coverGrid(
       model.solids.filter((solid) => solid.kind === "slab" || solid.kind === "roof" || solid.kind === "carport-roof"),
       model.bounds
     );
     shelterVaults(covers, model.vaults);
+    this.covers = covers;
     this.masks.setCovers(covers);
     // With the plan known, the curtains are hung by `inhabited`, which draws them in the wind.
     const solids = this.plan ? model.solids.filter((solid) => !isDrape(solid)) : model.solids;
     this.buckets = batches({ ...model, solids }, style, houseNames(this.plan)).map((batch) => this.bucket(batch));
+    this.motion = furnitureMotion({ buckets: this.buckets, model, ghost: this.host.ghost }, this.moved);
     this.beams = lightPatches(model.beams, this.beam);
     if (this.beams) this.scene.add(this.beams);
     const { min, max } = model.bounds;
@@ -255,16 +299,16 @@ export class StyledLook {
   /** What a plan adds to its scene: lamps, joinery, pictures, the garden and what stands round it. */
   private dress(plan: SitePlan, model: StyledModel): void {
     const { style, scene } = this;
-    this.lights.build(plan, model, style);
+    this.lights.build(plan, model, style, this.motion);
     const elevation = elevations(plan, model);
     this.lights.hangPorches(elevation.entries);
     if (plan.plot || !plan.plans?.length) {
-      this.garden = landscape({ model, plan, snowDepth: this.masks.snowDepth, elevation });
+      this.garden = landscape({ model, plan, snowDepth: this.masks.snowDepth, elevation, region: this.region, mulch: this.library.get("soil").map });
       this.near = grove(this.garden.near, style, "near");
     }
     const windows = exteriorWindows(plan, model);
     this.reveals = reveals(windows, this.library.get("frame"));
-    this.context = surroundings(plan, style, model);
+    this.context = surroundings(plan, style, model, this.region);
     this.trees = grove(model.trees ?? [], style);
     this.decor = diningDecor(style, this.lights.uniforms, model.decor ?? [], model.artwork ?? []);
     this.trim = interior(plan, model, style, this.lights.uniforms);
@@ -276,10 +320,26 @@ export class StyledLook {
   /** Brings the house to life round the viewer's fires: curtains, steam, a cat, and the street outside. */
   furnish(fires: readonly LookFire[]): void {
     if (!this.plan || !this.model) return;
-    this.life = inhabited(this.plan, this.model, this.lights.uniforms, fires as unknown as readonly Fire[]);
+    this.life = inhabited(this.plan, this.model, this.lights.uniforms, fires as unknown as readonly Fire[], this.household);
     this.life.style(this.style);
     this.street = neighbourhood(frontage(this.plan, this.model), this.model, fires);
     this.scene.add(this.life.group, this.street.group);
+  }
+
+  /** Plants the trees of another place, round a house already built. */
+  private replant(region: TreeRegion): void {
+    if (region === this.region) return;
+    this.region = region;
+    this.leaves?.dispose();
+    this.leaves = undefined;
+    this.context?.plant(region);
+    if (this.garden && this.near) {
+      this.garden.plant(region);
+      this.near.dispose();
+      this.near = grove(this.garden.near, this.style, "near");
+      this.scene.add(this.near.group);
+    }
+    this.shownSeason = undefined;
   }
 
   private bucket(batch: Batch): StyledBucket {
@@ -296,12 +356,26 @@ export class StyledLook {
     return { mesh, plant, material, phase, storey, ceiling, stack, site, pieces };
   }
 
-  /** The parts of a door that opens and shuts: a wardrobe's and a car's in the style. */
+  /** The parts of a door that opens and shuts, in the style. */
   doorParts(solid: StyledSolid): readonly StyledPart[] {
     const door = solid as Furnished;
     if (solid.wardrobe) return wardrobeParts(door, this.style);
     if (solid.material === "car") return vehicleDoorParts(door, this.style);
-    return door.parts;
+    return roomDoorParts(door, this.style, this.model!.entrances);
+  }
+
+  /** What the ray points at that a click works, nearest first; not what stands in front of it. */
+  detail(ray: Raycaster): Detail | undefined {
+    const prop = this.life?.pick(ray);
+    const fitting = this.motion?.pick(ray);
+    if (!fitting || (prop && prop.distance <= fitting.distance)) return prop;
+    return {
+      ...fitting,
+      click: (still) => {
+        fitting.click(still);
+        this.furnitureMoving = true;
+      }
+    };
   }
 
   /** The flames of a fireplace, which `life` keeps burning. */
@@ -332,6 +406,7 @@ export class StyledLook {
     const level = model.groundStorey ?? 0;
     this.layGround(cut);
     this.ground.receiveShadow = cut >= level;
+    this.replant(treeRegion(options.place));
     const season = options.season ?? SUMMER;
     this.season = season;
     this.masks.setSeason(season);
@@ -345,7 +420,7 @@ export class StyledLook {
     }
     if (changed) for (const scenery of [this.trees, this.near, this.context, this.garden]) scenery?.season(season);
     this.life?.show(cut);
-    // From outside the whole house is seen, with what is round it; cut away, it stands alone.
+    // From outside the whole house is seen, with what is round it; cut away, it stands alone, or in its garden on a plot.
     const whole = roof && cut >= model.storeys.length - 1;
     const soft = !options.sun;
     if (this.trees) this.trees.group.visible = cut >= level;
@@ -362,8 +437,9 @@ export class StyledLook {
       for (const mesh of this.ornaments.children) mesh.castShadow = soft;
     }
     if (this.garden && this.near) {
-      this.garden.group.visible = whole;
-      this.near.group.visible = whole;
+      const shown = whole || (this.plan?.plot !== undefined && cut >= level);
+      this.garden.group.visible = shown;
+      this.near.group.visible = shown;
       this.garden.castShadow(soft);
     }
     const weather = whole ? (options.weather ?? "clear") : "clear";
@@ -378,6 +454,7 @@ export class StyledLook {
       this.beam.opacity = dusk * 0.6;
     }
     this.context?.evening(dusk);
+    this.context?.setTreeShadows(soft);
     this.lights.update(dusk, cut, roof, model.bounds.max.z / 1000);
     this.light(sun, walking, roof);
     this.weather.light(weather, whole);
@@ -392,7 +469,7 @@ export class StyledLook {
     this.groundCut = key;
     this.ground.position.z = (deep?.level ?? model.ground) / 1000 - 0.002;
     this.ground.geometry.dispose();
-    this.ground.geometry = groundGeometry(deep?.holes ?? model.groundHoles, this.ground.position);
+    this.ground.geometry = groundGeometry([...(deep?.holes ?? model.groundHoles ?? []), ...ravines(this.plan?.plot)], this.ground.position);
   }
 
   /** The sun or the moon, the sky and the exposure. */
@@ -427,7 +504,9 @@ export class StyledLook {
       from = sunVector({ azimuth: 131, altitude: 36 }, 0);
     }
     const radius = Math.max(5, Math.hypot(max.x - min.x, max.y - min.y, max.z - min.z) / 2000);
-    const span = radius + Math.min(24, (max.z - this.model!.ground) / 2000 / Math.max(0.05, from.z)) * 0.62;
+    // Neighbouring houses throw shadows on the plot, and one another.
+    const beside = this.plan?.plot?.edges.some((edge) => edge.beyond === "NEIGHBOUR") ? 20 : 0;
+    const span = radius + beside + Math.min(24, (max.z - this.model!.ground) / 2000 / Math.max(0.05, from.z)) * 0.62;
     const focus: Vector3 = key.target.position.set((min.x + max.x) / 2000, (min.y + max.y) / 2000, (min.z + max.z) / 2000);
     key.position
       .set(from.x, from.y, from.z)
@@ -435,6 +514,26 @@ export class StyledLook {
       .add(focus);
     Object.assign(key.shadow.camera, { left: -span, right: span, bottom: -span, top: span, near: 0.05, far: span * 4 });
     key.shadow.camera.updateProjectionMatrix();
+  }
+
+  /** The walls and roofs of a plot's house, mm, if it has one house. */
+  get houseBounds(): Scene3D["bounds"] | undefined {
+    const { model, plan } = this;
+    const houses = houseNames(plan);
+    if (!model || !plan?.plot || houses.size !== 1) return undefined;
+    const min = { x: Infinity, y: Infinity, z: model.ground },
+      max = { x: -Infinity, y: -Infinity, z: model.ground };
+    for (const solid of model.solids) {
+      if ((solid.kind !== "roof" && solid.kind !== "wall") || solid.top <= model.ground || isSiteObject(solid, houses)) continue;
+      max.z = Math.max(max.z, solid.top);
+      for (const { x, y } of solid.footprint) {
+        min.x = Math.min(min.x, x);
+        min.y = Math.min(min.y, y);
+        max.x = Math.max(max.x, x);
+        max.y = Math.max(max.y, y);
+      }
+    }
+    return max.x > min.x && max.y > min.y ? { min, max } : undefined;
   }
 
   /** The lamp whose fitting a click can switch, by the ball round it. */
@@ -461,7 +560,26 @@ export class StyledLook {
       }) ?? false;
     const rain = this.weather.frame(water.value, still, this.moving);
     const twinkle = this.festive.frame(water.value, playing);
-    return { wants: playing && (alive || street || rain || twinkle), rain };
+    const drifting = this.drift(water.value, still);
+    if (this.furnitureMoving && !this.moving) {
+      this.furnitureMoving = this.motion?.animate(now) ?? false;
+      if (this.furnitureMoving) host.render();
+      else if (this.model) this.lights.shade(this.model, this.style, this.motion);
+    }
+    return { wants: playing && (alive || street || rain || twinkle || drifting), rain };
+  }
+
+  /** The autumn's leaves, seen from outside and by a walker; true while any is falling. */
+  private drift(seconds: number, still: boolean): boolean {
+    const { season, options, host, context, model } = this;
+    const shown = !this.moving && (host.inside || options.roof === true) && context !== undefined && leavesFall(season);
+    if (shown && !this.leaves && model && this.covers) {
+      this.leaves = new FallingLeaves([...(this.garden?.near ?? []), ...(model.trees ?? []), ...context.leafSources], this.covers);
+      this.scene.add(this.leaves.group);
+    }
+    if (!this.leaves) return false;
+    this.leaves.group.visible = shown;
+    return shown && this.leaves.update(season, seconds, still);
   }
 
   /** Draws a frame at `now` (ms), and asks for the next while something in it moves by itself. */
@@ -483,8 +601,10 @@ export class StyledLook {
   /** Draws the scene as it stands. */
   draw(): void {
     const { renderer } = this.host;
-    if (this.model) this.lights.glaze(this.camera.position, this.plan, this.model, this.host.inside);
-    this.context?.update(this.camera.position, this.garden?.group.visible ?? false, !this.options.sun);
+    if (this.model) {
+      this.lights.shadeWalls(this.model, this.host.doors);
+      this.lights.glaze(this.camera.position, this.plan, this.model, this.host.inside);
+    }
     this.sky.follow(this.camera.position);
     if (this.shaded && !this.moving) {
       this.film ??= new Film(renderer, this.scene, this.camera);
@@ -501,8 +621,8 @@ export class StyledLook {
 
   /** What stands round the house or hangs in it, which shows once the house stands. */
   get setting(): Object3D[] {
-    const { trees, context, reveals, ornaments, near, street, festive, beams, lights } = this;
-    const objects = [trees?.group, context?.group, reveals, ornaments, near?.group, street?.group, festive.group, beams];
+    const { trees, context, reveals, ornaments, near, street, festive, beams, lights, leaves } = this;
+    const objects = [trees?.group, context?.group, reveals, ornaments, near?.group, street?.group, festive.group, beams, leaves?.group];
     return [...objects, ...lights.spills.map((spill) => spill.mesh), ...lights.lamps.map((lamp) => lamp.group)].filter(
       (object) => object !== undefined
     );
@@ -515,8 +635,8 @@ export class StyledLook {
 
   /** What stays where it is when the house turns. */
   get fixed(): Object3D[] {
-    const { sky, fill, key, ground, garden, near, trees, context, street, weather } = this;
-    return [sky.mesh, fill, key, key.target, ground, garden?.group, near?.group, trees?.group, context?.group, street?.group, weather.drops].filter(
+    const { sky, fill, key, ground, garden, near, trees, context, street, weather, leaves } = this;
+    return [sky.mesh, fill, key, key.target, ground, garden?.group, near?.group, trees?.group, context?.group, street?.group, leaves?.group, weather.drops].filter(
       (object) => object !== undefined
     );
   }
@@ -534,6 +654,11 @@ export class StyledLook {
       mesh.geometry.dispose();
     }
     this.buckets = [];
+    this.moved = this.motion ?? this.moved;
+    this.motion = undefined;
+    this.furnitureMoving = false;
+    this.leaves?.dispose();
+    this.leaves = undefined;
     this.beams?.removeFromParent();
     this.beams?.geometry.dispose();
     for (const scenery of [this.life, this.street, this.garden, this.near, this.trees, this.context, this.decor, this.trim]) scenery?.dispose();

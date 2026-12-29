@@ -151,6 +151,45 @@ test("the camera goes from straight over the sheet to where it was", () => {
   assert.ok(lift(1).position.distanceTo(over.position) < 1e-9 && lift(1).quaternion.angleTo(new Quaternion()) < 1e-6 && lift(1).fov === 40);
 });
 
+test("a gutter comes down in one piece with its slope, and the pipes grow once the slopes are down", () => {
+  const { model, buckets } = house("two-storey", "country");
+  const pieces = buckets.flatMap(({ mesh, pieces }) =>
+    pieces.flatMap(({ part, start }, i) => (part?.rainwater ? [{ mesh, part, start, end: pieces[i + 1]?.start }] : []))
+  );
+  const pipes = pieces.filter(({ part }) => part.downpipe);
+  const gutters = pieces.filter(({ part }) => !part.downpipe && part.ridge === undefined);
+  assert.ok(pipes.length > 0 && gutters.length > 0);
+  const corners = ({ mesh, start, end }) => {
+    const values = mesh.geometry.getAttribute("position").array.slice(start, end);
+    return Array.from({ length: values.length / 3 }, (_, i) => new Vector3().fromArray(values, i * 3));
+  };
+  const lengths = (points) => points.slice(1).map((point, i) => point.distanceTo(points[i]));
+  const rest = new Map(gutters.map((piece) => [piece, corners(piece)]));
+  const roof = new RoofChange({ model, buckets, surface: () => new MeshBasicMaterial() }, true, 9, 0, 1000);
+  roof.draw(0, () => {});
+  roof.draw(600, () => {
+    for (const pipe of pipes)
+      assert.ok(
+        corners(pipe).every((point) => point.length() === 0),
+        "no pipe yet"
+      );
+    for (const [gutter, before] of rest) {
+      const now = corners(gutter);
+      assert.ok(
+        now.some((point, i) => point.distanceTo(before[i]) > 0.05),
+        "the gutter is on its way"
+      );
+      const was = lengths(before);
+      const scale = lengths(now)[0] / was[0];
+      lengths(now).forEach((length, i) => assert.ok(Math.abs(length - was[i] * scale) < 1e-3));
+    }
+  });
+  roof.draw(990, () => {
+    for (const pipe of pipes) assert.ok(corners(pipe).some((point) => point.length() > 0));
+  });
+  roof.dispose();
+});
+
 test("a roof going on or off never changes the model, and a change of mind goes on from there", () => {
   for (const name of ["two-storey", "three-bedroom-house"]) {
     const { model, scene, buckets } = house(name);

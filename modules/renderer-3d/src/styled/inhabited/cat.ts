@@ -211,11 +211,14 @@ export function sleepingCat(material: Material, name: StyleName): Detail {
   ears.position.z = 22;
   return {
     mesh: cat,
-    update(t) {
+    // Petted, it lifts its head and turns it to whoever is there.
+    update(t, attention = 0) {
       const breath = Math.sin(t * 1.83 + 0.18 * Math.sin(0.74 * t));
       body.scale.z = 1 + 0.026 * breath;
       body.scale.y = 1 + 0.012 * breath;
-      head.position.z = 93 + 1.4 * breath;
+      head.position.z = 93 + 1.4 * breath + 67 * attention;
+      head.rotation.x = 0.05 - 0.32 * attention;
+      head.rotation.z = 0.22 + 0.66 * attention;
       ears.rotation.x = 0.14 * Math.pow(0.5 + 0.5 * Math.cos(0.64 * t), 80) * Math.sin(17 * t);
     }
   };

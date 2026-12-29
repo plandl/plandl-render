@@ -41,6 +41,7 @@ function dog(rig: Rig, parent: Joint, shadow: SoftPatch, golden: boolean): (t: n
   const neck = joint(trunk, 0.235, 0, 0.01);
   oval(neck, coat, 0.045, 0, 0.09, 0.226, 0.236, 0.34).rotation.y = 0.44;
   rod(neck, 0xb63428, 0.078, 0, 0.165, 0.246, 0.246, 0.055).rotation.y = 0.48;
+  oval(neck, 0xe1af51, 0.187, 0, 0.108, 0.024, 0.05, 0.061);
   oval(neck, coat, 0.138, 0, 0.273, 0.295, 0.247, 0.255);
   oval(neck, cream, 0.276, 0, 0.24, 0.227, 0.144, 0.129);
   oval(neck, dark, 0.374, 0, 0.259, 0.064, 0.098, 0.072);
@@ -54,6 +55,8 @@ function dog(rig: Rig, parent: Joint, shadow: SoftPatch, golden: boolean): (t: n
   for (const side of [-1, 1]) {
     ears.push(oval(neck, ear, 0.07, 0.106 * side, 0.232, 0.138, 0.075, 0.235));
     oval(neck, dark, 0.239, 0.078 * side, 0.298, 0.039, 0.034, 0.039);
+    oval(neck, cream, 0.255, side * 0.081, 0.305, 0.013, 0.012, 0.012);
+    oval(neck, ear, 0.21, side * 0.074, 0.34, 0.049, 0.072, 0.026);
     for (const end of [-1, 1]) {
       const thigh = bone(dog, coat, end < 0 ? 0.132 : 0.098, oval);
       const shin = bone(dog, coat, 0.06);
@@ -158,25 +161,54 @@ export function walker(rig: Rig, shadow: SoftPatch, street: Pick<Street, "left" 
   rod(torso, jacket, 0, 0, 0.116, 0.305, 0.419, 0.279);
   oval(torso, jacket, -0.097, 0, 0.446, 0.26, 0.35, 0.203);
   const scarf = first ? cream : 0xb54332;
+  const trim = first ? 0x965023 : 0x164e51;
+  const brass = 0xd9b266;
   rod(torso, scarf, 0, 0, 0.523, 0.259, 0.284, 0.09);
+  rod(torso, first ? 0xe1ccac : 0x902f27, 0, 0, 0.499, 0.269, 0.296, 0.028);
   oval(torso, scarf, 0.104, -0.065, 0.439, 0.08, 0.099, 0.261).rotation.y = -0.31;
-  box(torso, first ? 0x965023 : 0x164e51, 0.152, 0, 0.174, 0.016, 0.013, 0.371);
+  // Zip, pull tab, ribbed hem and contrast welt pockets.
+  box(torso, trim, 0.152, 0, 0.174, 0.021, 0.015, 0.371);
+  box(torso, brass, 0.164, 0, 0.316, 0.012, 0.018, 0.041);
+  rod(torso, trim, 0, 0, -0.014, 0.312, 0.423, 0.035);
+  for (const side of [-1, 1]) {
+    const a: Triple = [0.098, side * 0.167, 0.075];
+    const b: Triple = [0.146, side * 0.09, 0.174];
+    bone(torso, trim, 0.022, box)(a, b);
+    oval(torso, brass, ...b, 0.017, 0.019, 0.02);
+    bone(torso, trim, 0.017, box)([0.118, side * 0.047, 0.444], [0.02, side * 0.157, 0.477]);
+  }
   rod(torso, skin, 0.028, 0, 0.567, 0.126, 0.126, 0.113);
   const head = joint(torso, 0.032, 0, 0.661);
   oval(head, skin, 0, 0, 0, 0.205, 0.185, 0.259);
   oval(head, hair, -0.043, 0, 0.047, 0.201, 0.207, 0.219);
   oval(head, skin, 0.095, 0, -0.002, 0.049, 0.047, 0.047);
+  // The smile follows the curve of the cheeks. The two sides meet just
+  // under the nose without extending beyond the face in profile.
+  for (const side of [-1, 1]) bone(head, 0x753932, 0.007)([0.097, 0, -0.045], [0.091, side * 0.026, -0.04]);
   if (first) {
-    // A woolly hat.
+    // A woolly hat with a bobble, and a short beard round the chin.
     oval(head, 0x34465a, -0.011, 0, 0.113, 0.232, 0.221, 0.171);
     rod(head, 0x253246, 0, 0, 0.077, 0.235, 0.223, 0.062);
+    rod(head, 0x4e6680, 0, 0, 0.068, 0.237, 0.225, 0.011);
+    box(head, 0xd89b50, 0.118, 0, 0.079, 0.01, 0.047, 0.041);
+    oval(head, 0x253246, -0.034, 0, 0.193, 0.085, 0.084, 0.074);
+    oval(head, hair, 0.035, 0, -0.084, 0.126, 0.143, 0.103);
   } else {
-    // A bun and a backpack.
+    // A bun with a band, hair over the ears, earrings and a backpack.
     oval(head, hair, -0.114, 0, 0.115, 0.137, 0.118, 0.144);
+    oval(head, 0x9d5540, -0.07, 0, 0.102, 0.104, 0.177, 0.079);
+    for (const side of [-1, 1]) {
+      oval(head, hair, 0.022, side * 0.064, 0.088, 0.141, 0.083, 0.081).rotation.z = side * -0.28;
+      oval(head, hair, -0.023, side * 0.088, 0.046, 0.083, 0.045, 0.119);
+      oval(head, brass, -0.013, side * 0.103, -0.034, 0.018, 0.02, 0.026);
+    }
     const bag = rig.shape(new RoundedBoxGeometry(1, 1, 1, 2, 0.21));
     bag(torso, 0x82412c, -0.177, 0, 0.266, 0.158, 0.304, 0.37);
     bag(torso, 0xb45d38, -0.242, 0, 0.334, 0.058, 0.292, 0.164);
     bag(torso, 0x994c31, -0.249, 0, 0.179, 0.069, 0.23, 0.124);
+    box(torso, 0x512e22, -0.284, 0, 0.194, 0.008, 0.197, 0.011);
+    box(torso, brass, -0.292, -0.074, 0.185, 0.009, 0.014, 0.027);
+    box(torso, 0x482e29, -0.184, 0, 0.458, 0.033, 0.113, 0.025);
     for (const side of [-1, 1]) {
       const strap = (p: Triple, q: Triple): void => bone(torso, 0x482e29, 0.036, box)(p, q);
       strap([-0.17, side * 0.113, 0.389], [0, side * 0.137, 0.51]);
@@ -189,16 +221,27 @@ export function walker(rig: Rig, shadow: SoftPatch, street: Pick<Street, "left" 
   const shelter = umbrella(rig, person, first);
   /** The leg and arm of one side; what it returns moves them and gives where the hand is. */
   function limb(side: number): (cycles: number, weather: Weather) => Triple {
-    oval(head, dark, 0.088, side * 0.046, 0.027, 0.014, 0.014, 0.022);
+    oval(head, cream, 0.089, side * 0.04, 0.022, 0.013, 0.029, 0.021);
+    oval(head, dark, 0.094, side * 0.04, 0.022, 0.012, 0.015, 0.02);
+    bone(head, hair, 0.009)([0.091, side * 0.022, 0.041], [0.076, side * 0.057, 0.038]);
     oval(head, skin, -0.021, side * 0.091, -0.003, 0.054, 0.037, 0.073);
     const thigh = bone(person, jeans, 0.16, oval);
     const shin = bone(person, jeans, 0.12);
     const foot = joint(person);
-    oval(foot, dark, 0.04, 0, 0, 0.26, 0.137, 0.144);
+    const leather = first ? 0x673322 : dark;
+    oval(foot, leather, 0.04, 0, 0, 0.26, 0.137, 0.144);
+    rod(foot, leather, -0.012, 0, 0.033, 0.149, 0.133, 0.091);
+    rod(foot, trim, -0.012, 0, 0.076, 0.153, 0.137, 0.024);
     box(foot, cream, 0.046, 0, -0.05, 0.24, 0.125, 0.04);
+    // Laces.
+    for (let i = 0; i < 3; i++)
+      box(foot, first ? 0xd9b37c : cream, 0.056 + i * 0.023, 0, 0.071 - i * 0.005, 0.009, 0.078, 0.009).rotation.z = i % 2 ? 0.18 : -0.18;
+    oval(foot, leather, 0.127, 0, -0.012, 0.089, 0.127, 0.084);
     oval(torso, jacket, 0, side * 0.163, 0.427, 0.203, 0.17, 0.182);
     const arm = bone(person, jacket, 0.141, oval);
     const sleeve = bone(person, jacket, 0.103);
+    const cuff = bone(person, trim, 0.113);
+    const thumb = oval(person, skin, 0, 0, 0, 0.049, 0.051, 0.075);
     const palm = oval(person, skin, 0, 0, 0, 0.094, 0.082, 0.142);
     // One hand holds the lead, the other the umbrella.
     const holding = side < 0;
@@ -226,6 +269,10 @@ export function walker(rig: Rig, shadow: SoftPatch, street: Pick<Street, "left" 
       }
       arm(shoulder, elbow);
       sleeve(elbow, hand);
+      // Follow the actual wrist joint, including when the umbrella comes up.
+      const at = (t: number): Triple => [hand[0] + (elbow[0] - hand[0]) * t, hand[1] + (elbow[1] - hand[1]) * t, hand[2] + (elbow[2] - hand[2]) * t];
+      cuff(at(0.31), at(0.16));
+      thumb.position.set(hand[0] + 0.031, hand[1] - 0.027 * side, hand[2] + 0.021);
       palm.position.set(...hand);
       return hand;
     };

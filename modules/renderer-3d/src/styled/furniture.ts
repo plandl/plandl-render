@@ -9,7 +9,10 @@ import { houseplantParts } from "./houseplants.js";
 import { entryMatParts } from "./entry-mat.js";
 import { loungerParts } from "./lounger.js";
 import { bathroomParts } from "./bathroom.js";
+import { applianceParts, cabinetParts } from "./casework.js";
+import { accessories, fixtureTrim, mediaParts, mirrorParts } from "./fittings.js";
 import { rounded } from "./frame.js";
+import { bedding, bedside, cotParts, officeChair, seating, stool } from "./upholstery.js";
 import type { LoftSection } from "../scene.js";
 import type { Furnished, Point, StyledPart, StyledSolid, StyleName } from "./types.js";
 
@@ -131,6 +134,9 @@ function diningChair(s: Furnished, deco: boolean, country: boolean): StyledPart[
   return parts;
 }
 
+/** Bathroom fixtures, which can stand in other rooms too. */
+const BATHROOM: ReadonlySet<string | undefined> = new Set(["BIDET", "TOILET", "BATHTUB", "SINK"]);
+
 const furnished = (s: StyledSolid): s is Furnished => s.parts !== undefined;
 
 /** What a style draws for a solid that has parts: its own shapes for furniture and mats, the parts as they are for the rest. */
@@ -148,14 +154,45 @@ export function furnitureParts(s: StyledSolid, style: StyleName): StyledPart[] {
   if (s.bench) return benchParts(s, style);
   if (s.wardrobe) return wardrobeParts(s, style);
   if (s.lounger) return loungerParts(s, style);
-  if (s.bathFixture) return bathroomParts(s, style);
+  if (s.footprint.length === 4 && parts.length) {
+    // The chairs, nightstands and benches that belong to another piece are named after it.
+    if (s.material === "mirror") return mirrorParts(s, style);
+    if (s.id.includes(":nightstand:")) return bedside(s, style);
+    if (s.id.includes(":bench:")) return benchParts(s, style);
+    // A dining chair is of six parts; it is below, with the tables.
+    if (s.id.includes(":chair:") && parts.length === 5) return stool(s, style);
+    if (s.id.includes(":chair:") && parts.length > 6) return officeChair(s, style);
+    switch (s.fitting) {
+      case "COT":
+        return cotParts(s, style);
+      case "TV_STAND":
+        return mediaParts(s, style);
+      case "SHOE_BENCH":
+      case "HOOKS":
+      case "HEATER":
+      case "PLANTER":
+        return accessories(s, style);
+      case "CABINET":
+      case "WALL_CABINET":
+      case "ISLAND":
+        return cabinetParts(s, style);
+      case "DISHWASHER":
+      case "FRIDGE":
+        return applianceParts(s, style);
+    }
+  }
+  const fixture = s.bathFixture ?? (BATHROOM.has(s.fitting) ? s.fitting : undefined);
+  if (fixture) {
+    const drawn = bathroomParts({ ...s, bathFixture: fixture }, style);
+    return drawn === parts ? fixtureTrim(s, style) : drawn;
+  }
   const deco = style === "art-deco",
     country = style === "country";
   if (s.id.includes(":chair:") && parts.length === 6 && s.footprint.length === 4) return diningChair(s, deco, country);
   const bed = s.material === "soft" && parts.some((p) => p.material === "linen");
   // The outline, apron and supports all stay as the scene has them.
   if (s.table) return parts.map((p) => (p.bottom >= s.top - 32 ? p : { ...p, material: deco ? "metal" : country ? "wood" : "dark" }));
-  return parts.flatMap((p): StyledPart | StyledPart[] => {
+  const drawn = parts.flatMap((p): StyledPart | StyledPart[] => {
     if (bed && p.material === "wood" && p.top - p.bottom > 600) {
       if (deco) return flutes({ ...p, material: "soft" }, 9, 65);
       if (country) {
@@ -173,4 +210,7 @@ export function furnitureParts(s: StyledSolid, style: StyleName): StyledPart[] {
     }
     return p;
   });
+  if (s.fitting === "BED" && s.footprint.length === 4) return bedding(s, style, drawn);
+  if (s.fitting === "SOFA" || s.fitting === "ARMCHAIR" || s.id.includes(":wing:")) return seating(s, style, drawn);
+  return drawn;
 }

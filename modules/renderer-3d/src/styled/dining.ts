@@ -1,5 +1,5 @@
 // Dining tables dressed for a style: a rug under each, flowers in a vase of the style's own, and prints on the wall
-// nearby, all drawn in code.
+// nearby; and a wide print over each bed. All are drawn in code.
 import {
   BoxGeometry,
   CanvasTexture,
@@ -20,12 +20,12 @@ import {
   Vector3
 } from "three";
 import type { BufferGeometry, MeshStandardMaterialParameters } from "three";
-import { tableFlowers } from "@plandl/core/geometry";
+import { SLAB_THICKNESS, area, clipConvex, rectangle, tableFlowers } from "@plandl/core/geometry";
 import { wallRuns } from "./interior.js";
 import type { WallRun } from "./interior.js";
 import { lightMaterials } from "./lighting.js";
 import type { LightingUniforms } from "./lighting.js";
-import type { Artwork, Decor, DisposableGroup, PlacedRoom, Point, SitePlan, StyledModel, StyleName } from "./types.js";
+import type { Artwork, Decor, DisposableGroup, PlacedFurniture, PlacedRoom, Point, SitePlan, StyledModel, StyledSolid, StyleName } from "./types.js";
 
 /** Each style's cream, green, clay, gold and ink. */
 const PALETTES: Record<StyleName, readonly [cream: string, green: string, clay: string, gold: string, ink: string]> = {
@@ -262,6 +262,124 @@ function print(style: StyleName, index: number): CanvasTexture {
   return p.texture();
 }
 
+/** A sunburst behind stepped mountains, the same on both sides, in a double gold line. */
+function decoPanorama(p: Painting): void {
+  const [, green, clay, gold, ink] = PALETTES["art-deco"];
+  const { c } = p;
+  p.rect(ink, 0, 0, 1024, 512);
+  for (let j = -12; j <= 12; j += 1) {
+    const a = j * 0.13;
+    p.line(
+      gold,
+      [
+        [512, 365],
+        [512 + 1100 * Math.sin(a), 365 - 1100 * Math.cos(a)]
+      ],
+      2
+    );
+  }
+  p.disc(gold, 512, 278, 123);
+  p.disc(clay, 512, 278, 110);
+  for (const sign of [-1, 1]) {
+    c.save();
+    c.translate(512, 0);
+    c.scale(sign, 1);
+    for (let k = 0; k < 5; k += 1) {
+      const u = 520 - 69 * k,
+        v = 89 + 28 * k;
+      const ridge: Spot[] = [
+        [u, v],
+        [u - 65, v + 75],
+        [u - 65, v + 138],
+        [-12, 445]
+      ];
+      p.shape(k % 2 ? ink : green, [...ridge, [-12, 512], [550, 512]]);
+      p.line(gold, ridge, 5);
+      p.line(
+        gold,
+        ridge.map(([x, y]): Spot => [x + 14, y + 22]),
+        2
+      );
+    }
+    c.restore();
+  }
+  for (let i = 0; i < 2; i += 1) {
+    c.lineWidth = 4 - i * 2;
+    c.strokeStyle = gold;
+    c.strokeRect(49 + i * 9, 49 + i * 9, 926 - i * 18, 414 - i * 18);
+  }
+}
+
+/** Hills under a low sun, with daisies in front. */
+function countryPanorama(p: Painting, index: number, x: number): void {
+  const [cream, green, clay, gold] = PALETTES.country;
+  p.rect("#c6d8d5", 0, 0, 1024, 512);
+  p.disc("#fff1c8", x, 163, 84);
+  for (const [k, color] of ["#859f98", "#567567", "#d6b46e", "#829366", green].entries()) {
+    const hills = Array.from(
+      { length: 104 },
+      (_, i): Spot => [i * 10, 222 + k * 44 + 36 * Math.sin(0.094 * i + k + index) + 8 * Math.sin(0.28 * i + k)]
+    );
+    p.shape(color, [...hills, [1040, 512], [0, 512]]);
+  }
+  // Each daisy on a leaning stem with a leaf.
+  for (let i = 0; i < 46; i += 1) {
+    const a = 65 + i * 20 + 16 * Math.cos(i * 3),
+      y = 381 + 56 * Math.sin(i * 11.39 + index) + 26 * Math.cos(i * 1.76);
+    const r = 4 + 4 * (1 + Math.sin(i * 14));
+    p.line(
+      "#344e36",
+      [
+        [a + 17, 485],
+        [a, y]
+      ],
+      3
+    );
+    p.shape("#bec284", [
+      [a + 11, y + 54],
+      [a - 17, y + 31],
+      [a + 8, y + 42]
+    ]);
+    for (let k = 0; k < 6; k += 1) p.disc(i % 3 ? cream : clay, a + r * Math.cos((k * TAU) / 6), y + r * Math.sin((k * TAU) / 6), r * 0.65);
+    p.disc(gold, a, y, r * 0.61);
+  }
+}
+
+/** A sun over two hills, one ringed with arches. */
+function modernPanorama(p: Painting, _index: number, x: number): void {
+  const [, green, clay, gold, ink] = PALETTES.modern;
+  const { c } = p;
+  p.rect("#d8d5c2", 0, 0, 1024, 512);
+  p.disc(clay, x, 200, 106);
+  p.disc("#779c97", 866, 718, 553);
+  p.disc(green, 135, 805, 590);
+  for (let i = 0; i < 10; i += 1) {
+    c.beginPath();
+    c.arc(830, 800, 460 + i * 12, Math.PI, TAU);
+    p.stroke(i === 0 ? gold : ink, i === 0 ? 9 : 4);
+  }
+}
+
+const PANORAMAS: Record<StyleName, (p: Painting, index: number, x: number) => void> = {
+  modern: modernPanorama,
+  "art-deco": decoPanorama,
+  country: countryPanorama
+};
+
+/** One of a style's three wide prints, for over a bed: drawn twice as wide as high, as it hangs, so its suns are round. */
+function panorama(style: StyleName, index: number): CanvasTexture {
+  const p = new Painting(1024, 512);
+  p.rect(PALETTES[style][0], 0, 0, 1024, 512);
+  p.c.save();
+  p.c.beginPath();
+  p.c.rect(36, 36, 952, 440);
+  p.c.clip();
+  // The sun stands elsewhere in each.
+  PANORAMAS[style](p, index, [328, 652, 476][index]!);
+  p.c.restore();
+  return p.texture();
+}
+
 /** A style's rug. */
 function textile(style: StyleName): CanvasTexture {
   const [cream, green, clay, gold, ink] = PALETTES[style];
@@ -390,10 +508,99 @@ export function diningModel(model: StyledModel, plan: SitePlan): StyledModel {
   return { ...model, solids, decor, artwork: galleryLayout(plan, model, diningRooms) };
 }
 
-/** Up to three pictures in a row in each room, on its longest wall clear of openings and tall furniture. */
+/** How far a wide print and its frame may come out from the wall, mm. */
+const PRINT_DEPTH = 145;
+
+/**
+ * A wide print over each bed in a bedroom, centred on its headboard: clear of the tallest one the styles have, and of the
+ * cornice. Where a window or a low ceiling is in the way there is none, rather than one to the side.
+ */
+function bedroomLayout(plan: SitePlan, model: StyledModel, runs: readonly WallRun[]): Artwork[] {
+  const beds = new Map<string, PlacedFurniture>(
+    plan.furniture.filter((f) => f.type === "BED").map((f) => [`${f.prefix ?? ""}furniture@${f.location.line}`, f])
+  );
+  // A part of a compound room may have no type of its own; the compound has one.
+  const bedroom = ({ prefix, storey, roomType, compound }: PlacedRoom): boolean =>
+    roomType === "BEDROOM" ||
+    (!roomType && plan.rooms.some((r) => r.prefix === prefix && r.storey === storey && r.roomType === "BEDROOM" && r.compound === compound));
+  const prints: Artwork[] = [];
+  for (const bed of model.solids) {
+    const spec = beds.get(bed.id);
+    if (!spec || bed.footprint.length !== 4) continue;
+    // A bed's first edge is its headboard's.
+    const [a, b, , foot] = bed.footprint as [Point, Point, Point, Point];
+    const vertical = a.x === b.x,
+      u = vertical ? "y" : "x",
+      v = vertical ? "x" : "y";
+    const mid = (a[u] + b[u]) / 2,
+      sign = Math.sign(foot[v] - a[v]);
+    const width = Math.min(1420, Math.abs(b[u] - a[u]) * 0.72);
+    if (width < 580) continue;
+    const left = mid - width / 2 - 30,
+      right = mid + width / 2 + 30;
+    const run = runs.find(
+      (r) =>
+        r.room.name === spec.room &&
+        bedroom(r.room) &&
+        r.storey === bed.storey &&
+        r.vertical === vertical &&
+        r.sign === sign &&
+        Math.abs(r.face - a[v]) < 90 &&
+        left > r.start + 90 &&
+        right < r.end - 90
+    );
+    if (!run || run.holes.some((h) => left < h.b + 110 && right > h.a - 110)) continue;
+    const { face, storey, floor, room } = run;
+    const ceiling = floor + (room.roomHeight ?? model.storeys[storey]!.height) - SLAB_THICKNESS;
+    const bottom = floor + 1380,
+      top = bottom + width / 2 + 60;
+    if (top > ceiling - 215) continue;
+    const low = Math.min(face, face + PRINT_DEPTH * sign),
+      high = Math.max(face, face + PRINT_DEPTH * sign);
+    const mount = vertical ? rectangle(low, left, high, right) : rectangle(left, low, right, high);
+    const inTheWay = (s: StyledSolid): boolean => {
+      if (s.storey !== storey || s === bed || s.kind === "wall" || s.bottom > top + 60) return false;
+      if (s.top < bottom - 60 && !s.parts?.some((p) => p.top >= bottom - 60)) return false;
+      if (s.kind === "roof" && s.surfaces)
+        return s.surfaces.some((surface) => surface.material === "soffit" && under(surface.positions, mount, top + 60));
+      const out = s.footprint.map((p) => sign * (p[v] - face)),
+        span = s.footprint.map((p) => p[u]);
+      return Math.min(...out) < PRINT_DEPTH && Math.max(...out) > 0 && Math.min(...span) < right + 45 && Math.max(...span) > left - 45;
+    };
+    if (model.solids.some(inTheWay)) continue;
+    const line = face + sign * 2;
+    prints.push({
+      x: (vertical ? line : mid) / 1000,
+      y: (vertical ? mid : line) / 1000,
+      z: (bottom + top) / 2000,
+      w: width / 1000,
+      angle: facing(vertical, sign),
+      storey,
+      bed: bed.id
+    });
+  }
+  return prints;
+}
+
+/**
+ * Whether triangles come down to `height` or lower over an outline. A roof's own outline does not tell: it can run round
+ * the room, and its low eaves be metres away.
+ */
+function under(positions: readonly number[], outline: readonly Point[], height: number): boolean {
+  for (let j = 0; j < positions.length; j += 9) {
+    if (Math.min(positions[j + 2]!, positions[j + 5]!, positions[j + 8]!) > height) continue;
+    const triangle = [j, j + 3, j + 6].map((k): Point => ({ x: positions[k]!, y: positions[k + 1]! }));
+    if (area(clipConvex(triangle, outline)) > 0) return true;
+  }
+  return false;
+}
+
+/** How a picture turns to hang on a wall that looks to the `sign` side. */
+const facing = (vertical: boolean, sign: number): number => (vertical ? (sign * Math.PI) / 2 : sign === 1 ? Math.PI : 0);
+
+/** The prints over the beds, and up to three pictures in a row in each room with a dining table, on its longest wall clear of openings and tall furniture. */
 function galleryLayout(plan: SitePlan, model: StyledModel, rooms: ReadonlySet<PlacedRoom>): Artwork[] {
   const art: Artwork[] = [];
-  if (!rooms.size) return art;
   const runs = wallRuns(plan, model);
   for (const room of rooms) {
     let best: { run: WallRun; span: number; mid: number } | undefined;
@@ -431,12 +638,12 @@ function galleryLayout(plan: SitePlan, model: StyledModel, rooms: ReadonlySet<Pl
         y: (vertical ? u : v) / 1000,
         z: (floor + 1560) / 1000,
         w: 0.68,
-        angle: vertical ? (sign * Math.PI) / 2 : sign === 1 ? Math.PI : 0,
+        angle: facing(vertical, sign),
         storey
       });
     }
   }
-  return art;
+  return [...art, ...bedroomLayout(plan, model, runs)];
 }
 
 /** Each style's vase, turned about its middle: radius and height, metres. */
@@ -546,20 +753,20 @@ export function diningDecor(style: StyleName, lighting: LightingUniforms, decor:
   }
   const trim = mat("trim", deco ? gold : country ? "#845335" : ink, () => ({ metalness: deco ? 0.52 : 0.06, roughness: 0.38 }));
   const mount = mat("mat", cream);
-  for (const [index, { x, y, z, w, angle, storey }] of artwork.entries()) {
+  for (const [index, { x, y, z, w, angle, storey, bed }] of artwork.entries()) {
     const i = index % 3;
     const frame = new Group();
     frame.position.set(x, y, z);
     frame.rotation.z = angle;
     frame.userData["storey"] = storey;
     group.add(frame);
-    const h = w * 1.375;
+    const h = bed ? w / 2 : w * 1.375;
     put(frame, new BoxGeometry(w + 0.06, 0.043, h + 0.06), trim, 0, -0.023, 0);
     put(frame, new BoxGeometry(w + 0.018, 0.01, h + 0.018), mount, 0, -0.046, 0);
     const picture = put(
       frame,
       new PlaneGeometry(w, h),
-      mat(`art${i}`, "white", () => ({ map: print(style, i) })),
+      mat(`${bed ? "panorama" : "art"}${i}`, "white", () => ({ map: bed ? panorama(style, i) : print(style, i) })),
       0,
       -0.052,
       0

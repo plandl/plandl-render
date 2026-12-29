@@ -1,7 +1,7 @@
 import { StyledFrame, distance, rounded } from "./frame.js";
-import type { Furnished, StyledPart, StyleName } from "./types.js";
+import type { Furnished, Point, StyledMaterial, StyledPart, StyleName } from "./types.js";
 
-// Draws a desk or a vanity in each style, under the things that stand on it.
+// Draws a desk or a vanity in each style, and the desk's lamp, under and among the other things that stand on it.
 
 // Use the axes of each piece. This keeps the pedestal on its assigned end and leaves the exact knee space of narrow and
 // rotated desks.
@@ -103,6 +103,137 @@ function face(f: StyledFrame, style: StyleName, lo: number, hi: number, back = 0
   ];
 }
 
+// The scene packs a desk's lamp last, after the laptop, the stationery and the books, on the side a left-handed desk has
+// it. Things in another order are left alone.
+function styleLamp(items: readonly StyledPart[], style: StyleName): readonly StyledPart[] {
+  const [foot, post, arm, shade, lens] = items.slice(-5);
+  if (!foot || !post || !arm || !shade || !lens) return items;
+  const known =
+    foot.material === "dark" &&
+    foot.form?.shape === "round" &&
+    post.material === "metal" &&
+    post.form?.shape === "round" &&
+    arm.form?.shape === "loft" &&
+    shade.form?.shape === "round" &&
+    lens.material === "linen" &&
+    lens.top === shade.bottom &&
+    [foot, shade].every((p) => p.footprint.length > 0 && p.footprint.length % 2 === 0);
+  if (!known) return items;
+
+  const centre = ({ footprint }: StyledPart): Point => {
+    const a = footprint[0]!,
+      b = footprint[footprint.length / 2]!;
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  };
+  // Drawn along the line from its foot to its shade.
+  const base = centre(foot),
+    head = centre(shade);
+  const dx = head.x - base.x,
+    dy = head.y - base.y;
+  const reach = Math.hypot(dx, dy);
+  if (reach < 100) return items;
+  const side = { x: base.x - dy, y: base.y + dx };
+  const f = new StyledFrame([base, head, { x: head.x - dy, y: head.y + dx }, side], reach, reach, foot.bottom);
+  const parts = items.slice(0, -5);
+  const turn = (material: StyledMaterial, z0: number, z1: number, r: number, top = r, x = 0): StyledPart =>
+    f.ellipse(material, x, 0, r, r, z0, z1, { shape: "round", taper: top / r }, 24);
+  if (style === "modern") {
+    // Paired rods, pivot pins and a flat head with a strip of light let into it.
+    parts.push(turn("dark", 0, 12, 64, 61), turn("metal", 12, 45, 13));
+    const elbow = -34,
+      end = reach - 32;
+    for (const [a, b, z, h] of [
+      [0, elbow, 45, 247],
+      [elbow, end, 247, 385]
+    ] as const) {
+      const scale = 5 / Math.hypot(b - a, h - z);
+      const u = (h - z) * scale,
+        v = (a - b) * scale;
+      const ring = [
+        { a: a + u, z: z + v },
+        { a: b + u, z: h + v },
+        { a: b - u, z: h - v },
+        { a: a - u, z: z - v }
+      ];
+      for (const d of [-9, 9])
+        parts.push(
+          f.loft("dark", [
+            { d: d - 3, ring },
+            { d: d + 3, ring }
+          ])
+        );
+    }
+    for (const [x, z] of [
+      [0, 45],
+      [elbow, 247],
+      [end, 385]
+    ] as const)
+      parts.push(f.box("metal", x - 12, -15, x + 12, 15, z - 12, z + 12, { shape: "roller" }, true));
+    parts.push(
+      f.box("dark", end - 49, -25, reach + 55, 25, 366, 380, rounded(6)),
+      f.box("linen", end - 40, -18, reach + 46, 18, 364, 366, rounded(1))
+    );
+  } else if (style === "art-deco") {
+    // A brass yoke and a banker's shade, curved over and rolled in at both ends.
+    parts.push(
+      turn("metal", 0, 10, 64),
+      turn("dark", 10, 23, 61, 53),
+      turn("metal", 23, 33, 51, 26),
+      turn("metal", 33, 239, 10),
+      turn("metal", 37, 76, 21, 13),
+      turn("metal", 214, 242, 11, 17),
+      f.box("metal", -32, -7, reach + 32, 7, 240, 253, rounded(4))
+    );
+    for (const x of [-25, reach + 25])
+      parts.push(turn("metal", 247, 314, 6, 6, x), f.box("metal", x - 11, -11, x + 11, 11, 300, 322, { shape: "ellipsoid" }));
+    // The same place turned a quarter, so the shade's sections follow one another along the arm.
+    const across = new StyledFrame([base, f.at(0, -reach), f.at(reach, -reach), head], reach, reach, foot.bottom);
+    const section = (d: number, scale: number): { d: number; ring: { a: number; z: number }[] } => ({
+      d,
+      ring: Array.from({ length: 15 }, (_, i) => ({
+        a: 57 * scale * Math.cos((i * Math.PI) / 14),
+        z: 289 + 74 * scale * Math.sin((i * Math.PI) / 14)
+      }))
+    });
+    parts.push(
+      across.loft("lacquer", [section(-17, 0.82), section(-7, 1), section(reach + 7, 1), section(reach + 17, 0.82)]),
+      f.box("metal", -16, -57, reach + 16, 57, 285, 290, rounded(2)),
+      f.box("linen", -3, -51, reach + 3, 51, 283, 285, rounded(1)),
+      turn("metal", 176, 284, 1.6, 1.6, reach - 11),
+      turn("metal", 165, 178, 5, 5, reach - 11)
+    );
+  } else {
+    // A turned oak stand, a curved copper neck and a bound linen shade.
+    const x = reach - 9;
+    const knots = (
+      [
+        [0, 220],
+        [0, 324],
+        [18, 382],
+        [x * 0.62, 404],
+        [x, 389],
+        [x, 357]
+      ] as const
+    ).map(([a, h]) => ({ ...f.at(a, 0), z: foot.bottom + h }));
+    parts.push(
+      turn("wood", 0, 15, 64, 61),
+      turn("copper", 15, 20, 60),
+      turn("wood", 20, 42, 60, 24),
+      turn("wood", 42, 78, 24, 14),
+      turn("wood", 78, 193, 14, 11),
+      turn("wood", 193, 215, 11, 19),
+      turn("copper", 215, 231, 19, 14),
+      f.box("copper", -8, -7, x + 8, 7, 220, 412, { shape: "hose", knots, radius: 6 }),
+      turn("copper", 355, 376, 18, 13, x),
+      turn("copper", 351, 357, 33, 31, x),
+      turn("linen", 248, 351, 63, 32, x),
+      turn("copper", 243, 248, 64, 63, x),
+      turn("linen", 241, 243, 57, 57, x)
+    );
+  }
+  return parts;
+}
+
 export function deskParts(s: Furnished, style: StyleName): StyledPart[] {
   const [top, ...rest] = s.parts;
   if (!top || top.footprint.length !== 4) return s.parts;
@@ -126,5 +257,5 @@ export function deskParts(s: Furnished, style: StyleName): StyledPart[] {
       for (let j = 1; j < levels.length; j++) parts.push(...face(f, style, levels[j - 1]! + 2, levels[j]! - 2, d - 16));
     }
   }
-  return [...parts, ...things];
+  return [...parts, ...styleLamp(things, style)];
 }

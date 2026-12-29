@@ -125,3 +125,31 @@ test("a chimney smokes while a fireplace under it burns and is shown", () => {
   assert.equal(smoking(), 0);
   street.dispose();
 });
+
+test("the streets round a plot with a notch have their people and cars where the land is clear", () => {
+  const u = [
+    [0, 0],
+    [42000, 0],
+    [42000, 38000],
+    [30000, 38000],
+    [30000, 9000],
+    [12000, 9000],
+    [12000, 38000],
+    [0, 38000]
+  ];
+  const { plan, model } = styledSite(emptyPlot(u, { beyond: "road" }));
+  const plot = frontage(plan, model);
+  const lanes = streets(plot);
+  assert.equal(lanes.length, u.length);
+  for (const { left, right, half, index } of lanes) {
+    assert.ok(left <= right && left >= -half - 28 && right <= half + 28);
+    // The three sides of the notch share it, so none has the whole of its edge.
+    if (index >= 4 && index <= 6) assert.ok(right - left < 2 * half - 1);
+  }
+  const street = neighbourhood(plot, model, []);
+  const camera = above(model);
+  for (let now = 0; now < 1000; now += 100) street.update(camera, now, VIEW);
+  assert.ok(street.group.visible);
+  street.group.traverse(({ instanceMatrix }) => instanceMatrix && finite(instanceMatrix.array));
+  street.dispose();
+});

@@ -1,8 +1,11 @@
-// The streets along a plot: where each runs, the pavement and kerb, and the road with its markings.
+// The streets along a plot: where each runs, the pavement and kerb, the road with its markings, and the corners they turn.
 import {
   BoxGeometry,
+  BufferGeometry,
   CanvasTexture,
   Color,
+  DoubleSide,
+  Float32BufferAttribute,
   InstancedMesh,
   MathUtils,
   Matrix4,
@@ -15,16 +18,20 @@ import {
   Vector3
 } from "three";
 import type { ColorRepresentation } from "three";
-import type { Point, ResolvedGate, ResolvedPlotEdge } from "@plandl/core";
+import type { Point, ResolvedGate } from "@plandl/core";
+import { anticlockwise, clipConvex } from "@plandl/core/geometry";
 import type { SitePlan, StyledModel } from "../types.js";
-import type { Joint } from "./figures.js";
+import type { Joint, Triple } from "./figures.js";
+import { isStreet, neighbourhoodLayout, strip } from "./layout.js";
+import type { Land, LandEdge, Zone } from "./layout.js";
 
 /** An edge a street may run along, mm; `z` is the street's height, metres, when it is not the plot's. */
-export type StreetEdge = Pick<ResolvedPlotEdge, "index" | "start" | "end" | "length" | "inward" | "beyond"> & { z?: number };
+export type StreetEdge = LandEdge & { z?: number };
 
-/** The edges round a plot and its gates, as far as the streets go by them. */
+/** The edges round a plot and its gates, as far as the streets go by them. Without its corners, a road made up for a house on its own. */
 export interface Frontage {
   edges: readonly StreetEdge[];
+  points?: readonly Point[];
   gates?: readonly Pick<ResolvedGate, "edge" | "start" | "end">[];
 }
 
@@ -33,7 +40,9 @@ export interface Street {
   index: number;
   /** A road with cars, or else a footpath. */
   road: boolean;
-  /** Half the edge's length, and how far the street goes on either way. */
+  /** The street's land (layout.ts); none for a road made up for a house on its own. */
+  zone?: Zone;
+  /** Half the edge's length, and how far people and cars go on either way. */
   half: number;
   left: number;
   right: number;
@@ -42,41 +51,35 @@ export interface Street {
   gates: [number, number][];
 }
 
+/** How far a road made up for a house on its own goes on past either end of it, metres. */
+const MADE_UP = 28;
+
+const isLand = (plot: Frontage): plot is Frontage & Land => plot.points !== undefined;
+
 // In this frame +X follows the kerb, +Y points into the property. Centring
 // at the edge midpoint keeps the two lanes consistent even after mirroring.
 export function streets(plot: Frontage | undefined): Street[] {
-  const edges = plot?.edges ?? [];
-  const paths = edges.filter((e) => e.beyond === "ROAD" || e.beyond === "FOOTPATH");
-  return paths.map(({ start, end, inward, length, beyond, index, z = 0 }) => {
+  if (!plot) return [];
+  const layout = isLand(plot) ? neighbourhoodLayout(plot) : undefined;
+  return plot.edges.filter(isStreet).map(({ start, end, inward, length, beyond, index, z = 0 }) => {
     const angle = Math.atan2(-inward.x, inward.y);
     const frame = new Matrix4().makeRotationZ(angle);
     frame.setPosition((start.x + end.x) / 2000, (start.y + end.y) / 2000, z);
     const inverse = frame.clone().invert();
-    const local = (p: Point): Vector3 => new Vector3(p.x / 1000, p.y / 1000, 0).applyMatrix4(inverse);
-    const road = beyond === "ROAD";
+    const local = (p: Point): number => new Vector3(p.x / 1000, p.y / 1000, 0).applyMatrix4(inverse).x;
     const half = length / 2000;
-    // Continue the scene past the lot so people enter from out of shot.
-    // Stop at adjoining streets and never extend back across a concave lot.
-    const clear = edges.every((e) => local(e.start).y >= -0.001);
-    function extent(sign: number): number {
-      const corner = paths.some(
-        (e) =>
-          e.index !== index &&
-          [e.start, e.end].some((p) => {
-            const v = local(p);
-            return Math.abs(v.x - sign * half) < 0.001 && Math.abs(v.y) < 0.001;
-          })
-      );
-      return half + (clear && !corner ? (road ? 28 : 15) : 0);
-    }
-    const gates = (plot?.gates ?? [])
+    const zone = layout?.get(index);
+    // The zone is measured from the edge's first corner, which is at either end of the frame.
+    const direction = local(start) < 0 ? 1 : -1;
+    const reach = zone?.clear.map((u) => direction * (u / 1000 - half)) ?? [-half - MADE_UP, half + MADE_UP];
+    const gates = (plot.gates ?? [])
       .filter((g) => g.edge === index)
       .map((g): [number, number] => {
-        const a = local(g.start).x;
-        const b = local(g.end).x;
+        const a = local(g.start);
+        const b = local(g.end);
         return [Math.min(a, b), Math.max(a, b)];
       });
-    return { index, road, half, frame, gates, left: -extent(-1), right: extent(1) };
+    return { index, road: beyond === "ROAD", half, frame, gates, ...(zone ? { zone } : {}), left: Math.min(...reach), right: Math.max(...reach) };
   });
 }
 
@@ -104,14 +107,14 @@ export function passage(actor: Joint, left: number, right: number, direction: nu
 
 /** A street's paving, and its road under fresh snow or clear of it. */
 export interface StreetSurface {
-  mesh: InstancedMesh;
+  mesh: Mesh;
   snowstorm(active: boolean): void;
 }
 
 // Paint the asphalt and lines on the same surface. Mipmaps average thin
 // stripes at flyover distances instead of letting the depth test pick a
 // different colour each frame. One repeat is four metres of roadway.
-function roadDeck(length: number): { deck: Mesh; snowstorm(active: boolean): void } {
+function roadDeck(length: number, geometry: BufferGeometry = new PlaneGeometry(length, 6)): { deck: Mesh; snowstorm(active: boolean): void } {
   const canvas = document.createElement("canvas");
   canvas.width = 256;
   canvas.height = 384;
@@ -128,7 +131,7 @@ function roadDeck(length: number): { deck: Mesh; snowstorm(active: boolean): voi
   map.wrapS = RepeatWrapping;
   map.repeat.x = length / 4;
   map.anisotropy = 4;
-  const deck = new Mesh(new PlaneGeometry(length, 6), new MeshStandardMaterial({ map, roughness: 0.95 }));
+  const deck = new Mesh(geometry, new MeshStandardMaterial({ map, roughness: 0.95 }));
   deck.receiveShadow = true;
   // Soft tyre tracks are all that stays visible through fresh road snow.
   // Restore the exact dry markings without allocating another GPU texture.
@@ -158,14 +161,72 @@ function roadDeck(length: number): { deck: Mesh; snowstorm(active: boolean): voi
 
 const SLABS = [0xc9c5ba, 0xc4bfb5, 0xcec9bd];
 
+/** Triangles with one more attribute, `size` numbers a corner. */
+function triangles(positions: number[], name: "color" | "uv", values: number[], size: number): BufferGeometry {
+  const geometry = new BufferGeometry();
+  geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
+  geometry.setAttribute(name, new Float32BufferAttribute(values, size));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+// On a clipped run, intersect each paving course and the carriageway
+// with the same finite allocation. World-space UVs keep the road paint
+// and tyre tracks continuous across the resulting triangles.
+function clippedSurface({ edge, start, end, pieces }: Zone, { road, frame }: Street): StreetSurface {
+  const paving: number[] = [];
+  const colors: number[] = [];
+  const lane: number[] = [];
+  const uv: number[] = [];
+  const inverse = frame.clone().invert();
+  const length = (end - start) / 1000;
+  /** A course from `near` to `far` out from the edge, mm: the carriageway when it has no colour. */
+  function band(near: number, far: number, z: number, paint?: ColorRepresentation): void {
+    const outline = strip(edge, start, end, near, far);
+    const c = paint === undefined ? undefined : new Color(paint);
+    for (const piece of pieces) {
+      const ring = anticlockwise(clipConvex(piece, outline));
+      for (let i = 2; i < ring.length; i++) {
+        for (const p of [ring[0]!, ring[i - 1]!, ring[i]!]) {
+          const x = p.x / 1000;
+          const y = p.y / 1000;
+          if (c) {
+            paving.push(x, y, z);
+            colors.push(c.r, c.g, c.b);
+          } else {
+            const local = new Vector3(x, y, 0).applyMatrix4(inverse);
+            lane.push(x, y, z);
+            uv.push((local.x + length / 2) / length, (local.y + 8.5) / 6);
+          }
+        }
+      }
+    }
+  }
+  band(0, road ? 2320 : 2820, grade, 0xc9c5ba);
+  band(road ? 2320 : 2820, road ? 2500 : 3000, grade + 0.022, 0xdad6ca);
+  if (road) {
+    band(2500, 8500, asphalt);
+    band(8500, 8700, grade + 0.022, 0xc9c4b9);
+    band(8700, 10400, grade, 0xbcb8ad);
+  }
+  const mesh = new Mesh(triangles(paving, "color", colors, 3), new MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }));
+  mesh.receiveShadow = true;
+  if (!lane.length) return { mesh, snowstorm: () => {} };
+  const { deck, snowstorm } = roadDeck(length, triangles(lane, "uv", uv, 2));
+  mesh.add(deck);
+  return { mesh, snowstorm };
+}
+
 // One static batch for paving and kerbs. Driveway crossovers get a flush kerb.
-export function surface({ road, left, right, gates, frame, half }: Street): StreetSurface {
+export function surface(street: Street): StreetSurface {
+  const { road, left, right, gates, frame, half, zone } = street;
+  if (zone?.clipped) return clippedSurface(zone, street);
   const items: [Matrix4, Color][] = [];
   const part = new Object3D();
-  // A plain continuation takes the vanishing point beyond the busy part
-  // of the street. At a corner, the surface stops with its route.
-  const start = road && left < -half ? left - 125 : left;
-  const end = road && right > half ? right + 125 : right;
+  // The road made up for a house on its own takes its vanishing point beyond
+  // the busy part. A plot's road stops where its land does.
+  const start = !zone && road && left < -half ? left - 125 : left;
+  const end = !zone && road && right > half ? right + 125 : right;
   const length = end - start;
   const mid = (start + end) / 2;
   function slab(x: number, d: number, top: number, w: number, b: number, h: number, color: ColorRepresentation): void {
@@ -227,4 +288,60 @@ export function frontage(plan: SitePlan, model: StyledModel): Frontage | undefin
       }
     ]
   };
+}
+
+/**
+ * Two streets' outer corner: the same kerbs, pavement and carriageway carried round the arc from one straight run to the
+ * other, for a plot wound either way. None where the plot turns inwards or one of the edges has no street.
+ */
+export function streetCorner(edge: LandEdge, next: LandEdge): Mesh | undefined {
+  if (!isStreet(edge) || !isStreet(next)) return undefined;
+  const a = edge.inward;
+  const b = next.inward;
+  const turn = Math.atan2(a.x * b.y - a.y * b.x, a.x * b.x + a.y * b.y);
+  if (Math.abs(turn) < 0.001 || (next.end.x - edge.end.x) * a.x + (next.end.y - edge.end.y) * a.y <= 0) return undefined;
+  const start = Math.atan2(-a.y, -a.x);
+  const steps = Math.ceil(18 * Math.abs(turn));
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const point = (r: number, z: number, t: number): Triple => [r * Math.cos(start + turn * t), r * Math.sin(start + turn * t), z];
+  /** A course between two radii, or a kerb's upright face where they are the same. */
+  function course(from: number, to: number, z: number, paint: ColorRepresentation, bottom = z, first = 0, last = steps): void {
+    const c = new Color(paint);
+    for (let i = first; i < last; i++) {
+      const A = point(from, bottom, i / steps);
+      const B = point(to, z, i / steps);
+      const C = point(to, z, (i + 1) / steps);
+      const D = point(from, bottom, (i + 1) / steps);
+      for (const p of turn > 0 ? [A, B, C, A, C, D] : [A, C, B, A, D, C]) {
+        positions.push(...p);
+        colors.push(c.r, c.g, c.b);
+      }
+    }
+  }
+  if (edge.beyond === "ROAD" && next.beyond === "ROAD") {
+    course(0, 2.32, grade, 0xc9c5ba);
+    course(2.32, 2.5, grade + 0.022, 0xdad6ca);
+    course(2.5, 2.5, asphalt, 0xdad6ca, grade + 0.022);
+    course(2.5, 8.5, asphalt, 0x51565a);
+    course(8.5, 8.5, grade + 0.022, 0xc9c4b9, asphalt);
+    course(8.5, 8.7, grade + 0.022, 0xc9c4b9);
+    course(8.7, 10.4, grade, 0xbcb8ad);
+    course(10.4, 10.4, -0.3, 0xbcb8ad, grade);
+    const line = asphalt + 0.006;
+    for (let i = 2; i < steps; i += 13) course(5.45, 5.55, line, 0xeae6cc, line, i, Math.min(i + 6, steps));
+  } else {
+    // A footpath joins the near pavement, never the traffic lanes.
+    const end = edge.beyond === next.beyond ? 3 : pavement;
+    course(0, end, grade, 0xc9c5ba);
+    course(end, end, -0.3, 0xbcb8ad, grade);
+  }
+  const mesh = new Mesh(
+    triangles(positions, "color", colors, 3),
+    new MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: DoubleSide })
+  );
+  mesh.position.set(edge.end.x / 1000, edge.end.y / 1000, 0);
+  mesh.receiveShadow = true;
+  mesh.name = "Street corner";
+  return mesh;
 }

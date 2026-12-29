@@ -174,12 +174,10 @@ export interface SunPanel {
    * plan and redraws. */
   setNorth: (degrees: number) => void;
   /**
-   * Fixes north where a plot says it is (degrees clockwise from the top of the drawing): the land is on the compass, so
-   * north cannot be moved and is not remembered. Undefined frees it again, at the north remembered for the plan.
+   * Starts north where a plot says it is (degrees clockwise from the top of the drawing), until the reader moves it, which
+   * is not remembered for a plot. Undefined for a plan without one, which starts at the north remembered for it.
    */
-  fixNorth: (degrees: number | undefined) => void;
-  /** Whether a plot fixes north. */
-  northFixed: () => boolean;
+  startNorth: (degrees: number | undefined) => void;
   /** Whether the reader, or a link, chose the day, the time or the weather: it then lights the model with the strip shut. */
   chosen: () => boolean;
   /** Offers the weather, or not where nothing shows it. */
@@ -204,8 +202,10 @@ export interface SunPanel {
 export function createSunPanel(changed: (state: SunState) => void, planKey?: string): SunPanel {
   const place = rememberedPlace();
   let north = rememberedNorth(planKey);
-  /** North as the plot fixes it, if it does. */
-  let fixed: number | undefined;
+  /** North as the plot has it, if it does, and as the reader moved it since. */
+  let plotNorth: number | undefined;
+  let chosenNorth: number | undefined;
+  const northNow = (): number => chosenNorth ?? plotNorth ?? rememberedNorth(planKey);
   // The panel opens on the March equinox at 14:00: the sun is high enough to light the floor through windows that face
   // it, in either hemisphere. (Today's date left many plans unlit in winter, when the sun is low.)
   let day = EQUINOX;
@@ -297,7 +297,6 @@ export function createSunPanel(changed: (state: SunState) => void, planKey?: str
   const northLabel = labelled("North", northInput, northNumber, degreeSign);
   northLabel.className = "plandl-sun-north-row";
   northLabel.title = NORTH_TITLE;
-  const northName = northLabel.firstElementChild!;
   const zone = document.createElement("p");
   zone.className = "plandl-sun-zone";
   placePop.body.append(labelled("Place", city), coordinates, northLabel, zone);
@@ -522,11 +521,10 @@ export function createSunPanel(changed: (state: SunState) => void, planKey?: str
     });
   }
   const setNorth = (degrees: number): void => {
-    if (fixed !== undefined) return;
     const whole = Math.round(normalizeDegrees(degrees)) % 360;
     if (whole === north) return;
-    north = whole;
-    rememberNorth(planKey, north);
+    north = chosenNorth = whole;
+    if (plotNorth === undefined) rememberNorth(planKey, north);
     update();
   };
   // Another plan's panel, or another tab, may have changed the place, or this plan's north, since the panel was built.
@@ -535,7 +533,8 @@ export function createSunPanel(changed: (state: SunState) => void, planKey?: str
     city.value = CITIES.some((entry) => entry.name === saved.city) ? saved.city : CUSTOM;
     latitude.value = String(saved.latitude);
     longitude.value = String(saved.longitude);
-    north = fixed ?? rememberedNorth(planKey);
+    if (plotNorth === undefined) chosenNorth = undefined;
+    north = northNow();
     findLight();
     show();
   };
@@ -571,29 +570,25 @@ export function createSunPanel(changed: (state: SunState) => void, planKey?: str
     minutes = Math.max(0, Math.min(1439, view.minutes));
     timeChosen = true;
     chosen = true;
-    north = fixed ?? Math.round(normalizeDegrees(view.north)) % 360;
+    north = chosenNorth = Math.round(normalizeDegrees(view.north)) % 360;
     findLight();
     update();
   };
 
   findLight();
   show();
-  const fixNorth = (degrees: number | undefined): void => {
-    const whole = degrees === undefined ? undefined : Math.round(normalizeDegrees(degrees)) % 360;
-    if (whole === fixed) return;
-    fixed = whole;
-    north = fixed ?? rememberedNorth(planKey);
-    northInput.disabled = northNumber.disabled = fixed !== undefined;
-    northLabel.title = fixed !== undefined ? `This plot fixes north at ${fixed}°` : NORTH_TITLE;
-    northName.textContent = fixed !== undefined ? "North, fixed by the plot" : "North";
+  const startNorth = (degrees: number | undefined): void => {
+    plotNorth = degrees === undefined ? undefined : Math.round(normalizeDegrees(degrees)) % 360;
+    const next = northNow();
+    if (next === north) return;
+    north = next;
     update();
   };
   return {
     element,
     state,
     setNorth,
-    fixNorth,
-    northFixed: () => fixed !== undefined,
+    startNorth,
     chosen: () => chosen,
     offerWeather: (offered) => {
       if (weatherInput.hidden !== offered) return;

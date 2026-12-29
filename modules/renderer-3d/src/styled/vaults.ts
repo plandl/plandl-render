@@ -29,6 +29,7 @@ interface Slope {
 }
 interface Patch extends Slope {
   room: string;
+  attic?: true;
 }
 
 /**
@@ -56,6 +57,8 @@ const LAYER_MATERIALS: ReadonlyArray<[Layer, StyledMaterial]> = [
 
 /** How far the ceiling hangs under the roof's underside. */
 const LINING_DEPTH = 85;
+/** The widest pane, mm. */
+const NARROW = 1550;
 
 const other = (u: Axis): Axis => (u === "x" ? "y" : "x");
 const pointOn = (u: Axis, along: number, across: number): Point => (u === "x" ? { x: along, y: across } : { x: across, y: along });
@@ -68,7 +71,8 @@ function triangles({ positions }: StyledSurface): Triangle[] {
   return out;
 }
 
-function plane(triangle: Triangle): Slope | undefined {
+/** The plane of a triangle, `depth` under it. */
+function plane(triangle: Triangle, depth = LINING_DEPTH): Slope | undefined {
   const [a, b, c] = triangle;
   const x = b.x - a.x,
     y = b.y - a.y,
@@ -78,7 +82,7 @@ function plane(triangle: Triangle): Slope | undefined {
   if (Math.abs(det) < 1) return undefined;
   const dx = ((b.z - a.z) * v - (c.z - a.z) * y) / det;
   const dy = ((c.z - a.z) * x - (b.z - a.z) * u) / det;
-  return { outline: anticlockwise(triangle), height: (p) => a.z + dx * (p.x - a.x) + dy * (p.y - a.y) - LINING_DEPTH };
+  return { outline: anticlockwise(triangle), height: (p) => a.z + dx * (p.x - a.x) + dy * (p.y - a.y) - depth };
 }
 
 function contains(polygon: readonly Point[], p: Point): boolean {
@@ -179,17 +183,29 @@ function gableLights(
   if (!front.length || !back.length) return;
   const x0 = Math.min(opening.start[u], opening.end[u]),
     x1 = Math.max(opening.start[u], opening.end[u]);
-  const sill = eave + 100,
-    low = sill + 300;
+  const sill = eave + 60,
+    low = sill + (x1 - x0 <= NARROW ? 155 : 300);
   const head = (x: number): number => Math.min(...[front, back].map((panels) => Math.max(...panels.map((g) => levelAt(g.profile, x))))) - 140;
-  // A bar stands at each peak, so every pane is flat with a straight sloping head.
+  // A bar stands at each peak, so every pane has a straight sloping head.
   const peaks = front.flatMap((g) => g.profile.map((p) => p.x)).filter((x) => x > x0 + 1 && x < x1 - 1);
   const cuts = [x0, x1, ...peaks].sort((a, b) => a - b);
+  // A narrow window under the ridge has one pane with a pointed head instead.
+  const peak = cuts[1]!;
+  const ends = [head(x0 + 12), head(x1 - 12)];
+  const peaked =
+    cuts.length === 3 &&
+    x1 - x0 <= NARROW &&
+    head(peak) - sill <= NARROW &&
+    peak - x0 > 100 &&
+    x1 - peak > 100 &&
+    head(peak) > Math.max(...ends) &&
+    Math.min(...ends) >= sill + 300;
+  if (peaked) cuts.splice(1, 1);
   const project = (p: Point, d: number): Corner => back[0]!.point(p, d * sign);
   for (let j = 1; j < cuts.length; j += 1) {
     const from = cuts[j - 1]!,
       length = cuts[j]! - from;
-    const count = Math.ceil(length / 1550);
+    const count = Math.ceil(length / NARROW);
     for (let k = 0; k < count; k += 1) {
       let a = from + (length * k) / count + 12,
         b = from + (length * (k + 1)) / count - 12;
@@ -198,21 +214,22 @@ function gableLights(
       if (!Number.isFinite(za + zb) || Math.max(za, zb) < low) continue;
       if (za < low) a += ((b - a) * (low - za)) / (zb - za);
       if (zb < low) b -= ((b - a) * (low - zb)) / (za - zb);
-      if (b - a < 380) continue;
+      if (b - a < 380 || Math.max(head(a), head(b), head((a + b) / 2)) <= sill + 300) continue;
       // None where a roof over part of the house, or a step in the wall, breaks into it.
       if (Array.from({ length: 5 }, (_, i) => head(a + ((b - a) * i) / 4)).some((z) => z < low - 1)) continue;
-      const outline = (d: number): [Point, Point, Point, Point] => [
+      const outline = (d: number): Point[] => [
         { x: a + d, y: sill + d },
         { x: b - d, y: sill + d },
         { x: b - d, y: head(b - d) - d },
+        ...(peaked ? [{ x: peak, y: head(peak) - d }] : []),
         { x: a + d, y: head(a + d) - d }
       ];
       const hole = outline(0),
         glass = outline(54);
       for (const g of [...front, ...back]) g.pieces = cut(g.pieces, hole);
       const mid = depth * 0.48;
-      for (let i = 0; i < 4; i += 1) {
-        const next = (i + 1) % 4;
+      for (let i = 0; i < hole.length; i += 1) {
+        const next = (i + 1) % hole.length;
         const h = hole[i]!,
           t = hole[next]!,
           r = glass[i]!,
@@ -231,7 +248,7 @@ function gableLights(
         glass.map((p) => project(p, mid)),
         true
       );
-      windows.push({ room: opening.room, base: sill, top: Math.max(hole[2].y, hole[3].y), width: b - a, centre: pointOn(u, (a + b) / 2, line) });
+      windows.push({ room: opening.room, base: sill, top: Math.max(...hole.map((p) => p.y)), width: b - a, centre: pointOn(u, (a + b) / 2, line) });
     }
   }
 }
@@ -249,7 +266,7 @@ function addVault(
   const slopes = roofSurfaces
     .filter((f) => f.material === "soffit")
     .flatMap(triangles)
-    .map(plane)
+    .map((triangle) => plane(triangle))
     .filter((slope) => slope !== undefined);
   const front: Panel[] = [],
     back: Panel[] = [];
@@ -348,20 +365,64 @@ function addVault(
           true
         );
   }
-  // The model keeps numbers, not functions, so it can be copied to a worker.
-  for (const { room, outline, height } of patches) {
-    const { x, y } = outline[0]!;
-    const z = height({ x, y });
-    vaults.push({ room, outline, x, y, z, dx: height({ x: x + 1, y }) - z, dy: height({ x, y: y + 1 }) - z });
-  }
+  vaults.push(...patches.map(vaultOf));
   const surfaces = roofSurfaces.filter((f) => f.material !== "outer-wall");
   for (const [layer, material] of LAYER_MATERIALS) if (buffers[layer].length) surfaces.push({ material, positions: buffers[layer], vault: true });
   return { regions, solid: { ...roof, surfaces } };
 }
 
+/** A patch as the model keeps it: numbers, not functions, so it can be copied to a worker. */
+function vaultOf({ room, outline, height, attic }: Patch): Vault {
+  const { x, y } = outline[0]!;
+  const z = height({ x, y });
+  return { room, ...(attic ? { attic } : {}), outline, x, y, z, dx: height({ x: x + 1, y }) - z, dy: height({ x, y: y + 1 }) - z };
+}
+
+/**
+ * An attic's roof as it is drawn: its underside plastered inside the rooms and boarded outside them, cut at their walls
+ * so the two never lie in one plane. The whole underside stays in `surfaces` for what is asked of the roof.
+ */
+function atticSurfaces(surfaces: readonly StyledSurface[], rooms: ReadonlyArray<{ room: string; polygon: Point[] }>, vaults: Vault[]): StyledSurface[] {
+  return surfaces.flatMap((face): StyledSurface[] => {
+    if (face.material !== "soffit") return [face];
+    const ceiling: number[] = [],
+      eaves: number[] = [],
+      uvs: number[] = [];
+    for (const [index, triangle] of triangles(face).entries()) {
+      const slope = plane(triangle, 0);
+      if (!slope) continue;
+      const corners = (outline: readonly Point[]): Corner[] =>
+        anticlockwise(outline)
+          .reverse()
+          .map((p): Corner => [p.x, p.y, slope.height(p)]);
+      let exposed = [slope.outline];
+      for (const { room, polygon } of rooms) {
+        const outline = clipConvex(slope.outline, polygon);
+        if (area(outline) < 0.01) continue;
+        vaults.push(vaultOf({ room, outline, height: slope.height, attic: true }));
+        fan(ceiling, corners(outline));
+        exposed = cut(exposed, polygon);
+      }
+      // The boards keep their grain where they are cut.
+      const grain = face.uvs && [0, 1].map((axis) => plane(triangle.map((p, i) => ({ ...p, z: face.uvs![index * 6 + i * 2 + axis]! })) as Triangle, 0)!);
+      for (const part of exposed) {
+        const points = corners(part);
+        fan(eaves, points);
+        if (!grain) continue;
+        const at = points.map(([x, y]) => grain.map((g) => g.height({ x, y })));
+        for (let i = 1; i + 1 < at.length; i += 1) uvs.push(...at[0]!, ...at[i]!, ...at[i + 1]!);
+      }
+    }
+    if (!ceiling.length) return [face];
+    const drawn: StyledSurface[] = [{ material: "ceiling", positions: ceiling, vault: true }];
+    if (eaves.length) drawn.push({ ...face, positions: eaves, ...(face.uvs ? { uvs } : {}) });
+    return drawn;
+  });
+}
+
 /**
  * The model with the living rooms of single-storey buildings opened to a gabled roof over them, and the rooms merged
- * with them. The same model when there are none. The plan and what a walker bumps into stay as they are.
+ * with them, and with attics plastered under their roof. The same model when there are none. The plan and what a walker bumps into stay as they are.
  */
 export function vaultedRooms(model: StyledModel, plan: SitePlan): StyledModel {
   const vaults: Vault[] = [];
@@ -370,6 +431,25 @@ export function vaultedRooms(model: StyledModel, plan: SitePlan): StyledModel {
   const cuts: Array<{ prefix: string; storey: number; regions: Point[][] }> = [];
   const buildings = plan.plans?.length ? plan.plans.map((placed) => ({ plan: placed.plan, prefix: `${placed.name}/` })) : [{ plan, prefix: "" }];
   for (const { plan: p, prefix } of buildings) {
+    const attic = p.roofs?.find((r) => r.kneeWall !== undefined);
+    if (attic) {
+      // PlanDL has cut the attic's walls to the roof already.
+      const indoor = (q: SitePlan): PlacedRoom[] => [...q.rooms, ...(q.voids ?? []), ...(q.stairs ?? []).filter((s) => !s.stair?.outside)];
+      const names = new Set(
+        indoor(p)
+          .filter((r) => r.storey === attic.storey)
+          .map((r) => prefix + r.name)
+      );
+      const inside = indoor(plan)
+        .filter((r) => names.has(r.name))
+        .map((r) => ({ polygon: spaceOutline(r), room: r.name, level: r.levelIndex ?? model.storeys.findIndex((s) => s.name === r.storey) }));
+      for (const roof of model.solids) {
+        if (!roof.surfaces || !roof.id.startsWith(`${prefix}roof:`)) continue;
+        const rooms = inside.filter((r) => r.level === roof.storey);
+        if (rooms.length) replace.set(roof, { ...roof, displaySurfaces: atticSurfaces(roof.surfaces, rooms, vaults) });
+      }
+      continue;
+    }
     if ((p.storeys?.length ?? 1) > 1 || !p.roofs?.some((r) => r.type === "GABLE" || r.gables?.length)) continue;
     const inside = plan.rooms.filter((r) => (r.prefix ?? "") === prefix);
     const living = inside.filter((r) => r.roomType === "LIVING");
@@ -383,7 +463,7 @@ export function vaultedRooms(model: StyledModel, plan: SitePlan): StyledModel {
       cuts.push({ prefix, storey: roof.storey, regions: vault.regions });
     }
   }
-  if (!cuts.length) return model;
+  if (!replace.size) return model;
   const solids = model.solids.flatMap((s): StyledSolid[] => {
     const replaced = replace.get(s);
     if (replaced) return [replaced];

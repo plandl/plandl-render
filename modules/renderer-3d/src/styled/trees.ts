@@ -21,7 +21,8 @@ import { treeType } from "@plandl/core/geometry";
 import type { FestiveString } from "../scene.js";
 import type { Season } from "../season.js";
 import { blossomSpray, canopy } from "./foliage.js";
-import type { SitePlan, StyledModel, StyleName, TreeSpec } from "./types.js";
+import { dropsLeaves } from "./tree-regions.js";
+import type { SitePlan, StyledModel, StyleName, TreeKind, TreeSpec } from "./types.js";
 
 /** What the garden and the land round it are built as: a group to add to the scene, and to take down again. */
 export interface Scenery {
@@ -126,7 +127,10 @@ function bulb(bulbs: number[], stem: Object3D, t: number, angle: number): void {
   bulbs.push(p.x * 1000, p.y * 1000, p.z * 1000);
 }
 
-function leafColour(type: TreeSpec["type"], style: StyleName): number {
+function leafColour(type: TreeKind, style: StyleName): number {
+  if (type === "CYPRESS") return 0x274734;
+  if (type === "PINE") return 0x607b3c;
+  if (type === "EVERGREEN") return 0x387844;
   if (type === "CONIFER") return 0x38604c;
   if (type === "PALM") return 0x659140;
   if (type === "BIRCH") return 0x94b858;
@@ -134,7 +138,27 @@ function leafColour(type: TreeSpec["type"], style: StyleName): number {
   return style === "country" ? 0x7b993f : style === "modern" ? 0x578247 : 0x417354;
 }
 
-type Batch = "wood" | "needles" | "fronds" | "leaves" | "blossoms";
+type Batch = "wood" | "needles" | "fronds" | "evergreen" | "leaves" | "blossoms";
+
+/** How far the branch `t` up a crown, 0 to 1, reaches, as a share of the crown's radius: the kind's silhouette. */
+function crownReach(type: TreeKind, t: number): number {
+  const arch = Math.sqrt(1 - (2 * t - 1) ** 2);
+  if (type === "CYPRESS") return 0.43 * arch ** 0.65;
+  if (type === "PINE") return Math.sqrt(1 - t);
+  if (type === "BIRCH") return 0.72 * arch;
+  if (type === "CONIFER") return (1 - t) * 0.97;
+  if (type === "PALM") return 1 - 0.66 * t;
+  return arch * (type === "FRUIT" ? 0.96 : 0.83);
+}
+
+/** How long a spray of leaves is on a branch `t` up a crown of radius `r` and height `depth`. */
+function spraySize(type: TreeKind, t: number, r: number, depth: number): number {
+  if (type === "CYPRESS") return r * 0.35 * (1 - t * 0.55);
+  if (type === "PINE") return r * 0.54;
+  if (type === "CONIFER") return Math.min(r * 0.8, depth * 0.2) * (1 - t * 0.69);
+  if (type === "PALM") return r * 0.43;
+  return Math.min(r * 0.55, depth * 0.37);
+}
 
 /**
  * The trees given, in a style's greens. Without a context they are the plan's own; `plot` is for those round a plot,
@@ -145,8 +169,8 @@ export function grove(trees: readonly TreeSpec[], style: StyleName, context?: "p
   const group = new Group();
   const batches = new Map<Batch, [Matrix4, Color][]>();
   const dummy = new Object3D();
-  const leafTypes: TreeSpec["type"][] = [];
-  const flowerTypes: TreeSpec["type"][] = [];
+  const leafTypes: TreeKind[] = [];
+  const flowerTypes: TreeKind[] = [];
   const updates: ((season: Season) => void)[] = [];
   const lights: FestiveString[] = [];
   function add(key: Batch, p: Vector3, q: Vector3, w: number, h: number, color: ColorRepresentation, roll = 0): void {
@@ -164,7 +188,10 @@ export function grove(trees: readonly TreeSpec[], style: StyleName, context?: "p
     let seed = Math.round(x * 99991 + y * 3347 + h * 359);
     const rand = (): number => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
     const birch = type === "BIRCH";
-    const pine = type === "CONIFER";
+    const cypress = type === "CYPRESS";
+    // A pine of the coast, bare below and spread like an umbrella on top.
+    const umbrella = type === "PINE";
+    const pine = type === "CONIFER" || cypress || umbrella;
     const palm = type === "PALM";
     const bark = birch ? 0xded9c8 : palm ? 0x937054 : 0x604935;
     const green = leafColour(type, style);
@@ -190,9 +217,13 @@ export function grove(trees: readonly TreeSpec[], style: StyleName, context?: "p
     for (let i = 0; i < n; i++) {
       const t = i / n;
       const a = i * 2.4 + rand() * 0.48;
-      const reach = pine ? (1 - t) * 0.97 : palm ? 1 - 0.66 * t : Math.sqrt(1 - (2 * t - 1) ** 2) * 0.83;
+      const reach = crownReach(type, t);
       const origin = at(0, 0, base + depth * (palm ? 0.42 : pine ? t : t * 0.74));
-      const tip = at(a, r * reach * (0.74 + rand() * 0.24), base + depth * (pine ? t * 0.92 : palm ? 0.1 + t * 0.85 : 0.14 + t * 0.69));
+      const tip = at(
+        a,
+        r * reach * (0.74 + rand() * 0.24),
+        base + depth * (umbrella ? 0.64 + t * 0.3 : pine ? t * 0.92 : palm ? 0.1 + t * 0.85 : 0.14 + t * 0.69)
+      );
       const elbow = origin.clone().lerp(tip, 0.48);
       elbow.z += (palm ? 0.31 : pine ? -0.025 : 0.045) * depth;
       stem(origin, elbow, thick * (pine ? 0.18 : 0.34));
@@ -204,8 +235,10 @@ export function grove(trees: readonly TreeSpec[], style: StyleName, context?: "p
       const count = pine ? 9 : palm ? 10 : context ? 8 : 24;
       for (let j = 0; j < count; j++) {
         const b = a + rand() * 2.6 - 1.3;
-        const start = elbow.clone().lerp(tip, j / count);
-        const size = pine ? Math.min(r * 0.8, depth * 0.2) * (1 - t * 0.69) : palm ? r * 0.27 : Math.min(r * 0.55, depth * 0.37);
+        const k = j / count;
+        // A palm's leaflets grow all along the frond, the others' leaves on its outer half.
+        const start = !palm ? elbow.clone().lerp(tip, k) : k < 0.4 ? origin.clone().lerp(elbow, k / 0.4) : elbow.clone().lerp(tip, (k - 0.4) / 0.6);
+        const size = spraySize(type, t, r, depth);
         const rise = pine ? 0.65 : palm ? -0.28 : rand() * 1.85 - 0.45;
         const end = start.clone().add(new Vector3(Math.cos(b), Math.sin(b), rise).multiplyScalar(size * (0.45 + 0.55 * rand())));
         const radial = Math.hypot(end.x - x, end.y - y);
@@ -217,8 +250,16 @@ export function grove(trees: readonly TreeSpec[], style: StyleName, context?: "p
         if (j % 4 === 0 && !pine && !palm) stem(start, end, thick * 0.079);
         const tint = new Color(green).multiplyScalar((0.65 + rand() * 0.63) * (0.75 + t * 0.5));
         const roll = rand() * Math.PI;
-        add(pine ? "needles" : palm ? "fronds" : "leaves", start, end, size * (context ? 1.2 : 0.83), 1, tint, roll);
-        if (!pine && !palm) leafTypes.push(type);
+        add(
+          pine ? "needles" : palm ? "fronds" : type === "EVERGREEN" ? "evergreen" : "leaves",
+          start,
+          end,
+          size * (context ? 1.2 : 0.83),
+          1,
+          tint,
+          roll
+        );
+        if (dropsLeaves(type)) leafTypes.push(type);
         // The plan's own fruit trees already carry PlanDL's blossom geometry.
         if (context && type === "FRUIT" && j % 2 === 0) {
           add("blossoms", start, end, size * 0.88, 1, j % 3 ? 0xffbfd6 : 0xffeced, roll);
@@ -236,7 +277,7 @@ export function grove(trees: readonly TreeSpec[], style: StyleName, context?: "p
       wood
         ? { roughness: 1 }
         : {
-            map: typeof document === "undefined" ? null : key === "blossoms" ? blossomSpray() : spray(key !== "leaves"),
+            map: typeof document === "undefined" ? null : key === "blossoms" ? blossomSpray() : spray(key === "needles" || key === "fronds"),
             side: DoubleSide,
             alphaTest: 0.34,
             roughness: 1,
