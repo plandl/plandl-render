@@ -75,8 +75,9 @@ function reservedGround(plan: SitePlan, model: StyledModel, sides: readonly Plot
   const reserved: Point[][] = [];
   for (const { edge, lot, at } of sides) {
     const strip = (a: number, b: number, near: number, far: number): number => reserved.push([at(a, near), at(b, near), at(b, far), at(a, far)]);
-    // Streets, fields and ravines stay open.
-    if (isStreet(edge) || edge.beyond === "CLIFF" || edge.beyond === "FIELD") reserved.push(...zones.get(edge.index)!.pieces.map(metres));
+    // Streets, fields, ravines and beaches stay open.
+    if (isStreet(edge) || edge.beyond === "CLIFF" || edge.beyond === "FIELD" || edge.beyond === "BEACH")
+      reserved.push(...zones.get(edge.index)!.pieces.map(metres));
     if (!lot) continue;
     strip(lot.u - lot.span / 2, lot.u + lot.span / 2, lot.near, lot.far);
     if (lot.walk) strip(lot.walk.from, lot.walk.to, lot.walk.d - 0.65, lot.walk.d + 0.65);

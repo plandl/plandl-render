@@ -186,8 +186,8 @@ export class StyledLook {
   private groundCut: number | undefined;
   private shownSeason: Season | undefined;
   private options: ViewOptions = {};
-  /** Whether the pool was in the last frame, and so its water moves. */
-  private poolSeen = false;
+  /** Whether the pool or the surf was in the last frame, and so its water moves. */
+  private waterSeen = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
   /** Whether the canvas is on the screen: nothing moves for nobody. */
   private onScreen = true;
@@ -308,7 +308,12 @@ export class StyledLook {
     }
     const windows = exteriorWindows(plan, model);
     this.reveals = reveals(windows, this.library.get("frame"));
-    this.context = surroundings(plan, style, model, this.region);
+    const context = (this.context = surroundings(plan, style, model, this.region, this.library.get("water").userData.waveTime as { value: number }));
+    if (context.shore) {
+      context.shore.onAfterRender = (_renderer, _scene, camera, _geometry, material) => {
+        if (camera === this.camera && material === context.shore!.material && context.surfSeen(camera)) this.waterSeen = true;
+      };
+    }
     this.trees = grove(model.trees ?? [], style);
     this.decor = diningDecor(style, this.lights.uniforms, model.decor ?? [], model.artwork ?? []);
     this.trim = interior(plan, model, style, this.lights.uniforms);
@@ -349,7 +354,7 @@ export class StyledLook {
     const plant = role && plants.length > 0 ? new PlantMesh(mesh, new Float32Array(plants), role, new Color(LOOKS[material].colour)) : undefined;
     if (material === "water") {
       mesh.onAfterRender = (_renderer, _scene, camera) => {
-        if (camera === this.camera && mesh.material !== this.host.ghost) this.poolSeen = true;
+        if (camera === this.camera && mesh.material !== this.host.ghost) this.waterSeen = true;
       };
     }
     this.scene.add(mesh);
@@ -584,11 +589,11 @@ export class StyledLook {
 
   /** Draws a frame at `now` (ms), and asks for the next while something in it moves by itself. */
   frame(now: number, draw: () => void = () => this.draw()): void {
-    this.poolSeen = false;
+    this.waterSeen = false;
     const { wants, rain } = this.advance(now);
     draw();
-    const pool = this.poolSeen && !this.host.still && !document.hidden && !this.moving;
-    if (!(wants || pool) || this.timer !== undefined || !this.onScreen) return;
+    const water = this.waterSeen && !this.host.still && !document.hidden && !this.moving;
+    if (!(wants || water) || this.timer !== undefined || !this.onScreen) return;
     this.timer = setTimeout(
       () => {
         this.timer = undefined;

@@ -63,7 +63,8 @@ const DEPTHS: Record<NonNullable<LandEdge["beyond"]>, number> = {
   FIELD: 25000,
   FOREST: 28000,
   NEIGHBOUR: gardenDepth * 1000,
-  CLIFF: 39000
+  CLIFF: 39000,
+  BEACH: 32000
 };
 const depthOf = (edge: LandEdge): number => (edge.beyond ? DEPTHS[edge.beyond] : 3000);
 

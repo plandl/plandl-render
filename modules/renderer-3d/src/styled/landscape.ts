@@ -16,6 +16,7 @@ import type { BufferGeometry, ColorRepresentation, Matrix4, Texture } from "thre
 import type { Point } from "@plandl/core";
 import type { Entrance } from "../scene.js";
 import type { Season } from "../season.js";
+import { coastField } from "./beach.js";
 import type { Elevations } from "./details.js";
 import { borderFlower } from "./flowers.js";
 import { grassTuft, seedLawn } from "./groundcover.js";
@@ -179,9 +180,10 @@ export function landscape({ model, plan, snowDepth, elevation, region = "tempera
   const paving: Matrix4[] = [];
   const blade = batch(grassTuft(), { kind: "grass" });
   if (plot) {
-    // Keep the distant woods well behind the detailed trees and neighbours, and out of a ravine.
+    // Keep the distant woods well behind the detailed trees and neighbours, and out of a ravine and the sea.
     // The plot itself is planted as the plan says, with only grass on its lawn added here.
     const cliffs = plot.edges.filter((edge) => edge.beyond === "CLIFF");
+    const coast = coastField(plot);
     const { minX, maxX, minY, maxY } = plot.bounds;
     const cx = (minX + maxX) / 2000;
     const cy = (minY + maxY) / 2000;
@@ -191,6 +193,7 @@ export function landscape({ model, plan, snowDepth, elevation, region = "tempera
       const r = radius + 32 + rand() * 46;
       const x = cx + r * Math.cos(a);
       const y = cy + r * Math.sin(a);
+      if (coast && coast(x, y) > -2) continue;
       if (cliffs.some(({ inward, start }) => (x - start.x / 1000) * inward.x + (y - start.y / 1000) * inward.y < 0)) continue;
       far.push({ x, y, h: 3 + rand() * 8, draw: rand() });
     }

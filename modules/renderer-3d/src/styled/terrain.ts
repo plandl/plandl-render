@@ -308,6 +308,8 @@ export function cornerLandscape(edge: LandEdge, next: LandEdge, plot: Land, grou
   const cross = a.x * b.y - a.y * b.x;
   if (Math.abs(cross) < 0.01) return undefined;
   const types = [edge.beyond, next.beyond];
+  // The shore goes round the corner itself (beach.ts).
+  if (types.includes("BEACH")) return undefined;
   const cliff = types.includes("CLIFF");
   const wood = types.includes("FOREST");
   const field = types.includes("FIELD");

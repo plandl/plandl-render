@@ -1,7 +1,9 @@
-// What lies past the edges of a plot: the neighbours' houses, fields, woods and ravines, the trees (plot-trees.ts) and the
+// What lies past the edges of a plot: the neighbours' houses, fields, woods, ravines and the sea, the trees (plot-trees.ts) and the
 // paved streets; for a plan without a plot, the street in front of it.
 import { Group } from "three";
+import type { Camera, Mesh } from "three";
 import type { Season } from "../season.js";
+import { beach } from "./beach.js";
 import { neighbourHouse } from "./neighbour-house.js";
 import type { NeighbourHouse } from "./neighbour-house.js";
 import { neighbourhoodLayout } from "./neighbourhood/layout.js";
@@ -26,13 +28,25 @@ export interface Surroundings extends SeasonalScenery {
   setTreeShadows(enabled: boolean): void;
   /** The trees standing now, whose leaves fall in autumn (falling-leaves.ts). */
   readonly leafSources: readonly TreeSpec[];
+  /** The shore, on a plot with a beach beyond it, and whether its surf is in the camera's view. */
+  readonly shore: Mesh | undefined;
+  surfSeen(camera: Camera): boolean;
 }
 
-export function surroundings(plan: SitePlan, style: StyleName, model: StyledModel, region: TreeRegion = "temperate"): Surroundings {
+/** `waves` is the clock, in seconds, that the surf moves with. */
+export function surroundings(
+  plan: SitePlan,
+  style: StyleName,
+  model: StyledModel,
+  region: TreeRegion = "temperate",
+  waves?: { value: number }
+): Surroundings {
   const group = new Group();
   const land: Terrain[] = [];
   const houses: NeighbourHouse[] = [];
   const beds: TreeRoot[][] = [];
+  const coast = beach(plan.plot, model.ground, waves);
+  if (coast) group.add(coast.mesh);
   const roads = streets(frontage(plan, model)).map(surface);
   for (const { mesh } of roads) group.add(mesh);
   if (plan.plot) {
@@ -80,7 +94,7 @@ export function surroundings(plan: SitePlan, style: StyleName, model: StyledMode
     group,
     season(season) {
       current = season;
-      for (const changing of [...groves, ...land, ...houses]) changing.season(season);
+      for (const changing of [...groves, ...land, ...houses, ...(coast ? [coast] : [])]) changing.season(season);
     },
     evening(dusk) {
       for (const house of houses) house.evening(dusk);
@@ -93,6 +107,8 @@ export function surroundings(plan: SitePlan, style: StyleName, model: StyledMode
     get leafSources() {
       return leafSources;
     },
+    shore: coast?.mesh,
+    surfSeen: (camera) => coast?.seen(camera) ?? false,
     dispose: () => disposeScenery(group)
   };
 }

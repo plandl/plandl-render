@@ -67,6 +67,7 @@ export const LOOKS: Readonly<Record<StyledMaterial, MaterialLook>> = {
   lawn: { colour: "#ffffff", roughness: 0.95 },
   ceiling: { colour: "#f6f5f1", roughness: 0.9 },
   soil: { colour: "#5a4636", roughness: 1 },
+  sand: { colour: "#e7cb96", roughness: 0.96 },
   bloom: { colour: "#d9546e", roughness: 0.8 },
   petal: { colour: "#f2d65c", roughness: 0.8 },
   stalk: { colour: "#527335", roughness: 0.94 },
