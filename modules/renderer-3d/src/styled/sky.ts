@@ -1,16 +1,22 @@
-import { MathUtils } from "three";
+import { MathUtils, Vector4 } from "three";
 import { SkyDome } from "../sky.js";
+import { SUNSET_SKY } from "./coastal-sunset.js";
 
-/** The styles' sky: the plain look's (sky.ts), a deeper blue by day so the light outside does not wash it out, and stars at night. */
+/**
+ * The styles' sky: the plain look's (sky.ts), a deeper blue by day so the light outside does not wash it out, stars at
+ * night, and over a beach the colours of its sunsets.
+ */
 export class StarrySky extends SkyDome {
   private readonly midnight = { value: 0 };
+  private readonly coastSun = { value: new Vector4(0, 0, 1, 0) };
 
   constructor() {
     super();
     this.mesh.userData.noAO = true;
     this.material.uniforms["midnightMix"] = this.midnight;
+    this.material.uniforms["coastSun"] = this.coastSun;
     this.material.fragmentShader =
-      "uniform float midnightMix;\n" +
+      "uniform float midnightMix; uniform vec4 coastSun;\n" +
       this.material.fragmentShader.replace(
         "gl_FragColor = vec4( sky, 1.0 );",
         `
@@ -22,8 +28,14 @@ export class StarrySky extends SkyDome {
       vec3 midnight=mix(vec3(.026,.055,.132),vec3(.002,.006,.032),smoothstep(.0,.55,direction.y));
       midnight+=spark*smoothstep(.02,.26,direction.y)*.85;
       sky=mix(sky,midnight,midnightMix);
-      gl_FragColor=vec4(mix(skyDay,sky,nightFade),1.0);`
+      gl_FragColor=vec4(mix(skyDay,sky,nightFade),1.0);
+      ${SUNSET_SKY}`
       );
+  }
+
+  /** Colours the sky as over the sea by a low sun (coastal-sunset.ts). */
+  sunset({ x, y, z, w }: Vector4): void {
+    this.coastSun.value.set(x, y, z, w);
   }
 
   override update(direction: { x: number; y: number; z: number }, altitude: number, night: string): void {

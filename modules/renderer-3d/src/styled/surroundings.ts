@@ -1,7 +1,7 @@
 // What lies past the edges of a plot: the neighbours' houses, fields, woods, ravines and the sea, the trees (plot-trees.ts) and the
 // paved streets; for a plan without a plot, the street in front of it.
 import { Group } from "three";
-import type { Camera, Mesh } from "three";
+import type { Camera, Mesh, Vector4 } from "three";
 import type { Season } from "../season.js";
 import { beach } from "./beach.js";
 import { neighbourHouse } from "./neighbour-house.js";
@@ -31,6 +31,8 @@ export interface Surroundings extends SeasonalScenery {
   /** The shore, on a plot with a beach beyond it, and whether its surf is in the camera's view. */
   readonly shore: Mesh | undefined;
   surfSeen(camera: Camera): boolean;
+  /** Lights the shore, if there is one, by a low sun: the direction towards it and how much (coastal-sunset.ts). */
+  sunset(sun: Vector4): void;
 }
 
 /** `waves` is the clock, in seconds, that the surf moves with. */
@@ -108,6 +110,7 @@ export function surroundings(
       return leafSources;
     },
     shore: coast?.mesh,
+    sunset: (sun) => coast?.sunset(sun),
     surfSeen: (camera) => coast?.seen(camera) ?? false,
     dispose: () => disposeScenery(group)
   };

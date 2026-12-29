@@ -27,7 +27,7 @@ The handle: `state()`, `apply(state)`, `setSource(json, placed?)`, `applyPatch(p
 
 ## Styles
 
-More has the 3D view's **Style**: Off, Modern, Art Deco or Country. Off is the plain model, without ambient occlusion; the others furnish it, plant round it the trees that grow at the place chosen in the Sun panel, and add weather to that panel. In them a click also pulls out a chair, opens a cupboard and draws the curtains. The reader's choice is kept in `localStorage`, and every viewer on the site follows it, in other tabs too. Until they choose, a viewer is drawn in the page's `style`, or in `DEFAULT_STYLE` of `@plandl/3d`. To settle it yourself, give `style` and hide the row:
+More has the 3D view's **Style**: Off, Modern, Art Deco or Country. Off is the plain model, without ambient occlusion; the others furnish it, plant round it the trees that grow at the place chosen in Sun, and add the weather to it: its button is then called Sun & weather. In them a click also pulls out a chair, opens a cupboard and draws the curtains. The reader's choice is kept in `localStorage`, and every viewer on the site follows it, in other tabs too. Until they choose, a viewer is drawn in the page's `style`, or in `DEFAULT_STYLE` of `@plandl/3d`. To settle it yourself, give `style` and hide the row:
 
 ```js
 mountViewer(element, { source: planJson, style: "off", controls: { style: false } });

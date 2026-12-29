@@ -77,6 +77,24 @@
   user-select: none;
 }
 
+/* Sun, or Sun & weather: as wide with either, so that nothing in the bar moves, with what it shows in the middle. On two
+   lines where one would take the room of a storey's name (bar-layout.ts). The unseen name under it, as wide as an icon
+   more, widens the two columns alike. */
+.plandl-sun-toggle { --plandl-sun-gap: 6px; display: inline-grid; grid-template-columns: auto auto; gap: 0 var(--plandl-sun-gap); align-content: center; }
+.plandl-sun-toggle > .plandl-icon { justify-self: end; }
+.plandl-sun-name { justify-self: start; line-height: 1.05; text-align: left; }
+.plandl-sun-toggle::after {
+  content: attr(data-widest);
+  grid-column: 1 / -1;
+  height: 0;
+  padding-left: calc(16px + var(--plandl-sun-gap));
+  overflow: hidden;
+  visibility: hidden;
+}
+.plandl-sun-toggle:not([data-one-line]) { --plandl-sun-gap: 5px; padding: 0 8px; }
+.plandl-sun-toggle:not([data-one-line])[data-weather] > .plandl-sun-name,
+.plandl-sun-toggle:not([data-one-line])::after { width: min-content; font-size: 12px; white-space: normal; }
+
 .plandl-tool:hover:not(:disabled) { background: var(--plandl-color-paper-2); color: var(--plandl-color-ink); }
 
 .plandl-tool[aria-expanded="true"],
@@ -321,7 +339,7 @@ details.plandl-source-panel > summary span { font: 500 0.85em/1 var(--plandl-fon
 @media (max-width: 374px) {
   [data-layout="rows"] .plandl-bar-tools :is(.plandl-chip, .plandl-tools .plandl-tool) { width: 38px; }
   [data-layout="rows"] .plandl-mode button { gap: 3px; padding: 0 2px; font-size: 13px; }
-  [data-layout="rows"] .plandl-sun-toggle { gap: 3px; padding: 0 7px; font-size: 13px; }
+  [data-layout="rows"] .plandl-sun-toggle { --plandl-sun-gap: 3px; padding: 0 5px; }
 }
 
 /* The Sun strip: Play, the date and the time, the slider for whichever is pressed, and the place. */
@@ -858,7 +876,9 @@ html.plandl-stage-overlay-open :has(.plandl-stage-overlaid) {
 [data-layout="rail"] .plandl-mode { flex: 1; flex-direction: column; }
 [data-layout="rail"] .plandl-mode button { flex: 1; flex-direction: column; gap: 3px; height: auto; min-height: 0; padding: 0; font-size: 13px; }
 [data-layout="rail"] .plandl-mode button + button { border-top: 1px solid var(--plandl-color-rule-2); border-left: 0; }
-[data-layout="rail"] .plandl-sun-toggle { flex-direction: column; gap: 3px; height: 50px; padding: 0; font-size: 13px; }
+[data-layout="rail"] .plandl-sun-toggle { display: inline-flex; flex-direction: column; gap: 3px; height: 50px; padding: 0; font-size: 13px; }
+[data-layout="rail"] .plandl-sun-toggle > * { align-self: center; justify-self: auto; text-align: center; }
+[data-layout="rail"] .plandl-sun-toggle::after { display: none; }
 [data-layout="rail"] .plandl-storey-button { flex: none; flex-direction: column; gap: 3px; height: 50px; padding: 0 2px; font-size: 11px; }
 [data-layout="rail"] .plandl-storey-button .plandl-caret { display: none; }
 [data-layout="rail"] .plandl-storey-name { max-width: 100%; line-height: 1.1; }
