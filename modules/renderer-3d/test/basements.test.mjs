@@ -345,3 +345,12 @@ test("in a style the edges of a stairwell down to a basement are plastered, not 
     assert.ok(outer.length > 0 && outer.every((solid) => solid.finish === undefined));
   }
 });
+
+test("a house on a plot keeps the render on its outdoor faces and the boards in its sauna", () => {
+  const faces = (scene, prefix, by) => scene.solids.filter((solid) => solid.id.startsWith(`${prefix}wall:`)).map(({ id, outdoors, lined }) => [id.slice(prefix.length), ...[outdoors, lined].map((points) => points?.map((p) => [Math.round(p.x - by.x), Math.round(p.y - by.y)]))]);
+  const withSauna = (text) => { const json = JSON.parse(text); json["plan:House"]["storey:Basement"]["room:Sauna"] = { ...json["plan:House"]["storey:Basement"]["room:Utility"], type: "sauna" }; delete json["plan:House"]["storey:Basement"]["room:Utility"]; return JSON.stringify(json).replaceAll('"Utility"', '"Sauna"'); };
+  const { offset } = resolveAny(onPlotText()).plan.plans[0];
+  const alone = faces(sceneOf(withSauna(source)), "", { x: 0, y: 0 });
+  assert.ok(alone.some(([, outdoors]) => outdoors?.length) && alone.some(([, , lined]) => lined?.length) && offset.x > 0);
+  assert.deepEqual(faces(sceneOf(withSauna(onPlotText())), "House/", offset), alone);
+});

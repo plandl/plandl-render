@@ -3013,6 +3013,8 @@ function sceneOn(plan: ResolvedPlan, options: SceneOptions, land: number): Scene
         id: `${placement.name}/${solid.id}`,
         storey: solid.storey - shift,
         footprint: move(solid.footprint),
+        ...(solid.outdoors ? { outdoors: move(solid.outdoors) } : {}),
+        ...(solid.lined ? { lined: move(solid.lined) } : {}),
         ...(solid.holes ? { holes: solid.holes.map(move) } : {}),
         ...(solid.parts ? { parts: solid.parts.map((part) => ({ ...part, footprint: move(part.footprint) })) } : {}),
         ...(solid.open ? { open: solid.open.map((part) => ({ ...part, footprint: move(part.footprint) })) } : {}),
