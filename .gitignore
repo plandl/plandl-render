@@ -5,5 +5,5 @@ dist/
 .claude/
 release/
 
-# Roof dev page build
-modules/renderer-3d/dev/out/
+# The dev pages
+modules/*/dev/out/

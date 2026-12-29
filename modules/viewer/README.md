@@ -21,9 +21,19 @@ three.js and the 3D view load the first time a reader turns 3D on: a bundler spl
 
 ## Options
 
-`source` · `placed` (the plans a plot spec's buildings name by hash) · `state` (a view to open on) · `controls` (`{ sun, rotate, units, shading, walking, drawing: false }` to leave one out; `source` and `editorLink` to add them) · `gridLabels` · `planKey` (a name to remember the plan's north under) · `alt` · `fullscreen: false` · `storage` (`"memory"` where `localStorage` is not allowed) · `three` (another way to load the 3D view: a function, or the address of `plandl-3d.js`) · `onViewChange`.
+`source` · `placed` (the plans a plot spec's buildings name by hash) · `state` (a view to open on) · `style` (`"off"`, `"modern"`, `"art-deco"` or `"country"`: how the 3D view is drawn until the reader chooses) · `controls` (`{ sun, rotate, units, style, walking, drawing: false }` to leave one out; `source` and `editorLink` to add them) · `gridLabels` · `planKey` (a name to remember the plan's north under) · `alt` · `fullscreen: false` · `storage` (`"memory"` where `localStorage` is not allowed) · `three` (another way to load the 3D view: a function, or the address of `plandl-3d.js`) · `onViewChange`.
 
 The handle: `state()`, `apply(state)`, `setSource(json, placed?)`, `applyPatch(patch)` (a [JSON Merge Patch](https://www.rfc-editor.org/rfc/rfc7396) to the plan shown, which returns the changed plan's text and what changed), `walkIn(spot)` (flies down to a spot on the plan and walks from there), `destroy()`. Several viewers on one page share Grid, Labels, Clearances and units, as one reader's choice.
+
+## Styles
+
+More has the 3D view's **Style**: Off, Modern, Art Deco or Country. Off is the plain model, without ambient occlusion; the others furnish it, plant round it and add weather to the Sun panel. The reader's choice is kept in `localStorage`, and every viewer on the site follows it, in other tabs too. Until they choose, a viewer is drawn in the page's `style`, or in `DEFAULT_STYLE` of `@plandl/3d`. To settle it yourself, give `style` and hide the row:
+
+```js
+mountViewer(element, { source: planJson, style: "off", controls: { style: false } });
+```
+
+A style given to `apply`, or in a view link, is shown without being remembered. `state()` has the style and, in one of the furnished ones, the weather. The view moves between the drawing, 3D and Outside, and as it turns or changes style; for a reader who asks their device for reduced motion it changes at once.
 
 ## Without a bundler
 
@@ -34,7 +44,7 @@ The handle: `state()`, `apply(state)`, `setSource(json, placed?)`, `applyPatch(p
         data-plandl-3d="https://unpkg.com/@plandl/viewer/dist/plandl-3d.js"></script>
 ```
 
-`plandl-viewer.js` shows every `figure.plandl-view[data-source]` on the page (`data-placed`, `data-plan`, `data-alt`, `data-grid-labels`, `data-editor-link`, `data-clearances`, and `data-view`: `outside`, or a view link's query such as `3d` or `2d&amp;rot=90&amp;ft`). In a page that may not load anything, such as an MCP app, inline `plandl-3d.js` first: it sets `PlanDL3D`, which the viewer uses.
+`plandl-viewer.js` shows every `figure.plandl-view[data-source]` on the page (`data-placed`, `data-plan`, `data-alt`, `data-grid-labels`, `data-editor-link`, `data-clearances`, `data-style`, and `data-view`: `outside`, or a view link's query such as `3d` or `2d&amp;rot=90&amp;ft`). In a page that may not load anything, such as an MCP app, inline `plandl-3d.js` first: it sets `PlanDL3D`, which the viewer uses.
 
 ## The element
 
@@ -44,7 +54,7 @@ import "@plandl/viewer/style.css";
 ```
 
 ```html
-<plandl-viewer view="3d&roof" hide="sun fullscreen">
+<plandl-viewer view="3d&roof" plan-style="country" hide="sun fullscreen">
   <script type="application/json">{"version":"1.0","plan:House":{…}}</script>
 </plandl-viewer>
 ```

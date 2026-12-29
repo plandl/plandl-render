@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Try the PlanDL viewer</title>
+<link rel="stylesheet" href="viewer.css">
+<style>
+  body { max-width: 1080px; margin: 0 auto; padding: 16px; font: 16px/1.5 system-ui, sans-serif; color: #1a202c; }
+  .pick { display: inline-flex; gap: 8px; align-items: center; }
+  .pick select { font: inherit; padding: 4px 8px; }
+  .plandl-view { margin: 16px 0 !important; }
+</style>
+<label class="pick">Plan <select id="plan"></select></label>
+<main id="viewers"></main>
+<script src="plans.js"></script>
+<script>
+  // The figures are written before plandl-viewer.js runs, as a page's own markup would have them.
+  const query = new URLSearchParams(location.search);
+  const { plans, placed } = window.PLANS;
+  const select = document.querySelector("#plan");
+  select.append(...Object.keys(plans).map((name) => new Option(name, name)));
+  select.value = query.get("plan") in plans ? query.get("plan") : "two-storey" in plans ? "two-storey" : Object.keys(plans)[0];
+  for (let i = 0; i < (query.has("two") ? 2 : 1); i += 1) {
+    const figure = document.createElement("figure");
+    figure.className = "plandl-view";
+    figure.dataset.source = plans[select.value];
+    figure.dataset.placed = JSON.stringify(placed);
+    figure.dataset.plan = select.value;
+    if (query.has("view")) figure.dataset.view = query.get("view");
+    if (query.has("style")) figure.dataset.style = query.get("style");
+    document.querySelector("#viewers").append(figure);
+  }
+  select.addEventListener("change", () => {
+    query.set("plan", select.value);
+    location.search = query.toString();
+  });
+</script>
+<script src="plandl-viewer.js" data-plandl-3d="plandl-3d.js"></script>
+</html>
