@@ -12,12 +12,17 @@
 //   data-clearances    "on" to open the page with Clearances on, as plandl.org's furniture pages do; it is a page-wide
 //                      choice, like the reader's own, and not remembered
 //   data-style         the style the 3D view shows until the reader chooses one: off, modern, art-deco or country
+//   lang               the viewer's language, on the figure or, as pages have it, on <html>, where the page has loaded it:
+//                      <script src="plandl-lang-de.js"></script> before this script
+//   data-cities        the cities the Sun panel lists, as JSON [{ name, latitude, longitude, timeZone }] (cities.ts)
+//   data-city          the name of the one it shows until the reader chooses
 //   data-view          a view to open on: "outside", the 3D model seen from outside with its roofs, as plandl.org's
 //                      roofs page has it, or a view link's query, as <plandl-viewer view> takes it ("3d", "2d&rot=90&ft",
 //                      figure-view.ts); the reader's 2D / 3D choice is not remembered either way
 // A figure may carry its own .plandl-controls; otherwise they are built. three.js comes from plandl-3d.js, at the
 // data-plandl-3d attribute of the script tag that loads this one, when a reader first turns 3D on.
 import { parseStyle } from "@plandl/3d";
+import type { ViewerCity } from "./cities.js";
 import { figureView } from "./figure-view.js";
 import { mountViewer } from "./mount.js";
 
@@ -27,6 +32,8 @@ figures.forEach((figure, index) => {
   const style = parseStyle(figure.dataset.style);
   const viewer = mountViewer(figure, {
     ...(style ? { style } : {}),
+    ...(figure.dataset.cities ? { cities: JSON.parse(figure.dataset.cities) as ViewerCity[] } : {}),
+    ...(figure.dataset.city ? { city: figure.dataset.city } : {}),
     controls: {
       rotate: !sourcePanel,
       ...(sourcePanel ? { source: sourcePanel } : {}),

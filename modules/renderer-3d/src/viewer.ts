@@ -70,6 +70,8 @@ import type { Weather } from "./weather.js";
 import { overPaper, paperCamera, PaperHouse, planLift } from "./transitions/paper.js";
 import type { Phase } from "./styled/geometry.js";
 import type { PaperLayout } from "./transitions/paper.js";
+import { detailLabel } from "./detail-words.js";
+import type { DetailWords } from "./detail-words.js";
 import { ease } from "./transitions/ease.js";
 import { RoofChange } from "./transitions/roof.js";
 import { TurningHouse, TURN_TIME } from "./transitions/turn.js";
@@ -348,6 +350,7 @@ const SETTLE_SPEED = 900;
 
 /** Where the sun is, and which way north points on the drawing (degrees clockwise from its top). */
 export type { PaperLayout, Turn };
+export type { DetailWords } from "./detail-words.js";
 
 export interface ViewSun {
   azimuth: number;
@@ -623,6 +626,8 @@ export class PlanViewer3D {
   private walkingMode: Walking = "free";
   /** Whether the plain wheel zooms the model, as it does where there is no page to scroll; else only with Ctrl or ⌘. */
   wheelZooms = false;
+  /** What the pointer says over a curtain, a cupboard or a chair, in the page's language; English for those left out. */
+  words?: Partial<DetailWords>;
   /** The view the camera was last put in by itself, from the top or from outside, and where that has it. */
   private rest?: { view: "home" | "top"; position: Vector3; target: Vector3 };
   /** The frame of the camera's slow turn round the house, from Outside until the reader takes hold (spin). */
@@ -1152,7 +1157,7 @@ export class PlanViewer3D {
     if (detail) {
       detail.click(reducedMotion());
       // What a click there does next: the pointer has not moved.
-      if (this.canvas.title) this.canvas.title = this.pickDetail(event)?.label ?? "";
+      if (this.canvas.title) this.canvas.title = this.detailTitle(this.pickDetail(event));
       this.render();
       return true;
     }
@@ -1283,6 +1288,10 @@ export class PlanViewer3D {
     return SEE_THROUGH.has(material as Material) || material === "shower-glass" || material === "smoked";
   }
 
+  private detailTitle(detail: { label: string } | undefined): string {
+    return detail ? detailLabel(detail.label, this.words) : "";
+  }
+
   /** Shows a pointer over a door, looking on the next frame so a fast move costs one look a frame. */
   private hoverDoor(event: PointerEvent): void {
     if (event.pointerType === "touch") return;
@@ -1299,7 +1308,7 @@ export class PlanViewer3D {
       if (!this.hover) return;
       const at = { clientX: this.hover.x, clientY: this.hover.y };
       const detail = this.pickDetail(at);
-      this.canvas.title = detail?.label ?? "";
+      this.canvas.title = this.detailTitle(detail);
       this.canvas.style.cursor = detail || this.pickLamp(at) || this.pickDoor(at) || this.pickFire(at) ? "pointer" : "";
     });
   }

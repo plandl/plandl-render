@@ -1,4 +1,4 @@
-import { allSpaces, lineLabel, formatArea, formatLength, lengthValue, storeyPlan, groundStorey } from "@plandl/core";
+import { allSpaces, lineLabel, storeyPlan, groundStorey } from "@plandl/core";
 import type { Diagnostic, Point, ResolvedFurniture, ResolvedOpening, ResolvedPlacement, ResolvedPlan, ResolvedPlot, ResolvedPlotEdge, ResolvedRamp, ResolvedRoom, ResolvedShaft, ResolvedWall, Units, ResolvedPartition, ResolvedRailing } from "@plandl/core";
 import { atticProfile, railingOutlines, openCorners, stackedWith, stairCut, subtractConvex, rectangle, stepRailings, voidRailings, takenCells, openingReaches, wayOntoStair, area as polygonArea, glassSpans, offsetRingsWithSources, openEdges, rampGround, terraceRoofs, DOOR_LEAF_THICKNESS, FENCE_POST_SPACING, doorFrame, doorLeafWidth, GARAGE_DOOR_DRUM, GARAGE_DOOR_HEIGHT, GARAGE_DOOR_TILT_OUT, isDiagonal, leftAtEnd, openingHostWalls, openingInward, openingLeaves, POCKET_MIN_WALL, SLIDING_DOOR_REACH, slidingLeaves, spaceOutline, stairDrawing, stairFloor, WALL_HUNG, wallInStair, wallPoints, wellWalls, partitionSlats, LOW_PARTITION, runsOut, railingSlats } from "@plandl/core/geometry";
 import { project } from "./frame.js";
@@ -7,6 +7,11 @@ import type { Frame } from "./frame.js";
 import { renderFurniture } from "./furniture.js";
 import { drawIssues, marksOn } from "./issues.js";
 import type { LabelBox } from "./issues.js";
+import { speaking } from "./words.js";
+import type { DrawingWords, Say } from "./words.js";
+
+export { dimensionText } from "./words.js";
+export type { DrawingWords, Plural } from "./words.js";
 
 /** A window well: its pit, the gravel at its foot, and its low concrete retaining walls. */
 const WELL_FILL = "#e2e8f0";
@@ -493,7 +498,7 @@ export function compassPlacement(width: number, height: number, corner: number):
  * A compass: a ring, a needle whose dark half points north, and an upright N beyond its tip. `north` is degrees
  * clockwise from the top of the drawing; the plan is not turned.
  */
-function compass(north: number, place: { x: number; y: number; radius: number }): string {
+function compass(north: number, place: { x: number; y: number; radius: number }, say: Say): string {
   const r = place.radius;
   const turn = (((north % 360) + 360) % 360);
   const angle = (turn * Math.PI) / 180;
@@ -502,13 +507,13 @@ function compass(north: number, place: { x: number; y: number; radius: number })
   const width = r * 0.2;
   return [
     `<g class="plandl-compass" data-north="${format(turn)}" transform="translate(${format(place.x)} ${format(place.y)})">`,
-    `<title>North ${format(turn)}° clockwise from the top of the drawing</title>`,
+    `<title>${escapeXml(say.word("northAngle", { n: format(turn) }))}</title>`,
     `<circle r="${format(r)}" fill="white" fill-opacity="0.92" stroke="#4a5568" stroke-width="${format(r * 0.05)}"/>`,
     `<g transform="rotate(${format(turn)})">`,
     `<polygon points="0,${format(-needle)} ${format(width)},0 ${format(-width)},0" fill="#c53030"/>`,
     `<polygon points="0,${format(needle)} ${format(width)},0 ${format(-width)},0" fill="#a0aec0"/>`,
     "</g>",
-    `<text x="${format(letter.x)}" y="${format(letter.y)}" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="${format(r * 0.36)}" font-weight="700" fill="#c53030">N</text>`,
+    `<text x="${format(letter.x)}" y="${format(letter.y)}" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="${format(r * 0.36)}" font-weight="700" fill="#c53030">${escapeXml(say.word("northLetter"))}</text>`,
     "</g>"
   ].join("");
 }
@@ -556,6 +561,14 @@ export interface RenderOptions {
    * No marks by default.
    */
   issues?: readonly Diagnostic[];
+  /** The language numbers and plurals are written in, as a BCP 47 tag ("de", "pt-BR"): 3,6 m in German. English unless given. */
+  language?: string;
+  /**
+   * The words the drawing writes itself ("open below", UP and DN on stairs, what the pointer shows on the grid), in
+   * `language`: English for those left out. The names and labels in the plan are drawn as they are.
+   * "@plandl/viewer/lang/de" and its like have them.
+   */
+  words?: Partial<DrawingWords>;
 }
 
 /**
@@ -647,10 +660,10 @@ function drawnFloor(plan: ResolvedPlan, stair: ResolvedRoom, inset: number): Poi
 }
 
 /** Tread lines, the walking line with its arrow, and UP or DN, for one part of a stair; where that word stands is added to `words`. */
-function stairSymbol(plan: ResolvedPlan, stair: ResolvedRoom, inset: number, frame: Frame, labelSize: number, words: Point[][] = []): string {
+function stairSymbol(plan: ResolvedPlan, stair: ResolvedRoom, inset: number, frame: Frame, labelSize: number, say: Say, words: Point[][] = []): string {
   const flight = stair.stair!;
   const drawing = stairDrawing(stair, inset);
-  const output = [flight.outside ? '<g class="plandl-stair plandl-exterior"><title>Exterior stairs</title>' : '<g class="plandl-stair">'];
+  const output = [flight.outside ? `<g class="plandl-stair plandl-exterior"><title>${escapeXml(say.word("exteriorStairs"))}</title>` : '<g class="plandl-stair">'];
   // Over a room that takes the floor under it the stair is overhead, out to the faces of the walls round that room: its
   // own lines stop there, and stairOverhead draws the rest under the room's furniture.
   const taken = [...takenBoxes(plan, stair, inset), ...otherStair(plan, stair, inset)];
@@ -713,9 +726,10 @@ function stairSymbol(plan: ResolvedPlan, stair: ResolvedRoom, inset: number, fra
   const step = Math.min(length * 0.5, Math.max(drawing.going * 1.5, labelSize * 1.2));
   const offset = across * 0.25;
   const labelAt = { x: from.x + direction.x * step + normal.x * offset, y: from.y + direction.y * step + normal.y * offset };
-  const half = textWidth("UP", labelSize) / 2;
+  const word = say.word(flight.part === "BOTTOM" ? "stairUp" : "stairDown");
+  const half = textWidth(word, labelSize) / 2;
   words.push(rectangle(labelAt.x - half, labelAt.y - labelSize / 2, labelAt.x + half, labelAt.y + labelSize / 2));
-  output.push(text(labelAt, frame, flight.part === "BOTTOM" ? "UP" : "DN", labelSize, 600, labelSize * 0.35));
+  output.push(text(labelAt, frame, word, labelSize, 600, labelSize * 0.35));
   output.push("</g>");
   return output.join("");
 }
@@ -725,7 +739,7 @@ function stairSymbol(plan: ResolvedPlan, stair: ResolvedRoom, inset: number, fra
  * changes, the drain in front of the garage door, and an arrow along it as a stair has: UP from the door on the
  * basement's plan, DN to it on the ground storey's and the plot's.
  */
-function rampSymbol(ramp: ResolvedRamp, up: boolean, frame: Frame, labelSize: number): string {
+function rampSymbol(ramp: ResolvedRamp, up: boolean, frame: Frame, labelSize: number, say: Say): string {
   const { foot, out, width, length, profile } = ramp;
   const at = (distance: number, aside: number): Point => ({ x: foot.x + out.x * distance - out.y * aside, y: foot.y + out.y * distance + out.x * aside });
   const half = width / 2;
@@ -744,7 +758,7 @@ function rampSymbol(ramp: ResolvedRamp, up: boolean, frame: Frame, labelSize: nu
   output.push(`<polyline points="${pointsAttribute([at(tip - sign * head, head * 0.6), at(tip, 0), at(tip - sign * head, -head * 0.6)], frame)}" ${arrow}/>`);
   const origin = project(line2[0]!, frame);
   output.push(`<circle cx="${format(origin.x)}" cy="${format(origin.y)}" r="55" fill="#2d3748"/>`);
-  output.push(text(at(up ? 900 + labelSize * 2 : length - 400 - labelSize * 2, half * 0.5), frame, up ? "UP" : "DN", labelSize, 600, labelSize * 0.35));
+  output.push(text(at(up ? 900 + labelSize * 2 : length - 400 - labelSize * 2, half * 0.5), frame, say.word(up ? "stairUp" : "stairDown"), labelSize, 600, labelSize * 0.35));
   output.push("</g>");
   return output.join("");
 }
@@ -832,14 +846,6 @@ function bubbleHalfWidth(characters: number, radius: number): number {
 }
 
 /**
- * A grid spacing as its dimension string writes it: metres to the millimetre with trailing zeros dropped ("3.6 m",
- * "0.925 m"), or feet and inches to the nearest inch ("11′ 10″").
- */
-export function dimensionText(millimetres: number, units: Units = "metric"): string {
-  return units === "us" ? lengthValue(millimetres, "us") : `${Number((millimetres / 1000).toFixed(3))} m`;
-}
-
-/**
  * Centres for labels of the given widths, in order along a line, each wanting to sit at its own centre, so that no two
  * overlap and each moves as little as it can: overlapping labels are gathered into a run, laid side by side `gap` apart
  * and centred where their own centres average. Then they are kept between `low` and `high` where there is room, without
@@ -903,23 +909,23 @@ export function spreadLabels(wanted: number[], widths: number[], gap: number, lo
  * A plot spec has no grid: its dimensions are the plot's, across its corners on X and on Y, with dashed lines at its
  * extremes as their extension lines, drawn as grid lines are (the viewer finds plan (0, 0) on the sheet from them).
  */
-function plotDimensions(plot: ResolvedPlot, frame: Frame, bounds: Bounds, style: GridStyle, units: Units): string {
+function plotDimensions(plot: ResolvedPlot, frame: Frame, bounds: Bounds, style: GridStyle, say: Say): string {
   const stroke = Math.max(12, style.radius / 9);
   const lineStyle = `stroke="${GRID_COLOUR}" stroke-width="${format(stroke)}" stroke-dasharray="${format(stroke * 8)} ${format(stroke * 5)}" stroke-opacity="0.7"`;
   const gap = style.radius * 1.1;
   const reach = style.textSize * (DIMENSION.chain + DIMENSION.overrun);
   const { minX, maxX, minY, maxY } = plot.bounds;
-  const name = `Plot ${plot.label ?? plot.name}`;
+  const name = plot.label ?? plot.name;
   const output = [`<g class="plandl-grid" data-labels="dimensions">`];
   for (const x of [minX, maxX]) output.push(line({ x, y: bounds.minY - gap }, { x, y: bounds.maxY + reach }, frame, lineStyle));
   for (const y of [minY, maxY]) output.push(line({ x: bounds.minX - reach, y }, { x: bounds.maxX + gap, y }, frame, lineStyle));
-  output.push(dimensionString([minX, maxX], [minX, maxX], "X", frame, bounds, style.textSize, stroke, units, name));
-  output.push(dimensionString([minY, maxY], [minY, maxY], "Y", frame, bounds, style.textSize, stroke, units, name));
+  output.push(dimensionString([minX, maxX], [minX, maxX], "X", frame, bounds, style.textSize, stroke, say, name));
+  output.push(dimensionString([minY, maxY], [minY, maxY], "Y", frame, bounds, style.textSize, stroke, say, name));
   output.push("</g>");
   return output.join("\n");
 }
 
-function gridOverlay(plan: ResolvedPlan, frame: Frame, bounds: Bounds, style: GridStyle, units: Units): string {
+function gridOverlay(plan: ResolvedPlan, frame: Frame, bounds: Bounds, style: GridStyle, say: Say): string {
   const grid = plan.grid!;
   const stroke = Math.max(12, style.radius / 9);
   const lineStyle = `stroke="${GRID_COLOUR}" stroke-width="${format(stroke)}" stroke-dasharray="${format(stroke * 8)} ${format(stroke * 5)}" stroke-opacity="0.7"`;
@@ -946,8 +952,8 @@ function gridOverlay(plan: ResolvedPlan, frame: Frame, bounds: Bounds, style: Gr
     ];
     const outsideX: [number, number] = house ? [house.minX, house.maxX] : extent(grid.x, (point) => point.x);
     const outsideY: [number, number] = house ? [house.minY, house.maxY] : extent(grid.y, (point) => point.y);
-    output.push(dimensionString(grid.x, outsideX, "X", frame, bounds, size, stroke, units));
-    output.push(dimensionString(grid.y, outsideY, "Y", frame, bounds, size, stroke, units));
+    output.push(dimensionString(grid.x, outsideX, "X", frame, bounds, size, stroke, say));
+    output.push(dimensionString(grid.y, outsideY, "Y", frame, bounds, size, stroke, say));
   } else {
     const radius = style.radius;
     const bubble = (center: Point, label: string, tooltip: string, left = false): string => {
@@ -967,11 +973,11 @@ function gridOverlay(plan: ResolvedPlan, frame: Frame, bounds: Bounds, style: Gr
     };
     grid.x.forEach((x, index) => {
       const label = lineLabel(grid, "X", index);
-      output.push(bubble({ x, y: bounds.maxY + gap + radius }, label, `X grid line ${label} at ${formatLength(x, units)}`));
+      output.push(bubble({ x, y: bounds.maxY + gap + radius }, label, say.word("gridLineAt", { axis: "X", n: label, length: say.length(x) })));
     });
     grid.y.forEach((y, index) => {
       const label = lineLabel(grid, "Y", index);
-      output.push(bubble({ x: bounds.minX - gap - radius, y }, label, `Y grid line ${label} at ${formatLength(y, units)}`, true));
+      output.push(bubble({ x: bounds.minX - gap - radius, y }, label, say.word("gridLineAt", { axis: "Y", n: label, length: say.length(y) }), true));
     });
   }
   output.push("</g>");
@@ -985,7 +991,7 @@ function gridOverlay(plan: ResolvedPlan, frame: Frame, bounds: Bounds, style: Gr
  * line across `outside`, from one outer face of the house to the other, with extension lines from the faces; it is left
  * out when it would only repeat a single spacing.
  */
-function dimensionString(lines: number[], outside: [number, number], axis: "X" | "Y", frame: Frame, bounds: Bounds, size: number, stroke: number, units: Units, across?: string): string {
+function dimensionString(lines: number[], outside: [number, number], axis: "X" | "Y", frame: Frame, bounds: Bounds, size: number, stroke: number, say: Say, plot?: string): string {
   if (lines.length < 2) return "";
   // u runs along the axis, v outward from the plan's edge.
   const at = (u: number, v: number): Point => axis === "X" ? { x: u, y: bounds.maxY + v } : { x: bounds.minX - v, y: u };
@@ -1005,7 +1011,7 @@ function dimensionString(lines: number[], outside: [number, number], axis: "X" |
   const output = [`<g class="plandl-dimensions" data-axis="${axis}">`];
   output.push(line(at(first - overrun, chain), at(last + overrun, chain), frame, thin));
   for (const u of lines) output.push(slash(u, chain));
-  const spans = lines.slice(1).map((end, index) => ({ index, start: lines[index]!, end, text: dimensionText(end - lines[index]!, units) }));
+  const spans = lines.slice(1).map((end, index) => ({ index, start: lines[index]!, end, text: say.dimension(end - lines[index]!) }));
   // Labels stay within the plan's extent along their axis, out of the corner the two strings share and on the sheet:
   // where there are too many for it, they are all drawn smaller.
   const [low, high] = axis === "X" ? [bounds.minX, bounds.maxX] : [bounds.minY, bounds.maxY];
@@ -1017,7 +1023,9 @@ function dimensionString(lines: number[], outside: [number, number], axis: "X" |
     const centre = centres[index]!;
     const middle = (span.start + span.end) / 2;
     if (centre < span.start || centre > span.end) output.push(line(at(middle, chain), at(centre, chain + lift * 0.8), frame, thin));
-    output.push(label(centre, chain, span.text, across ? `${across}, ${axis === "X" ? "left to right" : "bottom to top"}: ${formatLength(span.end - span.start, units)}` : `${axis} grid lines ${span.index} to ${span.index + 1}: ${formatLength(span.end - span.start, units)} apart`, small));
+    const length = say.length(span.end - span.start);
+    const tooltip = plot === undefined ? say.word("gridSpan", { axis, from: span.index, to: span.index + 1, length }) : say.word(axis === "X" ? "plotWidth" : "plotDepth", { name: plot, length });
+    output.push(label(centre, chain, span.text, tooltip, small));
   });
   const [from, to] = outside;
   const walled = Math.abs(from - first) > 1 || Math.abs(to - last) > 1;
@@ -1032,8 +1040,8 @@ function dimensionString(lines: number[], outside: [number, number], axis: "X" |
     }
     output.push(line(at(from - overrun, overall), at(to + overrun, overall), frame, thin));
     output.push(slash(from, overall), slash(to, overall));
-    const what = walled ? "outside to outside" : `grid lines 0 to ${lines.length - 1}`;
-    output.push(label((from + to) / 2, overall, dimensionText(to - from, units), `${axis} overall, ${what}: ${formatLength(to - from, units)}`));
+    const tooltip = say.word(walled ? "overallOutside" : "overallGrid", { axis, from: 0, to: lines.length - 1, length: say.length(to - from) });
+    output.push(label((from + to) / 2, overall, say.dimension(to - from), tooltip));
   }
   output.push("</g>");
   return output.join("");
@@ -1103,7 +1111,7 @@ function terraceEnds(plan: ResolvedPlan): Array<{ at: Point; out: Point }> {
  * The plot's land: what lies past each edge, the lawn inside the fence, the paving round the sockets and the paths,
  * and each socket nothing is plugged into, dashed, with its name and its way in.
  */
-function plotGround(plan: ResolvedPlan, frame: Frame, nameSize: number): string {
+function plotGround(plan: ResolvedPlan, frame: Frame, nameSize: number, say: Say): string {
   const plot = plan.plot!;
   const output = ['<g class="plandl-plot">'];
   output.push('<defs><pattern id="plandl-neighbour" width="400" height="400" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="400" height="400" fill="#f7fafc"/><line x1="0" y1="0" x2="0" y2="400" stroke="#cbd5e0" stroke-width="60"/></pattern></defs>');
@@ -1131,7 +1139,7 @@ function plotGround(plan: ResolvedPlan, frame: Frame, nameSize: number): string 
     output.push(polygon(boxPoints(socket.bounds), frame, SOCKET_EDGE));
     const middle = { x: (socket.bounds.minX + socket.bounds.maxX) / 2, y: (socket.bounds.minY + socket.bounds.maxY) / 2 };
     output.push(text(middle, frame, socket.label ?? socket.name, nameSize, 700));
-    const size = `${formatLength(socket.bounds.maxX - socket.bounds.minX, "metric")} × ${formatLength(socket.bounds.maxY - socket.bounds.minY, "metric")}`;
+    const size = `${say.metres(socket.bounds.maxX - socket.bounds.minX)} × ${say.metres(socket.bounds.maxY - socket.bounds.minY)}`;
     output.push(text({ x: middle.x, y: middle.y - nameSize * 1.3 }, frame, size, nameSize * 0.75));
     output.push("</g>");
   }
@@ -1187,9 +1195,9 @@ function plotFence(plot: ResolvedPlot, frame: Frame): string {
   return output.join("");
 }
 
-function storeyLabel(plan: ResolvedPlan, name: string, units: Units): string {
+function storeyLabel(plan: ResolvedPlan, name: string, say: Say): string {
   const storey = plan.storeys?.find((candidate) => candidate.name === name);
-  return storey ? `${storey.label ?? storey.name} · ${formatLength(storey.height, units)} · ${formatArea(storey.area, units)}` : name;
+  return storey ? `${storey.label ?? storey.name} · ${say.length(storey.height)} · ${say.area(storey.area)}` : name;
 }
 
 function planPoints(plan: ResolvedPlan, joins: Point[][]): Point[] {
@@ -1262,9 +1270,9 @@ function placedPoints(drawing: PlacedDrawing): Point[] {
   ];
 }
 
-function placedLabel(placement: ResolvedPlacement): string {
+function placedLabel(placement: ResolvedPlacement, say: Say): string {
   const storeys = placement.plan.storeys?.length ?? 1;
-  return `${placement.label ?? placement.name}${storeys > 1 ? ` · ${storeys} storeys` : ""}`;
+  return `${placement.label ?? placement.name}${storeys > 1 ? ` · ${say.storeys(storeys)}` : ""}`;
 }
 
 /**
@@ -1281,6 +1289,7 @@ export function renderSvg(plan: ResolvedPlan, options: RenderOptions = {}): stri
   }
   if (!plan.grid) throw new Error("Cannot render a plan without a grid.");
 
+  const say = speaking(options);
   const storeys = plan.storeys ? (options.storey ? [options.storey] : plan.storeys.map((storey) => storey.name)) : [undefined];
   const parts = storeys.map((name) => name === undefined ? plan : storeyPlan(plan, name));
   const joins = parts.map(wallJoins);
@@ -1322,7 +1331,7 @@ export function renderSvg(plan: ResolvedPlan, options: RenderOptions = {}): stri
   const pixelHeight = Math.max(1, Math.round(1200 * height / width));
   const output: string[] = [
     `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="${pixelHeight}" viewBox="0 0 ${format(width)} ${format(height)}" role="img" aria-labelledby="title">`,
-    `<title id="title">PlanDL floor plan</title>`,
+    `<title id="title">${escapeXml(say.word("floorPlan"))}</title>`,
     `<rect width="100%" height="100%" fill="white"/>`
   ];
   const marks: string[] = [];
@@ -1332,7 +1341,7 @@ export function renderSvg(plan: ResolvedPlan, options: RenderOptions = {}): stri
     const storey = storeys[index];
     if (storey !== undefined) {
       output.push(`<g class="plandl-storey" data-storey="${escapeXml(storey)}" transform="translate(${format(offset)} 0)">`);
-      const label = text({ x: planBounds.minX - gridSpace, y: planBounds.maxY + gridSpace + titleSpace * 0.35 }, frame, storeyLabel(plan, storey, options.units ?? "metric"), sheetSize * 1.1, 700);
+      const label = text({ x: planBounds.minX - gridSpace, y: planBounds.maxY + gridSpace + titleSpace * 0.35 }, frame, storeyLabel(plan, storey, say), sheetSize * 1.1, 700);
       output.push(label.replace('text-anchor="middle"', 'text-anchor="start"'));
     }
     // On a site, each placed plan draws its own sunlit patches, which are in its own coordinates.
@@ -1348,13 +1357,13 @@ export function renderSvg(plan: ResolvedPlan, options: RenderOptions = {}): stri
     }
     if (options.labels !== false) {
       // A carport or pool names itself on its ground; a building's name stands above it.
-      for (const drawing of placed) if (drawing.placement.hash !== "" || drawing.placement.source === "") output.push(text(drawing.labelAt, frame, placedLabel(drawing.placement), drawing.labelSize, 700));
+      for (const drawing of placed) if (drawing.placement.hash !== "" || drawing.placement.source === "") output.push(text(drawing.labelAt, frame, placedLabel(drawing.placement, say), drawing.labelSize, 700));
     }
     if (storey !== undefined) output.push("</g>");
     const marked = options.issues ? marksOn(options.issues, storey, index === 0) : [];
     if (marked.length === 0) return;
     for (const { placement, labelAt, labelSize } of options.labels !== false ? placed : []) {
-      const half = textWidth(placedLabel(placement), labelSize) / 2;
+      const half = textWidth(placedLabel(placement, say), labelSize) / 2;
       labels.push({ minX: labelAt.x - half, maxX: labelAt.x + half, minY: labelAt.y, maxY: labelAt.y + labelSize });
     }
     // The grid's labels, along the top and down the left.
@@ -1368,7 +1377,7 @@ export function renderSvg(plan: ResolvedPlan, options: RenderOptions = {}): stri
     marks.push(`<g class="plandl-issues"${offset > 0 ? ` transform="translate(${format(offset)} 0)"` : ""}>${drawIssues(part, marked, frame, radius, sheet, labels)}</g>`);
   });
   if (options.north !== undefined && Number.isFinite(options.north)) {
-    output.push(compass(options.north, compassPlacement(width, height, farSpace + margin)));
+    output.push(compass(options.north, compassPlacement(width, height, farSpace + margin), say));
   }
   output.push(...marks, "</svg>");
   return `${output.join("\n")}\n`;
@@ -1389,10 +1398,11 @@ function drawPart(
   labelled?: LabelBox[]
 ): string {
   const output: string[] = [];
+  const say = speaking(options);
   const spaces = allSpaces(plan);
   const inset = plan.defaults.innerThickness / 2;
   // A plot's land under everything.
-  if (plan.plot) output.push(plotGround(plan, frame, fullName));
+  if (plan.plot) output.push(plotGround(plan, frame, fullName, say));
   // A carport, or a terrace a ROOF OVER covers, has a roof on posts: a darker floor, and its open edges dashed as the
   // roof's edge above. A roof with OVERHANG reaches past the ground: its edge is dashed where it is, out there. One
   // under the house's roof (ROOF COVERS) is dashed along its ground: the house's eaves are not drawn anywhere.
@@ -1414,7 +1424,7 @@ function drawPart(
   }
   const attic = atticProfile(plan);
   if (attic?.lines.length) {
-    output.push('<g class="plandl-attic" stroke="#81592b" stroke-width="18" stroke-dasharray="140 90"><title>2 m clear headroom</title>');
+    output.push(`<g class="plandl-attic" stroke="#81592b" stroke-width="18" stroke-dasharray="140 90"><title>${escapeXml(say.word("headroom"))}</title>`);
     for (const [from, to] of attic.lines) output.push(line(from, to, frame, ""));
     output.push("</g>");
   }
@@ -1430,7 +1440,7 @@ function drawPart(
     }
     output.push("</g>");
   }
-  for (const ramp of plan.ramps ?? []) output.push(rampSymbol(ramp, plan.storeys?.[0]?.name === ramp.storey, frame, fullArea));
+  for (const ramp of plan.ramps ?? []) output.push(rampSymbol(ramp, plan.storeys?.[0]?.name === ramp.storey, frame, fullArea, say));
   // Outside steps lie on the ground: the walls and the terrace's edge are drawn over them.
   for (const steps of plan.steps ?? []) {
     output.push(`<g class="plandl-steps">${[...(steps.landing ? [steps.landing] : []), ...steps.treads].map((tread) => polygon(tread, frame, OUTSIDE_STEPS)).join("")}</g>`);
@@ -1532,7 +1542,7 @@ function drawPart(
   // Two stairs that share their cells have little room for their names: UP and DN stand in the way there.
   const words: Point[][] = [];
   for (const room of spaces) {
-    if (room.stair) output.push(stairSymbol(plan, room, inset, frame, fullArea, room.stacked ? words : undefined));
+    if (room.stair) output.push(stairSymbol(plan, room, inset, frame, fullArea, say, room.stacked ? words : undefined));
   }
   for (const opening of plan.openings) {
     if (opening.curtains) output.push(curtainSymbol(opening, opening.curtains, frame));
@@ -1545,7 +1555,7 @@ function drawPart(
   }
   // A sheet of glass is thinner than the outline of the shower beside it, so it is drawn over it.
   for (const partition of plan.partitions ?? []) if (partition.type === "GLASS") output.push(partitionSymbol(partition, frame));
-  if (options.grid) output.push(plan.plot ? plotDimensions(plan.plot, frame, planBounds, gridStyle, options.units ?? "metric") : gridOverlay(plan, frame, planBounds, gridStyle, options.units ?? "metric"));
+  if (options.grid) output.push(plan.plot ? plotDimensions(plan.plot, frame, planBounds, gridStyle, say) : gridOverlay(plan, frame, planBounds, gridStyle, say));
 
   const walls = options.labels === false ? [] : [...plan.walls.filter((wall) => wall.type !== "TERRACE").map(wallPoints), ...joins];
   const obstacles = options.labels === false ? [] : labelObstacles(plan, words);
@@ -1580,7 +1590,7 @@ function drawPart(
     }
     // A space's LABEL is drawn in place of its NAME; a merged member's is not drawn, only its compound's.
     // A stairwell and a void are holes in this floor: they have no floor area of their own here.
-    const note = room.type === "VOID" ? "open below" : room.stair?.part === "TOP" ? undefined : formatArea(room.area, options.units ?? "metric");
+    const note = room.type === "VOID" ? say.word("openBelow") : room.stair?.part === "TOP" ? undefined : say.area(room.area);
     const shapes = members.flatMap((member) => takenCells(member).length > 0 || member.stacked ? drawnFloor(plan, member, inset) : [spaceOutline(member)]);
     const label = placeLabel({ value: room.label ?? room.name, note, centre: center, members, shapes, inset, walls, obstacles, nameSize: fullName, areaSize: fullArea });
     const { at, lines, nameSize, areaSize } = label;

@@ -1,13 +1,15 @@
 // @plandl/viewer: a PlanDL floor plan in a page, as plandl.org and plandl.com show it. The 2D drawing and the 3D model
 // (three.js, loaded the first time 3D is turned on), walking through it, the sun on its floor, storeys, rotate and
 // mirror, metric or U.S. units, and full screen. No framework: mountViewer(element, options), or the <plandl-viewer>
-// element from "@plandl/viewer/element". Styles: "@plandl/viewer/style.css". Links to a view: "@plandl/viewer/link".
+// element from "@plandl/viewer/element". Ten languages besides English, each a file: "@plandl/viewer/lang/de". Styles: "@plandl/viewer/style.css". Links to a view: "@plandl/viewer/link".
 // The person who walks in from the drawing, for a page that draws its own: "@plandl/viewer/walker".
 import { mountViewer as mount } from "./mount.js";
 import type { ViewerHandle, ViewerOptions } from "./mount.js";
 import type { Viewer3DModule } from "./stage.js";
 
 export type { PlacedPlans, ViewerHandle, ViewerOptions } from "./mount.js";
+export type { ViewerCity } from "./cities.js";
+export type { ControlWords, ViewerWords } from "./words.js";
 export type { ControlsChoice } from "./controls-template.js";
 export type { ThreeSource, Viewer3DModule } from "./stage.js";
 export type { ViewerStorage } from "./storage.js";

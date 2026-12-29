@@ -82,6 +82,8 @@
    more, widens the two columns alike. */
 .plandl-sun-toggle { --plandl-sun-gap: 6px; display: inline-grid; grid-template-columns: auto auto; gap: 0 var(--plandl-sun-gap); align-content: center; }
 .plandl-sun-toggle > .plandl-icon { justify-self: end; }
+/* Chinese and Japanese break only at the space there is, as the others do. */
+.plandl-sun-toggle { word-break: keep-all; }
 .plandl-sun-name { justify-self: start; line-height: 1.05; text-align: left; }
 .plandl-sun-toggle::after {
   content: attr(data-widest);
@@ -237,7 +239,8 @@
   font-weight: 400;
 }
 
-.plandl-more-menu { width: 288px; }
+/* As wide as a language's longest row asks for, on the screen there is. */
+.plandl-more-menu { width: max-content; min-width: min(288px, calc(100vw - 16px)); }
 
 /* Outranks the site's ".content details", which spaces and borders the disclosures in the text. */
 .plandl-controls details.plandl-more {
@@ -282,8 +285,9 @@
 .plandl-menu-row {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 10px;
+  gap: 0 10px;
   min-height: 44px;
   padding: 0 14px;
 }
@@ -334,6 +338,9 @@ details.plandl-source-panel > summary span { font: 500 0.85em/1 var(--plandl-fon
 [data-layout="rows"] .plandl-mode button { flex: 1 1 auto; min-width: 0; gap: 4px; padding: 0 4px; }
 [data-layout="rows"] .plandl-storey-button { flex: 1 1 0; justify-content: space-between; gap: 2px; padding: 0 7px; font-size: 13px; }
 [data-layout="rows"] .plandl-storey-button:disabled { justify-content: center; padding: 0 3px; }
+
+/* Outside and Walk without their icons, where a language's words leave no room for them (stage.ts). */
+[data-layout="rows"][data-tight] .plandl-mode .plandl-icon { display: none; }
 
 /* The narrowest phones, where five icons of 44 px leave no room for a storey's name. */
 @media (max-width: 374px) {
@@ -586,7 +593,8 @@ details.plandl-source-panel > summary span { font: 500 0.85em/1 var(--plandl-fon
 [data-layout="rows"] > .plandl-sun-panel .plandl-sun-picks { order: 2; }
 [data-layout="rows"] > .plandl-sun-panel { gap: 8px 6px; }
 [data-layout="rows"] > .plandl-sun-panel .plandl-sun-weather { order: 3; }
-[data-layout="rows"] > .plandl-sun-panel details.plandl-sun-pop { order: 4; flex: 1 1 0; }
+/* On a row of its own where a long season or weather leaves the place too little to read. */
+[data-layout="rows"] > .plandl-sun-panel details.plandl-sun-pop { order: 4; flex: 1 1 0; min-width: 72px; }
 [data-layout="rows"] > .plandl-sun-panel details.plandl-sun-pop > summary { float: right; }
 [data-layout="rows"] > .plandl-sun-panel .plandl-sun-reset { order: 5; }
 [data-layout="rows"] .plandl-sun-popover { width: 100%; }
@@ -921,7 +929,7 @@ html.plandl-stage-overlay-open :has(.plandl-stage-overlaid) {
 [data-layout="rail"] .plandl-bar-views { width: 66px; }
 [data-layout="rail"] .plandl-bar-tools { flex: none; width: 50px; }
 [data-layout="rail"] .plandl-mode { flex: 1; flex-direction: column; }
-[data-layout="rail"] .plandl-mode button { flex: 1; flex-direction: column; gap: 3px; height: auto; min-height: 0; padding: 0; font-size: 13px; }
+[data-layout="rail"] .plandl-mode button { flex: 1; flex-direction: column; gap: 3px; height: auto; min-height: 0; padding: 0; font-size: 13px; line-height: 1.05; white-space: normal; word-break: keep-all; }
 [data-layout="rail"] .plandl-mode button + button { border-top: 1px solid var(--plandl-color-rule-2); border-left: 0; }
 [data-layout="rail"] .plandl-sun-toggle { display: inline-flex; flex-direction: column; gap: 3px; height: 50px; padding: 0; font-size: 13px; }
 [data-layout="rail"] .plandl-sun-toggle > * { align-self: center; justify-self: auto; text-align: center; }

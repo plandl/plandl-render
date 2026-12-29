@@ -16,3 +16,6 @@ export { useStorage, viewerStorage } from "./storage.js";
 export { diagnosticText } from "./diagnostic-text.js";
 export { elementAt, jsonValueRange } from "./pick.js";
 export type { PickedElement } from "./pick.js";
+export { Speech } from "./speech.js";
+export { firstPlace, placesOf } from "./cities.js";
+export type { SunPlaces } from "./sun-panel.js";

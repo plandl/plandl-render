@@ -1,7 +1,11 @@
-import { CITIES, daylight, nightToNight, normalizeDegrees, parseWeather, seasonAt, sunPosition, WEATHERS } from "@plandl/3d";
+import { daylight, nightToNight, normalizeDegrees, parseWeather, seasonAt, sunPosition, WEATHERS } from "@plandl/3d";
 import type { SunView } from "./view-state.js";
 import type { SolarPosition, SunSettings, Weather } from "@plandl/3d";
 import { viewerStorage } from "./storage.js";
+import { CUSTOM, customPlace, firstPlace, parsePlace, placeAgain, placeAt, placesOf, summerTime } from "./cities.js";
+import type { Place } from "./cities.js";
+import { english } from "./speech.js";
+import type { Speech, WordId } from "./speech.js";
 import { sunName } from "./sun-name.js";
 import { seasonTrack } from "./season-track.js";
 import { PAUSE_ICON, PLAY_ICON, RESET_ICON } from "./icons.js";
@@ -18,7 +22,9 @@ import { DAY_RATE, OPENING_TIME, playedOn, YEAR_RATE, yearPlayTime } from "./sun
 // and the house lights changing; or the date through the year, from 1 January to 31 December at the time chosen, so the
 // garden's seasons and the sun's height can. Each starts over at its end until it is paused. In a 3D style the strip has
 // the weather too. Reset puts the day, the time and the weather back. The place and north open a small popover from their chip: a city from a
-// short list (or latitude and longitude), with north as a slider and a number. The place is remembered across the site, under PLACE_KEY. North belongs
+// short list, the page's own if it gave one (cities.ts), or latitude and longitude, with north as a slider and a number.
+// The strip works in the place's standard time and shows what its clock says, which is ahead of that in summer where the
+// page gave the city's time zone. The place is remembered across the site, under PLACE_KEY. North belongs
 // to the house, so it is remembered for each plan, under NORTH_KEY followed by the plan's key (stage.ts passes it); a plan
 // with none saved starts at 0. Both are read again each time the strip opens. The day, the time and the weather the
 // reader chose are remembered across the site (sun-conditions.ts), and light the model with the strip shut too. North is any whole degree: type it, slide it, or pull the compass over the plan (compass-pull.ts; stage.ts calls
@@ -26,35 +32,29 @@ import { DAY_RATE, OPENING_TIME, playedOn, YEAR_RATE, yearPlayTime } from "./sun
 
 const PLACE_KEY = "plandl-sun-place";
 const NORTH_KEY = "plandl-sun-north:";
-const CUSTOM = "custom";
-const NORTH_TITLE = "Which way north points on the drawing, clockwise from the top: type it, slide it, or pull the compass over the plan";
 /** 21 March. */
 const EQUINOX = 80;
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-interface Place {
-  city: string;
-  latitude: number;
-  longitude: number;
-  utcOffset: number;
+/** The places the strip lists, and the one it starts at; without a first, its latitude and longitude. */
+export interface SunPlaces {
+  list: readonly Place[];
+  first?: Place;
 }
 
-function rememberedPlace(): Place {
-  const fallback = CITIES.find((city) => city.name === "London")!;
+/** The place the reader chose on this site, or undefined. */
+function rememberedPlace(places: readonly Place[]): Place | undefined {
   try {
-    const saved = JSON.parse(viewerStorage().getItem(PLACE_KEY) ?? "null") as Partial<Place> | null;
-    if (saved && Number.isFinite(saved.latitude) && Number.isFinite(saved.longitude) && Number.isFinite(saved.utcOffset)) {
-      return { city: typeof saved.city === "string" ? saved.city : CUSTOM, latitude: saved.latitude!, longitude: saved.longitude!, utcOffset: saved.utcOffset! };
-    }
+    const saved = parsePlace(viewerStorage().getItem(PLACE_KEY));
+    return saved && placeAgain(saved, places);
   } catch {
-    // Unreadable or unavailable storage: start from the default place.
+    // Unreadable or unavailable storage: start from the first place.
+    return undefined;
   }
-  return { city: fallback.name, latitude: fallback.latitude, longitude: fallback.longitude, utcOffset: fallback.utcOffset };
 }
 
-function rememberPlace(place: Place): void {
+function rememberPlace({ name, ...place }: Place): void {
   try {
-    viewerStorage().setItem(PLACE_KEY, JSON.stringify(place));
+    viewerStorage().setItem(PLACE_KEY, JSON.stringify({ city: name, ...place }));
   } catch {
     // Storage can be unavailable; the panel still works for this page.
   }
@@ -82,23 +82,12 @@ export function rememberNorth(key: string | undefined, north: number): void {
   }
 }
 
-export function formatDay(day: number): string {
-  const date = new Date(Date.UTC(2026, 0, day));
-  return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]}`;
-}
-
-export function formatTime(minutes: number): string {
-  return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
-}
-
 function formatOffset(hours: number): string {
   const sign = hours < 0 ? "−" : "+";
   const whole = Math.floor(Math.abs(hours));
   const minutes = Math.round((Math.abs(hours) - whole) * 60);
   return `UTC${sign}${whole}${minutes ? `:${String(minutes).padStart(2, "0")}` : ""}`;
 }
-
-const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 
 export interface SunState {
   settings: SunSettings;
@@ -129,21 +118,19 @@ function number(value: number, step: number, min: number, max: number): HTMLInpu
   return input;
 }
 
-function labelled(text: string, ...controls: Node[]): HTMLLabelElement {
+function labelled(...controls: Node[]): HTMLLabelElement {
   const label = document.createElement("label");
   const name = document.createElement("span");
-  name.textContent = text;
   label.append(name, ...controls);
   return label;
 }
 
 /** A chip that opens a popover over the plan or under the strip: a <details>, so it works with the keyboard as it is. */
-function popover(className: string, title: string): { details: HTMLDetailsElement; label: HTMLSpanElement; body: HTMLDivElement } {
+function popover(className: string): { details: HTMLDetailsElement; label: HTMLSpanElement; body: HTMLDivElement } {
   const details = document.createElement("details");
   details.className = `plandl-sun-pop ${className}`;
   const summary = document.createElement("summary");
   summary.className = "plandl-sun-chip";
-  summary.title = title;
   const label = document.createElement("span");
   const caret = document.createElement("span");
   caret.className = "plandl-sun-caret";
@@ -157,11 +144,10 @@ function popover(className: string, title: string): { details: HTMLDetailsElemen
 }
 
 /** One of the two buttons that say what the slider sets: a value, with what it means under it. */
-function pickButton(className: string, title: string): { button: HTMLButtonElement; value: HTMLElement; note: HTMLElement } {
+function pickButton(className: string): { button: HTMLButtonElement; value: HTMLElement; note: HTMLElement } {
   const button = document.createElement("button");
   button.type = "button";
   button.className = className;
-  button.title = title;
   const value = document.createElement("strong");
   const note = document.createElement("span");
   button.append(value, note);
@@ -194,14 +180,22 @@ export interface SunPanel {
    * the latitude and longitude are that city's, else those coordinates. Stops what plays; redraws.
    */
   set: (view: SunView) => void;
+  /** Says everything again, once the viewer speaks another language. */
+  relabel: () => void;
 }
+
+const DAY = 1440;
+const inDay = (minutes: number): number => ((minutes % DAY) + DAY) % DAY;
 
 /**
  * Builds the panel; `changed` is called with the new state whenever a control moves, and as the day or
  * the year plays. `planKey` names the plan whose north is remembered (no key: north is not remembered).
  */
-export function createSunPanel(changed: (state: SunState) => void, planKey?: string): SunPanel {
-  const place = rememberedPlace();
+export function createSunPanel(changed: (state: SunState) => void, planKey?: string, speech: Speech = english, cities?: SunPlaces): SunPanel {
+  const places = cities?.list ?? placesOf(undefined);
+  // With no city to start at, London's coordinates, as any others.
+  const first = cities ? cities.first ?? customPlace(51.507, -0.128) : firstPlace(places, undefined)!;
+  let place = rememberedPlace(places) ?? first;
   let north = rememberedNorth(planKey);
   /** North as the plot has it, if it does, and as the reader moved it since. */
   let plotNorth: number | undefined;
@@ -210,11 +204,22 @@ export function createSunPanel(changed: (state: SunState) => void, planKey?: str
   // The panel opens on the March equinox at 14:00: the sun is high enough to light the floor through windows that face
   // it, in either hemisphere. (Today's date left many plans unlit in winter, when the sun is low.)
   let day = EQUINOX;
+  /** The place's standard time; its clock is ahead of it by `ahead` in summer time. */
   let minutes = OPENING_TIME;
+  const ahead = (): number => summerTime(place, day);
+  const clock = (standard: number): number => inDay(Math.round(standard) + ahead());
+  /** The opening time on the place's clock on the day the strip opens at. */
+  const opening = (): number => inDay(OPENING_TIME - summerTime(place, EQUINOX));
+  /** Changes the day or the place and holds what the clock says, as summer time begins or ends. */
+  const holdingClock = (change: () => void): void => {
+    const was = ahead();
+    change();
+    const now = ahead();
+    if (now !== was) minutes = inDay(minutes + was - now);
+  };
   let light: { sunrise: number; sunset: number } | undefined;
   /** What Play sweeps through with the time pressed, deep night to deep night, and what it says it does. */
   let span = { start: 0, end: 1440 };
-  let dayTitle = "";
   let playing = 0;
   // Set when Pause stops it, so that Play goes on from there; any other change of time or date starts the next play afresh.
   let paused = false;
@@ -225,7 +230,7 @@ export function createSunPanel(changed: (state: SunState) => void, planKey?: str
   let chosen = false;
   const take = (conditions: Conditions | undefined): void => {
     day = conditions?.dayOfYear ?? EQUINOX;
-    minutes = conditions?.minutes ?? OPENING_TIME;
+    minutes = conditions?.minutes ?? opening();
     weather = conditions?.weather ?? "clear";
     chosen = conditions !== undefined;
     timeChosen = true;
@@ -238,7 +243,6 @@ export function createSunPanel(changed: (state: SunState) => void, planKey?: str
   const element = document.createElement("div");
   element.className = "plandl-sun-panel";
   element.setAttribute("role", "group");
-  element.setAttribute("aria-label", sunName(false));
   element.hidden = true;
 
   // Play / Pause.
@@ -248,19 +252,16 @@ export function createSunPanel(changed: (state: SunState) => void, planKey?: str
   play.setAttribute("aria-pressed", "false");
 
   // What the slider sets, the date or the time, and the two sliders, of which the chosen one shows.
-  const datePick = pickButton("plandl-sun-date-pick", "The date: the slider runs through the year, coloured by the seasons here");
-  const timePick = pickButton("plandl-sun-time-pick", "The time: the slider runs through the day, light from sunrise to sunset");
+  const datePick = pickButton("plandl-sun-date-pick");
+  const timePick = pickButton("plandl-sun-time-pick");
   const picks = document.createElement("span");
   picks.className = "plandl-sun-picks";
   picks.setAttribute("role", "group");
-  picks.setAttribute("aria-label", "What the slider sets");
   picks.append(datePick.button, timePick.button);
   const dayInput = range(1, 365, 1, day);
   dayInput.className = "plandl-sun-slider plandl-sun-date";
-  dayInput.setAttribute("aria-label", "Day of the year");
   const timeInput = range(0, 1435, 5, minutes);
   timeInput.className = "plandl-sun-slider plandl-sun-time";
-  timeInput.setAttribute("aria-label", "Time of day");
   const choose = (what: "date" | "time"): void => {
     datePick.button.setAttribute("aria-pressed", String(what === "date"));
     timePick.button.setAttribute("aria-pressed", String(what === "time"));
@@ -279,37 +280,33 @@ export function createSunPanel(changed: (state: SunState) => void, planKey?: str
   timePick.button.addEventListener("click", () => pick("time"));
 
   // The place and north: a chip, and a popover with the city or latitude and longitude, and north.
-  const placePop = popover("plandl-sun-place", "Where the house stands, and which way north points on the drawing");
+  const placePop = popover("plandl-sun-place");
   const city = document.createElement("select");
-  city.append(...CITIES.map((entry) => new Option(entry.name, entry.name)), new Option("Custom latitude and longitude", CUSTOM));
-  city.value = CITIES.some((entry) => entry.name === place.city) ? place.city : CUSTOM;
+  const cityRow = labelled(city);
   const latitude = number(place.latitude, 0.01, -90, 90);
   const longitude = number(place.longitude, 0.01, -180, 180);
   latitude.className = longitude.className = "plandl-sun-coordinate";
   const northInput = range(0, 359, 1, north);
-  northInput.setAttribute("aria-label", "North, degrees clockwise from the top of the drawing");
   const northNumber = number(north, 1, 0, 359);
   northNumber.className = "plandl-sun-degrees";
-  northNumber.setAttribute("aria-label", "North in degrees");
   const degreeSign = document.createElement("span");
   degreeSign.textContent = "°";
   degreeSign.setAttribute("aria-hidden", "true");
   const coordinates = document.createElement("div");
   coordinates.className = "plandl-sun-coordinates";
-  coordinates.append(labelled("Latitude", latitude), labelled("Longitude", longitude));
-  const northLabel = labelled("North", northInput, northNumber, degreeSign);
+  const latitudeRow = labelled(latitude);
+  const longitudeRow = labelled(longitude);
+  coordinates.append(latitudeRow, longitudeRow);
+  const northLabel = labelled(northInput, northNumber, degreeSign);
   northLabel.className = "plandl-sun-north-row";
-  northLabel.title = NORTH_TITLE;
   const zone = document.createElement("p");
   zone.className = "plandl-sun-zone";
-  placePop.body.append(labelled("Place", city), coordinates, northLabel, zone);
+  placePop.body.append(cityRow, coordinates, northLabel, zone);
 
   // The weather, and back to the beginning.
   const weatherInput = document.createElement("select");
   weatherInput.className = "plandl-sun-weather";
-  weatherInput.title = "The weather outside; rain falls as snow in winter";
-  weatherInput.setAttribute("aria-label", "Weather");
-  weatherInput.append(...WEATHERS.map((name) => new Option(name[0]!.toUpperCase() + name.slice(1), name)));
+  weatherInput.append(...WEATHERS.map((name) => new Option("", name)));
   weatherInput.hidden = true;
   const reset = document.createElement("button");
   reset.type = "button";
@@ -323,71 +320,87 @@ export function createSunPanel(changed: (state: SunState) => void, planKey?: str
 
   element.append(play, picks, dayInput, timeInput, weatherInput, placePop.details, reset, readout);
 
-  const current = (): Place => {
-    const listed = CITIES.find((entry) => entry.name === city.value);
-    if (listed) return { city: listed.name, latitude: listed.latitude, longitude: listed.longitude, utcOffset: listed.utcOffset };
-    const lon = Math.max(-180, Math.min(180, Number(longitude.value) || 0));
-    // A place not on the list keeps the time of its meridian: an hour for every 15° of longitude.
-    return { city: CUSTOM, latitude: Math.max(-90, Math.min(90, Number(latitude.value) || 0)), longitude: lon, utcOffset: Math.round(lon / 15) };
+  /** Shows the place in the popover: the list, with a place chosen elsewhere that is not on it, and its coordinates. */
+  const showPlace = (): void => {
+    const listed = place.name === CUSTOM || places.includes(place) ? places : [...places, place];
+    const options = [...listed.map(({ name }) => ({ name, text: speech.cityName(name) })), { name: CUSTOM, text: speech.t("placeCustom") }];
+    city.replaceChildren(...options.map(({ name, text }) => new Option(text, name)));
+    city.value = place.name;
+    // With no city to choose, there are the coordinates only.
+    cityRow.hidden = listed.length === 0;
+  };
+  const showCoordinates = (): void => {
+    latitude.value = String(place.latitude);
+    longitude.value = String(place.longitude);
+  };
+  const putPlace = (next: Place): void => {
+    holdingClock(() => (place = next));
+    showPlace();
   };
 
   const state = (): SunState => {
-    const where = current();
-    const settings: SunSettings = { latitude: where.latitude, longitude: where.longitude, utcOffset: where.utcOffset, dayOfYear: day, minutes };
+    const { latitude, longitude, utcOffset } = place;
+    const settings: SunSettings = { latitude, longitude, utcOffset, dayOfYear: day, minutes };
     return { settings, north, position: sunPosition(settings), weather };
   };
 
   /** Sunrise and sunset for the day and place, drawn as the time's light band, and the year's seasons there. */
   const findLight = (): void => {
-    const where = current();
-    const place = { latitude: where.latitude, longitude: where.longitude, utcOffset: where.utcOffset, dayOfYear: day };
-    light = daylight(place);
-    span = nightToNight(place);
-    const percent = (value: number): string => `${((value / 1440) * 100).toFixed(2)}%`;
+    const where = { latitude: place.latitude, longitude: place.longitude, utcOffset: place.utcOffset, dayOfYear: day };
+    light = daylight(where);
+    span = nightToNight(where);
+    // On the slider, which has the clock's time; the sun up all day, or down, is so by any clock.
+    const shift = light && light.sunset - light.sunrise < 1440 ? ahead() : 0;
+    const percent = (value: number): string => `${(((value + shift) / 1440) * 100).toFixed(2)}%`;
     timeInput.style.setProperty("--sunrise", percent(light?.sunrise ?? 720));
     timeInput.style.setProperty("--sunset", percent(light?.sunset ?? 720));
-    if (where.latitude !== trackLatitude) {
-      trackLatitude = where.latitude;
+    if (place.latitude !== trackLatitude) {
+      trackLatitude = place.latitude;
       dayInput.style.setProperty("--seasons", seasonTrack(trackLatitude));
     }
-    dayTitle = !light
-      ? "Play the day: the sun does not rise, only the twilight at noon"
-      : light.sunrise === 0 && light.sunset === 1440
-        ? "Play the day: the sun does not set"
-        : `Play the day, from night at ${formatTime(Math.round(span.start) % 1440)} to night at ${formatTime(Math.round(span.end) % 1440)}; sunrise ${formatTime(Math.round(light.sunrise))}, sunset ${formatTime(Math.round(light.sunset) % 1440)}`;
+  };
+
+  /** What Play says it does with the time pressed. */
+  const dayTitle = (): string => {
+    if (!light) return speech.t("playDayDarkTitle");
+    if (light.sunrise === 0 && light.sunset === 1440) return speech.t("playDayLightTitle");
+    const at = (standard: number): string => speech.time(clock(standard));
+    return speech.t("playDayTitle", { start: at(span.start), end: at(span.end), sunrise: at(light.sunrise), sunset: at(light.sunset) });
   };
 
   const show = (): SunState => {
     const now = state();
-    const where = current();
     const whole = Math.round(minutes);
-    timeInput.value = String(whole);
+    const shift = ahead();
+    const time = speech.time(clock(minutes));
+    timeInput.value = String(shift ? clock(minutes) : whole);
     dayInput.value = String(day);
-    const season = seasonAt(day, where.latitude).name;
-    datePick.value.textContent = formatDay(day);
+    const season = speech.seasonName(seasonAt(day, place.latitude).name);
+    datePick.value.textContent = speech.day(day);
     datePick.note.textContent = season;
-    dayInput.setAttribute("aria-valuetext", `${formatDay(day)}, ${season}`);
+    dayInput.setAttribute("aria-valuetext", speech.join(speech.day(day), season));
     northInput.value = String(north);
     if (document.activeElement !== northNumber) northNumber.value = String(north);
-    const name = where.city === CUSTOM ? `${where.latitude.toFixed(2)}°, ${where.longitude.toFixed(2)}°` : where.city;
-    placePop.label.textContent = `${name} · N ${north}°`;
+    const name = place.name === CUSTOM ? speech.join(speech.coordinate(place.latitude), speech.coordinate(place.longitude)) : speech.cityName(place.name);
+    placePop.label.textContent = `${name} · ${speech.compassPoint(0)} ${north}°`;
     weatherInput.value = weather;
-    reset.disabled = !chosen && !playing && day === EQUINOX && minutes === OPENING_TIME;
-    reset.title = weatherInput.hidden ? "Reset the date and the time" : "Reset the date, the time and the weather";
+    reset.disabled = !chosen && !playing && day === EQUINOX && minutes === opening();
+    reset.title = speech.t(weatherInput.hidden ? "sunReset" : "sunWeatherReset");
     reset.setAttribute("aria-label", reset.title);
-    zone.textContent = `Times are the place's standard time, ${formatOffset(where.utcOffset)}, without daylight saving.`;
+    const offset = formatOffset(place.utcOffset + shift / 60);
+    zone.textContent = speech.t(shift ? "zoneSummer" : "zoneStandard", { offset });
     const { altitude, azimuth } = now.position;
-    timePick.value.textContent = formatTime(whole % 1440);
-    timePick.note.textContent = altitude <= 0 ? "night" : altitude < 0.5 ? (whole < 720 ? "sunrise" : "sunset") : `${Math.round(altitude)}° ${COMPASS[Math.round(azimuth / 45) % 8]}`;
-    readout.textContent = altitude > 0
-      ? `${formatTime(whole % 1440)}: sun ${Math.round(altitude)}° above the horizon, from the ${COMPASS[Math.round(azimuth / 45) % 8]} (${Math.round(azimuth)}°).`
-      : `${formatTime(whole % 1440)}: the sun is below the horizon, so nothing is sunlit.`;
-    timeInput.setAttribute("aria-valuetext", `${formatTime(whole % 1440)}, ${timePick.note.textContent}`);
-    timePick.button.title = `${readout.textContent} ${formatOffset(where.utcOffset)}, no daylight saving.`;
+    const point = speech.compassPoint(azimuth);
+    const values = { time, altitude: Math.round(altitude), azimuth: Math.round(azimuth), point };
+    timePick.value.textContent = time;
+    timePick.note.textContent = altitude <= 0 ? speech.t("night") : altitude < 0.5 ? speech.t(whole < 720 ? "sunrise" : "sunset") : `${values.altitude}° ${point}`;
+    readout.textContent = speech.t(altitude > 0 ? "sunAbove" : "sunBelow", values);
+    timeInput.setAttribute("aria-valuetext", speech.join(time, timePick.note.textContent!));
+    timePick.button.title = `${readout.textContent} ${speech.t(shift ? "zoneSummerShort" : "zoneStandardShort", { offset })}`;
     play.setAttribute("aria-pressed", String(playing !== 0));
     const year = !dayInput.hidden;
-    play.setAttribute("aria-label", playing ? "Pause" : year ? "Play the year" : "Play the day");
-    play.title = year ? `Play the year at ${formatTime(Math.round(yearPlayTime(where, minutes, timeChosen)) % 1440)}, from 1 January to 31 December, over and over` : dayTitle;
+    play.setAttribute("aria-label", speech.t(playing ? "pause" : year ? "playYear" : "playDay"));
+    play.title = year ? speech.t("playYearTitle", { time: speech.time(clock(yearPlayTime(place, minutes, timeChosen))) }) : dayTitle();
     if (play.dataset.icon !== String(playing !== 0)) {
       play.dataset.icon = String(playing !== 0);
       play.innerHTML = playing ? PAUSE_ICON : PLAY_ICON;
@@ -420,7 +433,7 @@ export function createSunPanel(changed: (state: SunState) => void, planKey?: str
     let at = year ? day : minutes;
     if (!paused || at < from || at >= end - 1) at = from;
     paused = false;
-    if (year) minutes = yearPlayTime(current(), minutes, timeChosen);
+    if (year) minutes = yearPlayTime(place, minutes, timeChosen);
     const apply = (): void => {
       if (!year) {
         minutes = at;
@@ -430,7 +443,7 @@ export function createSunPanel(changed: (state: SunState) => void, planKey?: str
       // The sun and the seasons are worked out by the day, so a frame within the same day has nothing new to draw.
       const next = Math.floor(at);
       if (next === day) return;
-      day = next;
+      holdingClock(() => (day = next));
       findLight();
       update();
     };
@@ -453,7 +466,7 @@ export function createSunPanel(changed: (state: SunState) => void, planKey?: str
 
   const setDay = (value: number): void => {
     paused = false;
-    day = Math.max(1, Math.min(365, Math.round(value)));
+    holdingClock(() => (day = Math.max(1, Math.min(365, Math.round(value)))));
     findLight();
     update();
   };
@@ -499,27 +512,28 @@ export function createSunPanel(changed: (state: SunState) => void, planKey?: str
     stop();
     paused = false;
     minutes = value;
+    if (ahead()) minutes = inDay(value - ahead());
     timeChosen = true;
     chosen = true;
     update();
   });
 
   const placeChanged = (): void => {
-    rememberPlace(current());
+    rememberPlace(place);
     findLight();
     update();
   };
+  const coordinate = (input: HTMLInputElement, most: number): number => Math.max(-most, Math.min(most, Number(input.value) || 0));
+  const typedPlace = (): Place => customPlace(coordinate(latitude, 90), coordinate(longitude, 180));
   city.addEventListener("change", () => {
-    const listed = CITIES.find((entry) => entry.name === city.value);
-    if (listed) {
-      latitude.value = String(listed.latitude);
-      longitude.value = String(listed.longitude);
-    }
+    const listed = places.find(({ name }) => name === city.value) ?? (place.name === city.value ? place : undefined);
+    putPlace(listed ?? typedPlace());
+    if (listed) showCoordinates();
     placeChanged();
   });
   for (const input of [latitude, longitude]) {
     input.addEventListener("input", () => {
-      city.value = CUSTOM;
+      putPlace(typedPlace());
       placeChanged();
     });
   }
@@ -532,10 +546,8 @@ export function createSunPanel(changed: (state: SunState) => void, planKey?: str
   };
   // Another plan's panel, or another tab, may have changed the place, or this plan's north, since the panel was built.
   const restore = (): void => {
-    const saved = rememberedPlace();
-    city.value = CITIES.some((entry) => entry.name === saved.city) ? saved.city : CUSTOM;
-    latitude.value = String(saved.latitude);
-    longitude.value = String(saved.longitude);
+    putPlace(rememberedPlace(places) ?? first);
+    showCoordinates();
     if (plotNorth === undefined) chosenNorth = undefined;
     north = northNow();
     findLight();
@@ -565,10 +577,9 @@ export function createSunPanel(changed: (state: SunState) => void, planKey?: str
   const set = (view: SunView): void => {
     stop();
     paused = false;
-    const listed = CITIES.find((entry) => Math.abs(entry.latitude - view.latitude) < 1e-6 && Math.abs(entry.longitude - view.longitude) < 1e-6);
-    city.value = listed ? listed.name : CUSTOM;
-    latitude.value = String(Math.max(-90, Math.min(90, view.latitude)));
-    longitude.value = String(Math.max(-180, Math.min(180, view.longitude)));
+    place = placeAt(view, places) ?? customPlace(Math.max(-90, Math.min(90, view.latitude)), Math.max(-180, Math.min(180, view.longitude)));
+    showPlace();
+    showCoordinates();
     day = Math.max(1, Math.min(365, Math.round(view.dayOfYear)));
     minutes = Math.max(0, Math.min(1439, view.minutes));
     timeChosen = true;
@@ -578,8 +589,28 @@ export function createSunPanel(changed: (state: SunState) => void, planKey?: str
     update();
   };
 
+  /** The words that stay as they are whatever the strip shows. */
+  const relabel = (): void => {
+    const say = (id: WordId, ...elements: Element[]): void => elements.forEach((element) => element.setAttribute("aria-label", speech.t(id)));
+    element.setAttribute("aria-label", sunName(!weatherInput.hidden, speech));
+    say("sunSlider", picks);
+    say("sunDate", dayInput);
+    say("sunTime", timeInput);
+    say("northLabel", northInput);
+    say("northDegrees", northNumber);
+    say("weather", weatherInput);
+    datePick.button.title = speech.t("sunDateTitle");
+    placePop.details.querySelector("summary")!.title = speech.t("sunPlaceTitle");
+    northLabel.title = speech.t("northTitle");
+    weatherInput.title = speech.t("weatherTitle");
+    for (const [row, id] of [[cityRow, "place"], [latitudeRow, "latitude"], [longitudeRow, "longitude"], [northLabel, "north"]] as const) row.firstElementChild!.textContent = speech.t(id);
+    WEATHERS.forEach((name, index) => (weatherInput.options[index]!.text = speech.weatherName(name)));
+    showPlace();
+    show();
+  };
+
   findLight();
-  show();
+  relabel();
   const startNorth = (degrees: number | undefined): void => {
     plotNorth = degrees === undefined ? undefined : Math.round(normalizeDegrees(degrees)) % 360;
     const next = northNow();
@@ -596,7 +627,7 @@ export function createSunPanel(changed: (state: SunState) => void, planKey?: str
     offerWeather: (offered) => {
       if (weatherInput.hidden !== offered) return;
       weatherInput.hidden = !offered;
-      element.setAttribute("aria-label", sunName(offered));
+      element.setAttribute("aria-label", sunName(offered, speech));
       show();
     },
     setWeather: (value) => {
@@ -610,6 +641,7 @@ export function createSunPanel(changed: (state: SunState) => void, planKey?: str
       keep();
     },
     restore,
-    set
+    set,
+    relabel
   };
 }

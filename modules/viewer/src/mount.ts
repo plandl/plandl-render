@@ -7,10 +7,14 @@ import type { Style } from "@plandl/3d";
 import type { Turn } from "@plandl/3d/viewer";
 import { connectUnitsButtons, planControls, showUnits } from "./controls.js";
 import type { PlanControls } from "./controls.js";
-import { createControls } from "./controls-template.js";
+import { createControls, relabelControls } from "./controls-template.js";
 import type { ControlsChoice } from "./controls-template.js";
 import { gridPreference, setGridPreference } from "./grid-preference.js";
-import { figureStage, setThreeSource, UPDATING } from "./stage.js";
+import { firstPlace, placesOf } from "./cities.js";
+import type { ViewerCity } from "./cities.js";
+import { Speech } from "./speech.js";
+import type { ViewerWords } from "./words.js";
+import { figureStage, setThreeSource } from "./stage.js";
 import type { PlanStage, ThreeSource } from "./stage.js";
 import { useStorage } from "./storage.js";
 import type { ViewerStorage } from "./storage.js";
@@ -28,6 +32,7 @@ import type { PlanViewHandle, PlanViewState } from "./view-state.js";
 // the wall named top is always the one drawn at the top; under a tutorial step the Source tab shows the turned JSON too.
 // The Grid, Labels and Clearances toggles and the m / ft switch act on every viewer on the page, as one reader's
 // choice; grid and units are remembered (storage.ts), and the units are shared with the playground.
+// Each viewer speaks a language (speech.ts), its page's where the page has loaded that, and can be told another.
 // The grid's lines are labelled with the distances between them, in the chosen units, unless `gridLabels` is
 // "numbers": each line's index, as plandl.org shows them to readers learning the language.
 // The element gets `plandlView` (view-state.ts): its whole view as JSON, a way to show a view, for links to it, and a
@@ -54,8 +59,24 @@ export interface ViewerOptions {
   gridLabels?: GridLabels;
   /** Names the plan, so that its north is remembered for it on this site; without one, north is not remembered. */
   planKey?: string;
-  /** The drawing's description for screen readers. "PlanDL floor plan" unless given. */
+  /** The drawing's description for screen readers. "PlanDL floor plan", in the viewer's language, unless given. */
   alt?: string;
+  /**
+   * The language of everything the viewer says, as a BCP 47 tag ("de", "pt-BR"): one of ten besides English, once the
+   * page has loaded it, by importing "@plandl/viewer/lang/de" or with a script tag for plandl-lang-de.js, or any other
+   * with `words`. Else the language of the nearest `lang` attribute, the page's in the end, if that is loaded; else English.
+   */
+  language?: string;
+  /** Words of the page's own in that language, over the viewer's (ViewerWords has their names). */
+  words?: Partial<ViewerWords>;
+  /**
+   * The cities the Sun panel lists, in this order, instead of the built-in ones (CITIES of "@plandl/3d", to add to:
+   * `[...CITIES, { name: "Vienna", latitude: 48.21, longitude: 16.37, timeZone: "Europe/Vienna" }]`). With none, `[]`, the
+   * reader gives a latitude and longitude. A place a reader chose before, or a view has, is shown whether listed or not.
+   */
+  cities?: readonly ViewerCity[];
+  /** The name of the city the Sun panel shows until the reader chooses one; London unless given, or else the first. */
+  city?: string;
   /** Whether the drawing and the model offer full screen; true unless false (a frame that refuses it). */
   fullscreen?: boolean;
   /** Where the page's viewers remember the reader's choices: localStorage unless given (storage.ts). Page-wide. */
@@ -81,6 +102,8 @@ export interface ViewerHandle extends PlanViewHandle {
    * stays as it is and the result has no source.
    */
   applyPatch(patch: string): { source?: string; changes: PlanChange[]; diagnostics: Diagnostic[] };
+  /** Says everything in another language, as the options `language` and `words` do, with the view as it is. */
+  setLanguage(language?: string, words?: Partial<ViewerWords>): void;
   /** Takes the viewer off the element and out of the page's shared toggles, and lets the 3D view go. */
   destroy(): void;
 }
@@ -127,7 +150,7 @@ function renderAll(): void {
 }
 
 /** The canvas and the controls in an element: plandl.org's figure markup, or built here. */
-function parts(element: HTMLElement, options: ViewerOptions): { controls: PlanControls; canvas: HTMLElement } | undefined {
+function parts(element: HTMLElement, options: ViewerOptions, speech: Speech): { controls: PlanControls; canvas: HTMLElement } | undefined {
   element.classList.add("plandl-view");
   let canvas = element.querySelector<HTMLElement>(".plandl-view-canvas");
   if (!canvas) {
@@ -139,28 +162,37 @@ function parts(element: HTMLElement, options: ViewerOptions): { controls: PlanCo
   if (!element.querySelector(".plandl-controls")) {
     const caption = document.createElement(element.tagName === "FIGURE" ? "figcaption" : "div");
     caption.className = "plandl-view-caption";
-    caption.append(createControls(options.controls, (options.gridLabels ?? element.dataset.gridLabels) === "numbers" ? "numbers" : "dimensions"));
+    caption.append(createControls(options.controls, gridLabelsOf(element), speech));
     canvas.after(caption);
-  }
+  } else if (speech.language !== "en" || options.words) relabelControls(element.querySelector<HTMLElement>(".plandl-controls")!, options.controls ?? {}, gridLabelsOf(element), speech);
   const controls = planControls(element);
   return controls ? { controls, canvas } : undefined;
 }
 
+const gridLabelsOf = (element: HTMLElement): GridLabels => (element.dataset.gridLabels === "numbers" ? "numbers" : "dimensions");
+
+/** What the element stands in is written in: its own lang attribute, or the nearest one out. */
+const languageAround = (element: HTMLElement): string | null => (element.closest("[lang]") ?? document.documentElement).getAttribute("lang");
+
 /** Shows a PlanDL plan in `element`, with its controls; see ViewerOptions. */
 export function mountViewer(element: HTMLElement, options: ViewerOptions = {}): ViewerHandle {
+  // What a page got wrong is said before anything is changed.
+  const speech = new Speech({ language: options.language, words: options.words, around: languageAround(element) });
+  const list = placesOf(options.cities);
+  const places = { list, first: firstPlace(list, options.city) };
   if (options.storage) useStorage(options.storage);
   if (options.three) setThreeSource(options.three);
   if (options.source !== undefined) element.dataset.source = options.source;
   if (options.placed) element.dataset.placed = JSON.stringify(options.placed);
   if (options.gridLabels) element.dataset.gridLabels = options.gridLabels;
-  const found = parts(element, options);
+  const found = parts(element, options, speech);
   if (!found) throw new Error("mountViewer: the element's controls are incomplete");
   const { controls } = found;
   const index = pageIndex++;
   const view = shared();
   const orientation = { rotate: 0, mirror: false };
   const viewer: Mounted = { element, controls, orientation, options, render: () => render() };
-  viewer.stage = figureStage(element, controls, () => render(), options.planKey ?? (element.dataset.plan || undefined), options.fullscreen, options.style);
+  viewer.stage = figureStage(element, controls, () => render(), options.planKey ?? (element.dataset.plan || undefined), options.fullscreen, options.style, speech, places);
   const stage = viewer.stage;
   // The options the reader picked, or undefined for the plan's defaults; and the plan as last drawn, for the menu.
   let wanted: string[] | undefined;
@@ -169,7 +201,7 @@ export function mountViewer(element: HTMLElement, options: ViewerOptions = {}): 
   const optionsMenu = connectOptionsMenu(controls, () => shown?.plan, (option) => {
     if (!shown?.plan.options) return;
     wanted = toggledSelection(shown.document, shown.plan.options.picked, option);
-    render(UPDATING);
+    render(speech.t("updating"));
   });
 
   /** Draws the plan again. `message` is what the pill says while a changed plan's model is built (PlanStage.show). */
@@ -190,13 +222,9 @@ export function mountViewer(element: HTMLElement, options: ViewerOptions = {}): 
       canvas.replaceChildren(message);
       return;
     }
-    showTurnedSource(element, source, source !== written);
+    showTurnedSource(element, source, source !== written, speech);
     const editorLink = controls.editorLink;
-    if (editorLink) {
-      editorLink.dataset.title ??= editorLink.title;
-      editorLink.title =
-        rotate !== 0 || mirror ? "Opens the plan as written, not rotated or mirrored, in the plandl.com editor, in a new tab" : editorLink.dataset.title;
-    }
+    if (editorLink) editorLink.title = speech.t(rotate !== 0 || mirror ? "editorTurnedTitle" : "editorTitle");
     const from = JSON.stringify([source, element.dataset.placed, wanted]);
     if (shown?.from !== from) {
       const parsed = parsePlan(source);
@@ -217,16 +245,18 @@ export function mountViewer(element: HTMLElement, options: ViewerOptions = {}): 
       return;
     }
     const { storeySelect, storeyLabel } = controls;
-    const storey = storeySelect && storeyLabel ? syncStoreyPicker(storeySelect, storeyLabel, plan, stage?.threeD) : undefined;
+    const storey = storeySelect && storeyLabel ? syncStoreyPicker(storeySelect, storeyLabel, plan, stage?.threeD, speech) : undefined;
     const { grid, labels, clearances, units } = shared();
     (stage?.drawing ?? canvas).innerHTML = renderSvg(plan, {
       grid,
-      gridLabels: element.dataset.gridLabels === "numbers" ? "numbers" : "dimensions",
+      gridLabels: gridLabelsOf(element),
       clearances,
       labels,
       storey,
       keepGridSpace: true,
       units,
+      language: speech.language,
+      words: speech.words,
       ...stage?.svgOptions(plan)
     });
     stage?.show(plan, storey, message);
@@ -235,7 +265,7 @@ export function mountViewer(element: HTMLElement, options: ViewerOptions = {}): 
     const title = svg?.querySelector("title");
     if (svg && title) {
       title.id = `plandl-view-title-${index}`;
-      title.textContent = options.alt ?? (element.dataset.alt || "PlanDL floor plan");
+      title.textContent = options.alt ?? (element.dataset.alt || speech.t("floorPlan"));
       svg.setAttribute("aria-labelledby", title.id);
     }
   }
@@ -262,7 +292,7 @@ export function mountViewer(element: HTMLElement, options: ViewerOptions = {}): 
   controls.storeySelect?.addEventListener("change", () => render());
   const { rotate: rotateButton, mirror: mirrorButton } = controls;
   const rotateTitle = (): void => {
-    if (rotateButton) rotateButton.title = orientation.rotate === 0 ? "Rotate 90° clockwise" : `Turned ${orientation.rotate}° clockwise; rotate another 90°`;
+    if (rotateButton) rotateButton.title = orientation.rotate === 0 ? speech.t("rotateTitle") : speech.t("rotatedTitle", { n: orientation.rotate });
   };
   const turn = (by: Turn): void => {
     const change = (): void => {
@@ -366,7 +396,7 @@ export function mountViewer(element: HTMLElement, options: ViewerOptions = {}): 
       else delete element.dataset.placed;
       // One change after another is someone typing: they are not told of each.
       const now = performance.now();
-      render(now - sourceSet < TYPING_MS ? undefined : UPDATING);
+      render(now - sourceSet < TYPING_MS ? undefined : speech.t("updating"));
       sourceSet = now;
       if (options.onViewChange) changed();
     },
@@ -374,6 +404,14 @@ export function mountViewer(element: HTMLElement, options: ViewerOptions = {}): 
       const result = applyPatch(element.dataset.source ?? "", patch);
       if (result.source !== undefined) handle.setSource(result.source, element.dataset.placed ? JSON.parse(element.dataset.placed) as PlacedPlans : undefined);
       return result;
+    },
+    setLanguage(language, words) {
+      speech.set({ language, words, around: languageAround(element) });
+      relabelControls(controls.root, options.controls ?? {}, gridLabelsOf(element), speech);
+      rotateTitle();
+      optionsMenu.sync();
+      render();
+      stage?.relabel();
     },
     destroy() {
       clearTimeout(quiet);
@@ -418,11 +456,11 @@ const writtenSource = new WeakMap<HTMLElement, string>();
  * While the plan is turned, the Source tab after its figure shows the turned source, highlighted as the page
  * highlights it (highlight.ts), and a note says the other tabs still describe the plan as written.
  */
-function showTurnedSource(element: HTMLElement, source: string, turned: boolean): void {
+function showTurnedSource(element: HTMLElement, source: string, turned: boolean, speech: Speech): void {
   const tabs = tabsAfter(element);
   if (!tabs) return;
   const buttons = [...tabs.querySelectorAll<HTMLElement>("[role=tab]")];
-  const button = buttons.find((tab) => tab.textContent?.trim() === "Source");
+  const button = buttons.find((tab) => tab.textContent?.trim() === "Source" || tab.textContent?.trim() === speech.t("source"));
   const panelId = button?.getAttribute("aria-controls");
   const code = panelId ? document.getElementById(panelId)?.querySelector<HTMLElement>("pre code") : undefined;
   if (code) {
@@ -430,13 +468,14 @@ function showTurnedSource(element: HTMLElement, source: string, turned: boolean)
     code.innerHTML = turned ? highlightPlandl(source) : writtenSource.get(code)!;
   }
   let note = tabs.querySelector<HTMLElement>(".plandl-turned-note");
-  if (turned && !note) {
-    const others = buttons.map((tab) => tab.textContent?.trim() ?? "").filter((name) => name !== "Source");
-    const list = others.length > 1 ? `${others.slice(0, -1).join(", ")} and ${others.at(-1)}` : others.join("");
-    note = document.createElement("p");
-    note.className = "plandl-turned-note";
-    note.textContent = `The plan is turned: Source shows it turned; ${list} show it as written.`;
-    tabs.prepend(note);
+  if (turned) {
+    const others = buttons.filter((tab) => tab !== button).map((tab) => tab.textContent?.trim() ?? "");
+    if (!note) {
+      note = document.createElement("p");
+      note.className = "plandl-turned-note";
+      tabs.prepend(note);
+    }
+    note.textContent = speech.t("sourceTurned", { source: button?.textContent?.trim() ?? speech.t("source"), others: speech.list(others) });
   }
   if (!turned) note?.remove();
 }

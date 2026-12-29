@@ -1,4 +1,5 @@
 import { ENTER_FULL_ICON, EXIT_FULL_ICON } from "./icons.js";
+import type { Speech } from "./speech.js";
 
 // Full screen for a plan's stage (stage.ts): the box that holds both the 2D drawing and the 3D model, so that switching
 // between them, or walking in from the drawing, stays full screen. The last button of the controls shows it filling the
@@ -43,7 +44,7 @@ export class FullscreenToggle {
    * `box` is what fills the screen; `changed` is called after it enters or leaves full screen, and `entering` just
    * before it asks to enter, while the page is still as it was.
    */
-  constructor(private readonly box: HTMLElement, private readonly changed: (full: boolean) => void, private readonly entering?: () => void) {
+  constructor(private readonly box: HTMLElement, private readonly speech: Speech, private readonly changed: (full: boolean) => void, private readonly entering?: () => void) {
     for (const name of ["fullscreenchange", "webkitfullscreenchange"]) document.addEventListener(name, () => this.update());
     // Esc leaves the overlay; real full screen is left by the browser itself. Walk mode's own Esc (stop walking) and
     // the drawing's (put a pressed person away) go first: they mark the key as handled, and a second Esc then leaves.
@@ -121,12 +122,13 @@ export class FullscreenToggle {
     this.update();
   }
 
-  private show(): void {
+  /** Shows the button as the box is, in the viewer's language. */
+  show(): void {
     if (!this.element) return;
     const full = this.active;
     this.element.innerHTML = full ? EXIT_FULL_ICON : ENTER_FULL_ICON;
-    this.element.setAttribute("aria-label", full ? "Exit full screen" : "Full screen");
-    this.element.title = full ? "Exit full screen (Esc)" : "Show the plan full screen";
+    this.element.setAttribute("aria-label", this.speech.t(full ? "fullScreenExit" : "fullScreen"));
+    this.element.title = this.speech.t(full ? "fullScreenExitTitle" : "fullScreenTitle");
   }
 
   /** The icon and the name follow the state, whoever changed it (a button, Esc, the browser). */

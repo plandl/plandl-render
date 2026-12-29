@@ -34,6 +34,8 @@ export interface CompassHost {
   /** The north that would lie at `bearing` on screen, degrees clockwise from straight up. */
   northAt(bearing: number): number;
   setNorth(north: number): void;
+  /** What stands beside the arrow's tip. */
+  label(north: number): string;
   /** What the arrow is drawn in, over the whole window: the page's body, or the stage in full screen. */
   layer(): HTMLElement;
 }
@@ -102,7 +104,7 @@ export function connectCompass(compass: HTMLElement, host: CompassHost): void {
     const { arrow } = pull;
     arrow.querySelector("svg")!.innerHTML = arrowMarkup(centre, radius, tip);
     const label = arrow.querySelector("span")!;
-    label.textContent = `North ${host.north()}°`;
+    label.textContent = host.label(host.north());
     // Over the tip, inside the window; under it where there is no room above.
     const half = label.offsetWidth / 2 + 6;
     label.style.left = `${Math.max(half, Math.min(window.innerWidth - half, tip.x))}px`;

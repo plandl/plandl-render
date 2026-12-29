@@ -59,11 +59,13 @@ import { renderPng } from "@plandl/svg/png";
 import { buildScene, sunPosition } from "@plandl/3d";
 import { viewLink, parseViewLink } from "@plandl/viewer/link";
 import { walkerFigure } from "@plandl/viewer/walker";
+import german from "@plandl/viewer/lang/de";
 const source = readFileSync("example.plandl.json", "utf8");
 const { plan } = resolveSource(source);
 assert.equal(plan.diagnostics.filter((d) => d.severity === "error").length, 0);
 const svg = renderSvg(plan);
 assert.match(svg, /^<svg/);
+assert.match(renderSvg(plan, { language: "de", words: german }), /PlanDL-Grundriss/);
 assert.ok(renderPng(svg, { width: 400 }).png.length > 1000);
 assert.ok(buildScene(plan).solids.length > 10);
 assert.ok(Number.isFinite(sunPosition({ latitude: 51.5, longitude: 0, utcOffset: 0, dayOfYear: 172, minutes: 12 * 60 }).altitude));
@@ -76,11 +78,11 @@ console.log("node: ok");
   process.stdout.write(run(process.execPath, ["node.mjs"], { cwd: app }));
 
   // Browser: every entry bundles, as an app's bundler sees the packages.
-  for (const entry of ["@plandl/svg", "@plandl/3d/viewer", "@plandl/viewer", "@plandl/viewer/element"]) {
+  for (const entry of ["@plandl/svg", "@plandl/3d/viewer", "@plandl/viewer", "@plandl/viewer/element", "@plandl/viewer/lang/ja"]) {
     const result = await build({ stdin: { contents: `export * from "${entry}";`, resolveDir: app }, bundle: true, write: false, format: "esm", platform: "browser", logLevel: "error", minify: true });
     console.log(`browser: ${entry} bundles (${Math.round(result.outputFiles[0].contents.length / 1024)} KB minified)`);
   }
-  for (const file of ["dist/plandl-viewer.js", "dist/plandl-3d.js", "dist/viewer.css"]) {
+  for (const file of ["dist/plandl-viewer.js", "dist/plandl-3d.js", "dist/viewer.css", "dist/plandl-lang-de.js"]) {
     readFileSync(join(app, "node_modules/@plandl/viewer", file));
   }
 
@@ -91,7 +93,8 @@ import { resolveSource, type ResolvedPlan, type Diagnostic, type Units } from "@
 import { renderSvg, type RenderOptions } from "@plandl/svg";
 import { buildScene, type Scene3D } from "@plandl/3d";
 import { PlanViewer3D } from "@plandl/3d/viewer";
-import { mountViewer, type PlanViewState, type ViewerHandle } from "@plandl/viewer";
+import { mountViewer, type PlanViewState, type ViewerCity, type ViewerHandle, type ViewerWords } from "@plandl/viewer";
+import french from "@plandl/viewer/lang/fr";
 const { plan }: { plan: ResolvedPlan } = resolveSource('{"version":"1.0","plan:Flat":{"grid":{"lines_x":[9000],"lines_y":[6000]},"room:Living":{"type":"living","x":[0,1],"y":[0,1]}}}');
 const errors: Diagnostic[] = plan.diagnostics;
 const units: Units = "us";
@@ -99,7 +102,10 @@ const options: RenderOptions = { units };
 const svg: string = renderSvg(plan, options);
 const scene: Scene3D = buildScene(plan);
 declare const element: HTMLElement;
-const viewer: ViewerHandle = mountViewer(element, { source: "", controls: { sun: false } });
+const words: ViewerWords = french;
+const cities: ViewerCity[] = [{ name: "Vienna", latitude: 48.21, longitude: 16.37, timeZone: "Europe/Vienna" }];
+const viewer: ViewerHandle = mountViewer(element, { source: "", controls: { sun: false }, language: "fr", words: { walk: words.walk }, cities, city: "Vienna" });
+viewer.setLanguage("en");
 const state: PlanViewState = viewer.state();
 export { errors, svg, scene, state, PlanViewer3D };
 `);

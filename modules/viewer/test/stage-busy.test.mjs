@@ -16,6 +16,7 @@ const page = { querySelector: () => null, createElement: element };
 globalThis.document = page;
 const { PlanStage, setThreeSource } = await import("../dist/stage.js");
 const { Busy } = await import("../dist/busy.js");
+const { english } = await import("../dist/speech.js");
 
 let made;
 /** A 3D view that draws a frame after it is asked for one. */
@@ -52,7 +53,7 @@ afterEach(() => {
 
 function stageIn3D(more = {}) {
   const stage = Object.assign(Object.create(PlanStage.prototype), {
-    plan: "one", mode: "3d", look: "outside", askedStyle: "modern", pendingStart: false, busy: new Busy(), awaited: [], disposed: false, press: { armed: false, arm() {} },
+    speech: english, plan: "one", mode: "3d", look: "outside", askedStyle: "modern", pendingStart: false, busy: new Busy(), awaited: [], disposed: false, press: { armed: false, arm() {} },
     parts: { redraw() {}, controls: { style: [], storeyMenu: { hidden: true } } }, box: element(), drawing: element(), status: element(),
     toggle: { active: false }, panel: { state: () => ({ weather: "clear" }) }, layout() {}, showModes() {}, showWeather() {}, rendered: PlanStage.prototype.rendered, turnCompass() {}, showZoom() {}, closeStoreyMenu() {},
     sceneOf: (plan) => plan, viewOptions: () => ({}), ...more

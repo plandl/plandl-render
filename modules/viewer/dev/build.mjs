@@ -2,11 +2,12 @@
 // modules/viewer/dev/out/index.html in a browser (a file: URL works: nothing is fetched). It has every plan of
 // test/plans, or of the folders given instead, with the plans a plot's buildings name found by hash in the folders inside
 // them. The viewer is the one a page gets from its script tag. ?plan=<name>&view=<a view link's query>&style=<style>
-// opens it on one, and ?two shows two viewers.
+// opens it on one, &lang=<de> in a language, and ?two shows two viewers.
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hashOf } from "plandl/node";
+import { LANGUAGES } from "../../../scripts/build-viewer.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "../../..");
@@ -26,7 +27,7 @@ for (const folder of process.argv.length > 2 ? process.argv.slice(2) : [join(roo
     }
   }
 }
-for (const file of ["plandl-viewer.js", "plandl-3d.js", "viewer.css"]) copyFileSync(join(root, "modules/viewer/dist", file), join(out, file));
+for (const file of ["plandl-viewer.js", "plandl-3d.js", "viewer.css", ...LANGUAGES.map((code) => `plandl-lang-${code}.js`)]) copyFileSync(join(root, "modules/viewer/dist", file), join(out, file));
 writeFileSync(join(out, "plans.js"), `window.PLANS = ${JSON.stringify({ plans, placed }).replace(/</g, "\\u003c")};\n`);
 copyFileSync(join(here, "index.html"), join(out, "index.html"));
 console.log(`Open file://${join(out, "index.html")}`);

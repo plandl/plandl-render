@@ -3,14 +3,19 @@
 //                     (src/auto.ts), with the PlanDL compiler and the SVG renderer in it; three.js is not
 //   plandl-3d.js      the 3D view with three.js, which plandl-viewer.js loads, from the address in its script tag's
 //                     data-plandl-3d, the first time a reader turns 3D on; it sets the global PlanDL3D
+//   plandl-lang-<code>.js  a language's words (src/lang), which a page loads before plandl-viewer.js; in UTF-8, as they
+//                     are half the size so
 //   viewer.css        the viewer's styles (style/view.css and style/controls.css), "@plandl/viewer/style.css"
-// plandl.org serves these three files as they are published. A page that may not load anything, such as an
+// plandl.org serves the viewer's three files as they are published. A page that may not load anything, such as an
 // MCP app in a chat, inlines plandl-3d.js before plandl-viewer.js, so PlanDL3D is there when 3D turns on.
-import { readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { build } from "esbuild";
 
 const dist = "modules/viewer/dist";
 export const browserBundle = { bundle: true, format: "iife", platform: "browser", target: "es2022", minify: true, logLevel: "warning" };
+
+/** The languages there are besides English. */
+export const LANGUAGES = readdirSync(new URL("../modules/viewer/src/lang", import.meta.url)).map((file) => file.replace(/\.ts$/, "")).sort();
 
 /** viewer.css: the two stylesheets, the drawing's and the controls'. */
 export function viewerCss() {
@@ -25,5 +30,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     throw new Error(`plandl-viewer.js would include three.js (${three.join(", ")}). Only modules that @plandl/3d/viewer alone loads may import "three", not what @plandl/3d's index.ts reaches.`);
   }
   await build({ ...browserBundle, entryPoints: ["modules/renderer-3d/src/browser.ts"], outfile: `${dist}/plandl-3d.js`, globalName: "PlanDL3D", legalComments: "eof" });
+  await build({ ...browserBundle, charset: "utf8", entryPoints: Object.fromEntries(LANGUAGES.map((code) => [`plandl-lang-${code}`, `modules/viewer/src/lang/${code}.ts`])), outdir: dist });
   writeFileSync(`${dist}/viewer.css`, viewerCss());
 }
