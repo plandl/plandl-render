@@ -120,7 +120,10 @@ function load3d(): Promise<Viewer3DModule> {
     script.onload = () => {
       const module = globalModule();
       if (module) resolve(module);
-      else reject(new Error("The 3D view did not load."));
+      else {
+        loading = undefined;
+        reject(new Error("The 3D view did not load."));
+      }
     };
     script.onerror = () => {
       loading = undefined;
@@ -218,6 +221,7 @@ export class PlanStage {
   /** Where to walk in once the model is shown: a press on the drawing, or Walk pressed while the model still loads. */
   private pendingWalk?: WalkSpot;
   private pendingStart = false;
+  private loadingModel = false;
   /** Settled once the 3D view has the style it starts in. */
   private dressed?: Promise<void>;
   /** The style a view or a link asked for, until the reader chooses one. */
@@ -437,14 +441,21 @@ export class PlanStage {
     if (!this.plan) return;
     if (this.landing) return this.afterLanding(() => this.pressWalk());
     if (this.mode === "2d") this.press.arm(!this.press.armed);
-    else if (this.viewer?.isWalking) this.chooseLook(this.look);
+    else if (this.pendingStart) {
+      this.pendingStart = false;
+      this.showModes();
+    } else if (this.viewer?.isWalking) this.chooseLook(this.look);
     else this.startWalking();
   }
 
   /** Walks in on the storey shown, in a site's only house or the one with the biggest room, once the model is there. */
   private startWalking(): void {
-    if (!this.viewer || !this.plan || this.pendingLook) {
+    if (!this.plan) return;
+    if (!this.viewer || this.pendingLook) {
       this.pendingStart = true;
+      this.showModes();
+      // A previous load may have failed. A new Walk press must be able to retry it.
+      if (!this.viewer && !this.loadingModel) void this.show3d();
       return;
     }
     this.walkInto(onlyHouse(this.plan), this.look === "top" ? this.storey ?? groundIndex(this.plan) : groundIndex(this.plan));
@@ -458,7 +469,12 @@ export class PlanStage {
     if (!this.viewer || !this.plan) return;
     const storeys = walkStoreys(this.plan, house);
     const level = storeys.length > 0 ? (storeys.some((choice) => choice.index === storey) ? storey : groundIndex(this.plan)) : storey;
-    this.viewer.startWalk(level, house);
+    if (!this.viewer.startWalk(level, house)) {
+      const message = "No clear floor here. Choose another storey or place the walker on the 2D plan.";
+      this.showHint({ mouse: message, touch: message }, true);
+      this.showModes();
+      return;
+    }
     this.walkHouse = house ?? this.viewer.walkingHouse;
     this.walkStorey = level;
     this.showModes();
@@ -739,7 +755,9 @@ export class PlanStage {
     outside.setAttribute("aria-pressed", String(three && !walking && this.look === "outside"));
     // "mixed" while armed: asked for, and waiting for the floor to walk in on.
     walk.setAttribute("aria-pressed", armed ? "mixed" : String(walking));
-    walk.title = walking
+    if (this.pendingStart) walk.setAttribute("aria-busy", "true");
+    else walk.removeAttribute("aria-busy");
+    walk.title = this.pendingStart ? "Starting Walk… Press again to cancel" : walking
       ? `Stop walking, back to ${this.look === "top" ? "3D" : "Outside"} (Esc)`
       : armed ? "Cancel walking in (Esc)" : three ? "Walk through the house at eye height" : "Walk through the house at eye height: press Walk, then a floor";
     for (const element of [root, this.box]) {
@@ -1221,6 +1239,7 @@ export class PlanStage {
     this.layout();
     let created = false;
     if (!this.viewer) {
+      this.loadingModel = true;
       this.status.textContent = "Loading the 3D view…";
       try {
         const module = await load3d();
@@ -1238,11 +1257,15 @@ export class PlanStage {
         if (!this.viewer) return;
         this.status.textContent = "";
       } catch (error) {
+        this.pendingStart = false;
+        this.showModes();
         this.status.textContent = threeFailure(error);
         this.dropPaper();
         this.walkBegun?.();
         this.walkBegun = undefined;
         return;
+      } finally {
+        this.loadingModel = false;
       }
     }
     if (this.plan !== plan) return;

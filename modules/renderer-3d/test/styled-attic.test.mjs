@@ -6,6 +6,7 @@ import { Box3, Matrix4, Raycaster, Vector3 } from "three";
 import { orientPlan } from "@plandl/core";
 import { area, spaceContains, spaceOutline } from "@plandl/core/geometry";
 import { buildScene } from "@plandl/3d";
+import { elevations } from "../dist/styled/details.js";
 import { batches } from "../dist/styled/geometry.js";
 import { inhabited } from "../dist/styled/inhabited/index.js";
 import { layoutLights } from "../dist/styled/lighting.js";
@@ -36,6 +37,9 @@ test("an attic is plastered inside and boarded under its eaves, whichever way th
       const site = sitePlan(plan, scene);
       const model = vaultedRooms(scene, site);
       assert.ok(model.vaults.some((vault) => vault.attic));
+      const { bands } = elevations(site, model);
+      assert.ok(bands.length > 0, "the storey below still has its trim");
+      assert.ok(bands.every((band) => band.z < scene.storeys[1].elevation / 1000), "no horizontal band across the attic slopes");
       const roof = model.solids.find((solid) => solid.displaySurfaces);
       const underside = roof.surfaces.find((face) => face.material === "soffit");
       const drawn = batches({ solids: [roof] }, "modern", new Set());
