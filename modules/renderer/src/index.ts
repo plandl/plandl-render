@@ -1063,6 +1063,7 @@ const BEYOND_FILL: Record<string, string> = {
   FOOTPATH: 'fill="#e2e8f0" stroke="none"',
   FIELD: 'fill="#fefcbf" stroke="none"',
   CLIFF: 'fill="#aabaca" stroke="none"',
+  BEACH: 'fill="#78cbd4" stroke="none"',
   FOREST: 'fill="#9ae6b4" stroke="none"',
   NEIGHBOUR: 'fill="url(#plandl-neighbour)" stroke="none"'
 };
@@ -1107,7 +1108,13 @@ function plotGround(plan: ResolvedPlan, frame: Frame, nameSize: number): string 
   const output = ['<g class="plandl-plot">'];
   output.push('<defs><pattern id="plandl-neighbour" width="400" height="400" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="400" height="400" fill="#f7fafc"/><line x1="0" y1="0" x2="0" y2="400" stroke="#cbd5e0" stroke-width="60"/></pattern></defs>');
   for (const edge of plot.edges) {
-    if (edge.beyond) output.push(`<g class="plandl-beyond" data-beyond="${edge.beyond}">${polygon(beyondBand(edge), frame, BEYOND_FILL[edge.beyond]!)}</g>`);
+    if (!edge.beyond) continue;
+    output.push(`<g class="plandl-beyond" data-beyond="${edge.beyond}">`, polygon(beyondBand(edge), frame, BEYOND_FILL[edge.beyond]!));
+    if (edge.beyond === "BEACH") {
+      output.push(polygon(beyondBand(edge, 1480), frame, 'fill="#efffff" stroke="none"'));
+      output.push(polygon(beyondBand(edge, 1320), frame, 'fill="#f3d594" stroke="none"'));
+    }
+    output.push("</g>");
   }
   output.push(`<g class="plandl-land">${polygon(plot.points, frame, `fill="${LAWN_FILL}" stroke="none"`)}</g>`);
   const sockets = plan.sockets ?? [];
