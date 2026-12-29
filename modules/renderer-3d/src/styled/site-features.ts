@@ -98,10 +98,13 @@ export function siteFeatures(scene: StyledModel, plan: SitePlan): StyledModel {
   const placements = new Map(plan.plans?.map(({ name, offset }) => [name, offset]));
   // The edges of floors over and under walls are rendered as outer walls. Those that look into a void or a stairwell
   // are plastered instead.
+  // The lowest storey, a basement if there is one, has none under it to look down into.
+  const ground = model.groundStorey ?? 0;
+  const lowest = Math.min(...plan.rooms.map(levelOf));
   const voids = new Map<number, PlacedRoom[]>();
   for (const v of [...(plan.voids ?? []), ...(plan.stairs ?? [])]) {
     const level = levelOf(v);
-    if (level <= (model.groundStorey ?? 0)) continue;
+    if (level <= lowest) continue;
     const spaces = voids.get(level);
     if (spaces) spaces.push(v);
     else voids.set(level, [v]);
@@ -143,7 +146,9 @@ export function siteFeatures(scene: StyledModel, plan: SitePlan): StyledModel {
     if (voids.size && s.sides === "outer-wall" && (s.kind === "slab" || s.kind === "roof")) {
       const spaces = voids.get(s.storey + (s.ceiling ? 1 : 0));
       const lined = spaces ? sideMiddles(s.footprint).filter((mid) => spaces.some((v) => spaceContains(v, mid))) : [];
-      if (lined.length) s = { ...s, lined, lining: "inner-wall", ...(s.material === "roof" ? { finish: "inner-wall" } : {}) };
+      // On the ground storey its top shows in the doors out of the house too: plastered only where it is a stairwell's edge.
+      const plastered = s.material === "roof" && (s.storey + (s.ceiling ? 1 : 0) > ground || lined.some((mid) => spaces!.some((v) => v.type !== "ROOM" && spaceContains(v, mid))));
+      if (lined.length) s = { ...s, lined, lining: "inner-wall", ...(plastered ? { finish: "inner-wall" } : {}) };
     }
     if (placements.size && (s.outdoors || s.lined) && s.kind !== "roof" && s.kind !== "slab") {
       const delta = placements.get(s.id.split("/")[0]!);

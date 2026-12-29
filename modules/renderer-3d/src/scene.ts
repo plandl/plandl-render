@@ -1,6 +1,6 @@
 import { allSpaces, storeyPlan } from "@plandl/core";
 import type { FurnitureType, Point, ResolvedColumn, ResolvedFurniture, ResolvedOpening, ResolvedPartition, ResolvedPlan, ResolvedRailing, ResolvedRoom, ResolvedShaft, ResolvedWall, RoomType } from "@plandl/core";
-import { spiralGeometry, STAIR_RAILING_HEIGHT, partitionBox, partitionSlats, OUTSIDE_WALL_HEIGHT, givenUp, lowCeilings, lowestOver, openingOutline, wallInStair, flightsAcross, wallUnderFlight, takenCells, band, convexPieces, attachedParts, CURTAIN_DEPTH, DEFAULT_STOREY_HEIGHT, DOOR_LEAF_THICKNESS, doorFrame, openingLeaves, glassSpans, MIN_FANLIGHT, spanAlong, SLIDING_DOOR_REACH, slidingLeaves, FENCE_POST_SPACING, FURNITURE_HEIGHTS, HOOD_BOTTOM, BIDET, BIDET_BOTTOM, bidetFrame, HOOKS_HEM, HEIGHT_DEFINITIONS, isDiagonal, FOOT_BENCH_HEIGHT, NIGHTSTAND_HEIGHT, openingHeights, opensToCeiling, openingInward, POOL_WATER_DROP, spaceContains, furnitureHeight, GROUND_LEVEL, groundBank, groundCuts, groundHoles, groundOver, groundPits, RAMP_WALL, wellWalls, TREE_FORMS, TREE_TRUNK, treeType, enclosedCourtyards, WALL_CABINET_BOTTOM, RAILING_HEIGHT, railingOutlines, openCorners, voidRailings, stepRailings, flightRailings, undersideAt as stairUndersideAt, railingSlats, SLAB_THICKNESS, STAIR_DEPTH, freeDepth, stairFrame, spaceOutline, shaftStacks, treadsPerFlight, wallPoints, windowGlass, defaultPitch, ROOF_OVERHANG, joinedTerraces, roofOutlines, terraceRoofs, VANITY_DESK, vanityMirror } from "@plandl/core/geometry";
+import { spiralGeometry, STAIR_RAILING_HEIGHT, partitionBox, partitionSlats, OUTSIDE_WALL_HEIGHT, givenUp, lowCeilings, lowestOver, openingOutline, wallInStair, flightsAcross, wallUnderFlight, takenCells, band, convexPieces, attachedParts, CURTAIN_DEPTH, DEFAULT_STOREY_HEIGHT, DOOR_LEAF_THICKNESS, doorFrame, openingLeaves, glassSpans, MIN_FANLIGHT, spanAlong, SLIDING_DOOR_REACH, slidingLeaves, FENCE_POST_SPACING, FURNITURE_HEIGHTS, HOOD_BOTTOM, BIDET, BIDET_BOTTOM, bidetFrame, HOOKS_HEM, HEIGHT_DEFINITIONS, isDiagonal, FOOT_BENCH_HEIGHT, NIGHTSTAND_HEIGHT, openingHeights, opensToCeiling, openingInward, POOL_WATER_DROP, spaceContains, furnitureHeight, GROUND_LEVEL, groundBank, groundCuts, groundHoles, groundOver, groundPits, offsetRings, RAMP_WALL, wellWalls, TREE_FORMS, TREE_TRUNK, treeType, enclosedCourtyards, WALL_CABINET_BOTTOM, RAILING_HEIGHT, railingOutlines, openCorners, voidRailings, stepRailings, flightRailings, undersideAt as stairUndersideAt, railingSlats, SLAB_THICKNESS, STAIR_DEPTH, freeDepth, stairFrame, spaceOutline, shaftStacks, treadsPerFlight, wallPoints, windowGlass, defaultPitch, ROOF_OVERHANG, joinedTerraces, roofOutlines, terraceRoofs, VANITY_DESK, vanityMirror } from "@plandl/core/geometry";
 import type { LowCeiling, TerraceRoofShape } from "@plandl/core/geometry";
 import { headlightPools } from "./car.js";
 import { chairsOf, furnitureParts, LocalFrame, mirrorGlass, PLANT_HEADROOM, vanityGlass, vanityMirrorParts } from "./furniture.js";
@@ -1832,6 +1832,27 @@ export function buildScene(plan: ResolvedPlan, options: SceneOptions = {}): Scen
   return Object.defineProperty(sceneOn(plan, options, GROUND_LEVEL), "plan", { value: plan });
 }
 
+/**
+ * How far apart the holes in the ground over a basement and over its window wells are, so they do not touch: 1mm, as core
+ * rounds to whole ones. Any more shows as a line of grass across the wall over a well.
+ */
+const HOLES_APART = 1;
+
+/**
+ * The ground over a basement that reaches past the house (core groundOver), out to OVER_PAST beyond its walls' faces.
+ * Where the house's wall stands on the basement's there is no such ground, only that margin: a strip of lawn standing
+ * against the wall, across a window well or over a garage door. It is left out, but where one of the `banks` begins at it.
+ */
+function groundPastHouse(plan: ResolvedPlan, banks: readonly Point[][]): ReturnType<typeof groundOver> {
+  const near = groundOver(plan).map(({ outline }) => offsetRings([outline], [outline.map(() => OVER_PAST)])[0]!);
+  const crests = banks.map(([from, to]) => [from!, to!]);
+  return groundOver(plan, OVER_PAST).flatMap(({ outline, space }) => {
+    const margin = near.reduce((left, ground) => left.flatMap((piece) => subtractConvex(piece, ground)), [outline])
+      .filter((piece) => area(piece) > 1 && edgesAlong(piece, crests).length === 0);
+    return margin.reduce((left, strip) => left.flatMap((piece) => subtractConvex(piece, strip)), [outline]).map((piece) => ({ outline: piece, space }));
+  });
+}
+
 /** The model of a plan whose land lies at `land`: round a house alone the open ground, on a plot the lawn, level with its floor. */
 function sceneOn(plan: ResolvedPlan, options: SceneOptions, land: number): Scene3D {
   if (plan.diagnostics.some((diagnostic) => diagnostic.severity === "error")) throw new Error("Cannot build a 3D model of a plan with errors.");
@@ -1879,6 +1900,10 @@ function sceneOn(plan: ResolvedPlan, options: SceneOptions, land: number): Scene
   // Leave the usual flat cap in place if a roof could not be computed.
   const atticRoofs = (level: number) => storeys[level]?.part.roofs?.some(r => r.kneeWall !== undefined)
     ? roofs?.regions.filter(r => r.storey === level && r.pitch > 0) ?? [] : [];
+
+  // The ground over a basement past the house, and its bank: none on a plot, where the land is level with the house's floor.
+  const banks = land < -OVER_DROP ? groundBank(plan, OVER_PAST, OVER_BANK) : [];
+  const pastHouse = groundPastHouse(plan, banks);
 
   // Slabs: one at each level, the floor of the storey above it and the roof of any part of the storey below that has
   // no floor over it. Stairwells and voids are holes in it.
@@ -1965,7 +1990,9 @@ function sceneOn(plan: ResolvedPlan, options: SceneOptions, land: number): Scene
       });
     });
     // Under each wall of the storey above, and over each wall of the storey below: the slab's edge, 1mm under the
-    // floor and 1mm above the ceiling, so it never fights either surface.
+    // floor and 1mm above the ceiling, so it never fights either surface. Over a basement it ends deeper under what lies
+    // on it, a floor, a terrace or the ground past the house.
+    const covers = buried ? [...slabs.map(({ rect }) => rect), ...pastHouse.map(({ outline }) => outline)].map((cover) => anticlockwise(cover)) : [];
     for (const [from, ceiling] of [[level, false], [level - 1, true]] as const) {
       const storey = storeys[from];
       if (!storey) continue;
@@ -1976,7 +2003,14 @@ function sceneOn(plan: ResolvedPlan, options: SceneOptions, land: number): Scene
       const crossed = walls.map((wall) => ceiling ? storey.part.stairs.flatMap((stair) => flightsAcross(stair, wall)) : []);
       [...walls.map((wall) => wallPoints(wall)), ...wallJoins(walls).map((join) => join.square)].flatMap((footprint, index) => (crossed[index] ?? [])
         .reduce((left, { minX, maxX, minY, maxY }) => left.flatMap((piece) => subtractConvex(piece, rectangle(minX, minY, maxX, maxY))), [footprint])
-        .map((piece, part) => ({ footprint: piece, index, part }))).forEach(({ footprint, index, part }) => {
+        .flatMap((piece) => {
+          if (!buried) return [{ footprint: piece, top: L - 1 }];
+          const open = covers.reduce((left, cover) => left.flatMap((part) => subtractConvex(part, cover)), [piece]).filter((part) => area(part) > 1);
+          const under = open.length === 0 ? [piece] : covers.map((cover) => clipConvex(piece, cover)).filter((part) => part.length >= 3 && area(part) > 1);
+          if (under.length === 0) return [{ footprint: piece, top: L - 1 }];
+          return [...under.map((part) => ({ footprint: part, top: L - OVER_WALLS })), ...open.map((part) => ({ footprint: part, top: L - 1 }))];
+        })
+        .map((piece, part) => ({ ...piece, index, part }))).forEach(({ footprint, top, index, part }) => {
         const plaster = inside[index] === true;
         add({
           id: `slab:${level}:${ceiling ? "over" : "under"}:${index}${part > 0 ? `~${part}` : ""}`,
@@ -1989,7 +2023,7 @@ function sceneOn(plan: ResolvedPlan, options: SceneOptions, land: number): Scene
           ...(ceiling ? { ceiling: true } : {}),
           footprint,
           bottom: L - SLAB_THICKNESS + 1,
-          top: L - (buried ? OVER_WALLS : 1)
+          top
         });
       });
     }
@@ -2008,12 +2042,11 @@ function sceneOn(plan: ResolvedPlan, options: SceneOptions, land: number): Scene
     }
   }
 
-  groundOver(plan, OVER_PAST).forEach(({ outline, space }, index) => add({
+  pastHouse.forEach(({ outline, space }, index) => add({
     id: `ground:over:${index}`, kind: "slab", material: "lawn", under: liningOf(space.roomType) ?? "ceiling", storey: groundIndex,
     footprint: outline, bottom: GROUND_LEVEL - OVER_DROP, top: -OVER_DROP
   }));
-  // On a plot the land is level with the house's floor, so there is no bank.
-  if (land < -OVER_DROP) groundBank(plan, OVER_PAST, OVER_BANK).forEach((footprint, index) => {
+  banks.forEach((footprint, index) => {
     const corners = footprint.map((point, k) => [point.x, point.y, k < 2 ? -OVER_DROP : land] as const);
     const triangles = [corners[0]!, corners[3]!, corners[1]!, corners[1]!, corners[3]!, corners[2]!];
     add({
@@ -3020,7 +3053,7 @@ function sceneOn(plan: ResolvedPlan, options: SceneOptions, land: number): Scene
   const xs = solids.flatMap((solid) => solid.footprint.map((point) => point.x));
   const ys = solids.flatMap((solid) => solid.footprint.map((point) => point.y));
   const zs = solids.flatMap((solid) => [solid.bottom, solid.top]);
-  const holes = [...groundHoles(plan), ...siteHoles];
+  const holes = [...groundHoles(plan, HOLES_APART), ...siteHoles];
   return {
     storeys: sceneStoreys,
     solids,
