@@ -16,12 +16,21 @@ export const DIMENSION_SIZE = 200;
 /** The least a name is shrunk to. */
 const LEAST_NAME_SIZE = 110;
 
-/** A rough width for a line of text, for laying labels out: narrow glyphs (space, point, feet and inch marks) count less. */
+/**
+ * Characters as wide as they are tall: Chinese, Japanese and Korean, their punctuation, and full-width Latin. Written
+ * out, not as Unicode properties, so that every browser and Node version measures a name alike.
+ */
+const FULL_WIDTH = /[\u1100-\u115F\u2E80-\u303E\u3041-\uA4CF\uA960-\uA97F\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE6F\uFF01-\uFF60\uFFE0-\uFFE6\u{20000}-\u{3FFFD}]/u;
+
+/**
+ * A rough width for a line of text, for laying labels out: narrow glyphs (space, point, feet and inch marks) count
+ * less, and full-width ones a whole em.
+ */
 export function textWidth(value: string, size: number): number {
   let width = widths.get(value);
   if (width === undefined) {
     width = 0;
-    for (const char of value) width += " .′″,".includes(char) ? 0.3 : 0.58;
+    for (const char of value) width += " .′″,".includes(char) ? 0.3 : FULL_WIDTH.test(char) ? 1 : 0.58;
     if (widths.size > 1000) widths.clear();
     widths.set(value, width);
   }
@@ -30,20 +39,83 @@ export function textWidth(value: string, size: number): number {
 /** The widths of texts already measured, at size 1: placing a label asks for the same few over and over. */
 const widths = new Map<string, number>();
 
-/**
- * A room's label broken at spaces into lines that fit the room's width, using a rough width per character.
- * A label without spaces, or one that fits, stays on one line; a single word wider than the room is never split.
- */
-function labelLines(value: string, width: number, size: number): string[] {
-  const fits = (candidate: string): boolean => textWidth(candidate, size) <= width;
-  if (fits(value) || !value.includes(" ")) return [value];
-  const lines: string[] = [];
-  for (const word of value.split(/ +/)) {
-    const last = lines.at(-1);
-    if (last !== undefined && fits(`${last} ${word}`)) lines[lines.length - 1] = `${last} ${word}`;
-    else lines.push(word);
+/** Chinese characters and kana, which are written without spaces: a line may end between any two, but for the ones below. */
+const UNSPACED = /[\u2E80-\u30FF\u31F0-\u31FF\u3400-\u9FFF\uF900-\uFAFF\u{20000}-\u{3FFFD}]/u;
+/** What never starts a line: closing marks, small kana, and marks that lengthen or repeat the character before them. */
+const NEVER_FIRST = /[、。，．：；！？）］｝〉》」』】〕〗〙〛〜・／ーゝゞヽヾ々〻ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶ\u31F0-\u31FF\u3099-\u309C)/·]/u;
+/** What never ends one: opening brackets. */
+const NEVER_LAST = /[（［｛〈《「『【〔〖〘〚(]/u;
+/** Marks that end a part of a name, as in リビング・ダイニング: a better place for a break than inside a part. */
+const PART_END = /[、。，：；！？）］｝〉》」』】〕〗〙〛・／/·]/u;
+
+/** A text cut wherever `between` says so of two neighbouring characters. */
+function cut(value: string, between: (before: string, after: string) => boolean): string[] {
+  const pieces = [""];
+  let before: string | undefined;
+  for (const char of value) {
+    if (before !== undefined && between(before, char)) pieces.push(char);
+    else pieces[pieces.length - 1] += char;
+    before = char;
   }
-  return lines;
+  return pieces;
+}
+const betweenParts = (before: string, after: string): boolean => (FULL_WIDTH.test(before) || FULL_WIDTH.test(after))
+  && !NEVER_FIRST.test(after) && !NEVER_LAST.test(before) && (PART_END.test(before) || NEVER_LAST.test(after));
+const betweenCharacters = (before: string, after: string): boolean => UNSPACED.test(before) && UNSPACED.test(after)
+  && !NEVER_FIRST.test(after) && !NEVER_LAST.test(before);
+
+/** A Chinese or Japanese text in as few lines as `width` allows, `most` at the most, of about the same length. */
+function evenLines(value: string, width: number, size: number, most: number): string[] {
+  const pieces = cut(value, betweenCharacters);
+  const fill = (limit: number): string[] => {
+    const lines: string[] = [];
+    for (const piece of pieces) {
+      const last = lines.at(-1);
+      if (last !== undefined && textWidth(last + piece, size) <= limit) lines[lines.length - 1] = last + piece;
+      else lines.push(piece);
+    }
+    return lines;
+  };
+  const needed = fill(width);
+  const count = Math.max(1, Math.min(needed.length, most));
+  if (count === 1) return [value];
+  for (let limit = textWidth(value, size) / count; count < needed.length || limit < width; limit += size / 4) {
+    const lines = fill(limit);
+    if (lines.length <= count) return lines;
+  }
+  return needed;
+}
+
+/** The shortest line, in characters, a Chinese or Japanese name is broken for: 卫生间 and トイレ stay whole. */
+const LEAST_LINE = 4;
+
+/**
+ * A room's label broken at spaces, full-width ones too, into lines that fit the room's width, using a rough width per character.
+ * A label without spaces, or one that fits, stays on one line; a single word wider than the room is never split.
+ * Chinese and Japanese have no spaces to break at, so a name in them breaks after a mark such as ・ or before a
+ * bracket, and a part still too wide between its characters: not where drawing it a little smaller will do, nor into
+ * lines shorter than `least`, nor into more than `most` in all.
+ */
+function labelLines(value: string, width: number, size: number, least = 0, most = Infinity): string[] {
+  const fits = (candidate: string): boolean => textWidth(candidate, size) <= width;
+  if (fits(value)) return [value];
+  const lines: string[] = [];
+  for (const word of value.split(/[ \u3000]+/)) {
+    cut(word, betweenParts).forEach((part, index) => {
+      const last = lines.at(-1);
+      const joined = `${last}${index === 0 ? " " : ""}${part}`;
+      if (last !== undefined && fits(joined)) lines[lines.length - 1] = joined;
+      else lines.push(part);
+    });
+  }
+  const limit = Math.max(width / SCALES[1]!, least, LEAST_LINE * size);
+  let spare = most - lines.length;
+  return lines.flatMap((line) => {
+    if (fits(line)) return [line];
+    const broken = evenLines(line, limit, size, 1 + spare);
+    spare -= broken.length - 1;
+    return broken;
+  });
 }
 
 export interface LabelLayout { lines: string[]; nameSize: number; areaSize: number; scale: number }
@@ -81,8 +153,18 @@ function fitLabel(value: string, note: string | undefined, at: Point, across: (y
   // Off the space altogether, as between the arms of a U: nothing to fit it to.
   if (beside.length === 0) return { lines: labelLines(value, Infinity, nameSize), nameSize, areaSize, scale: 0 };
   const width = Math.max(1, 2 * (Math.min(...beside) - inset) - nameSize * 0.3);
-  const lines = labelLines(value, width, nameSize);
-  const wide = Math.max(...lines.map((text) => textWidth(text, nameSize)), note ? textWidth(note, areaSize) : 0);
+  const noteWidth = note ? textWidth(note, areaSize) : 0;
+  // How many lines stand on the floor, one above another: asked only of a name that can have any number of them.
+  let most = 1;
+  if (UNSPACED.test(value)) {
+    const stands = (count: number): boolean => {
+      const { minY, maxY } = labelRows(count, nameSize, areaSize, at.y, note);
+      return reach(maxY + inset) > 0 && reach(minY - inset) > 0;
+    };
+    while (most < value.length && stands(most + 1)) most += 1;
+  }
+  const lines = labelLines(value, width, nameSize, noteWidth, most);
+  const wide = Math.max(...lines.map((text) => textWidth(text, nameSize)), noteWidth);
   const scale = Math.max(LEAST_NAME_SIZE / nameSize, Math.min(1, width / wide));
   return { lines, nameSize: nameSize * scale, areaSize: areaSize * scale, scale: Math.min(1, width / wide) };
 }
@@ -138,16 +220,16 @@ export function labelObstacles(plan: ResolvedPlan, words: readonly Point[][] = [
   ];
 }
 
+/** How high and low a label of so many lines reaches, centred at a height. */
+function labelRows(count: number, nameSize: number, areaSize: number, y: number, note: string | undefined): { minY: number; maxY: number } {
+  const down = (count - 1) * nameSize * 1.15;
+  return { maxY: y + down / 2 + nameSize * 0.8, minY: y - down / 2 - (note ? nameSize * 1.25 : 0) - areaSize * 0.25 };
+}
+
 /** The box round a label whose middle line of text stands at `at`. */
 export function labelBox({ lines, nameSize, areaSize }: LabelLayout, at: Point, note: string | undefined): LabelBox {
   const half = Math.max(...lines.map((value) => textWidth(value, nameSize)), note ? textWidth(note, areaSize) : 0) / 2;
-  const down = (lines.length - 1) * nameSize * 1.15;
-  return {
-    minX: at.x - half,
-    maxX: at.x + half,
-    maxY: at.y + down / 2 + nameSize * 0.8,
-    minY: at.y - down / 2 - (note ? nameSize * 1.25 : 0) - areaSize * 0.25
-  };
+  return { minX: at.x - half, maxX: at.x + half, ...labelRows(lines.length, nameSize, areaSize, at.y, note) };
 }
 
 export interface LabelRequest {

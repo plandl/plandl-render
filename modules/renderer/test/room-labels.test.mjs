@@ -50,6 +50,62 @@ test("dimension text is the same size in every house, and smaller only where the
   assert.ok(sizes(Array.from({ length: 12 }, (_, index) => `${(index + 1) * 250}mm`))[0] < 200);
 });
 
+// --- names in Chinese, Japanese and Korean, whose characters are about 1em wide ---
+
+/** The lines a name is written in, in a room so wide and deep between its grid lines, with a rough width of each. */
+const nameIn = (label, width, depth = 3) => {
+  const { svg } = draw([`GRID LINES_X=[${width}m,12m] LINES_Y=[${depth}m,8m]`, `ROOM NAME=Small TYPE=STORAGE X=[0,1] Y=[0,1] LABEL="${label}"`, "ROOM NAME=Above X=[0,1] Y=[1,2]", "ROOM NAME=Living TYPE=LIVING X=[1,2] Y=[0,2]"]);
+  const all = texts(svg);
+  const lines = all.slice(0, all.findIndex(({ value }) => value.includes("m²")));
+  return { size: lines[0].size, written: lines.map(({ value }) => value), wide: Math.max(...lines.map(({ value, size }) => [...value].reduce((sum, char) => sum + (char === " " ? 0.3 : 1), 0) * size)), high: lines.at(-1).y - lines[0].y + lines[0].size };
+};
+
+test("a Chinese, Japanese or Korean name stays inside its room", () => {
+  for (const label of ["主卧步入式衣帽间", "干湿分离卫生间", "多功能书房兼客房", "洗衣房 储藏室", "ウォークインクローゼット", "書斎（テレワークスペース）", "洗面脱衣室・浴室", "다목적서재겸손님방", "가족 공용 화장실"]) {
+    for (const width of [1.4, 1.8, 2.2, 3, 5]) {
+      const { wide, written } = nameIn(label, width);
+      // The outer walls stand outside the grid, and half of the inner one, 50mm, within it.
+      assert.ok(wide <= width * 1000 - 50, `${label} in ${width}m: ${wide} ${written}`);
+      assert.equal(written.join("").replaceAll(" ", ""), label.replaceAll(" ", ""));
+    }
+  }
+});
+
+test("a long name without spaces is broken into even lines at its full size", () => {
+  const { written, size } = nameIn("主卧步入式衣帽间", 1.8);
+  assert.deepEqual([written, size], [["主卧步入", "式衣帽间"], 260]);
+  assert.deepEqual(nameIn("主卧步入式衣帽间", 5).written, ["主卧步入式衣帽间"]);
+  // At its marks and spaces first, where it has them.
+  assert.deepEqual(nameIn("洗面脱衣室・浴室", 1.9).written, ["洗面脱衣室・", "浴室"]);
+  assert.deepEqual(nameIn("書斎（在宅勤務）", 1.9).written, ["書斎", "（在宅勤務）"]);
+  assert.deepEqual(nameIn("洗衣房 储藏室", 1.8).written, ["洗衣房", "储藏室"]);
+  assert.deepEqual(nameIn("洗衣房\u3000储藏室", 1.8).written, ["洗衣房", "储藏室"]);
+});
+
+test("a short name, a Korean word and a number stay whole, and are drawn smaller", () => {
+  for (const [label, width] of [["卫生间", 0.9], ["トイレ", 0.8], ["储藏室", 0.7], ["다목적서재겸손님방", 1.8]]) {
+    const { written, size } = nameIn(label, width);
+    assert.deepEqual(written, [label]);
+    assert.ok(size < 260, `${label}: ${size}`);
+  }
+  assert.ok(nameIn("儿童卧室兼书房12号", 1.6).written.every((line) => !/1$|^2/.test(line)));
+});
+
+test("no line starts with a closing mark, a small kana or a long-vowel mark, or ends with an opening bracket", () => {
+  for (const label of ["ウォークインクローゼット", "ユーティリティルーム", "シューズクローク（土間収納）", "ファミリークローゼット", "主卧（带独立卫生间、衣帽间）", "佐々木さんの部屋と書斎"]) {
+    for (let width = 0.8; width < 4; width += 0.1) {
+      for (const line of nameIn(label, width.toFixed(1), 5).written) assert.ok(!/^[ーァィゥェォッャュョ々）、・]|[（]$/.test(line), `${label} in ${width.toFixed(1)}m: ${line}`);
+    }
+  }
+});
+
+test("a name is not broken into more lines than its room is deep", () => {
+  const label = "多功能书房兼客房和主卧步入式衣帽间";
+  const [deep, low] = [nameIn(label, 1.6, 3), nameIn(label, 1.6, 1.1)];
+  assert.ok(deep.written.length > low.written.length, `${deep.written} ${low.written}`);
+  assert.ok(low.high < 1000, `${low.high}`);
+});
+
 // --- off the furniture ---
 
 /** How much of a room's furniture its label covers, mm². The outer walls' corner on the sheet says where the plan lies. */
