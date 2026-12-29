@@ -5,6 +5,9 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { parseLines, resolvePlan, SLAB_THICKNESS } from "@plandl/core/internal";
 import { buildScene, WalkWorld } from "@plandl/3d";
+import { anticlockwise, area, clipConvex } from "@plandl/core/geometry";
+import { sitePlan } from "../dist/styled/site-plan.js";
+import { styledScene } from "./styled.mjs";
 import { buildingOf, parseAny, resolveAny } from "../../../test/plans.mjs";
 
 const source = readFileSync(new URL("../../../test/plans/basement.plandl.json", import.meta.url), "utf8");
@@ -41,14 +44,15 @@ test("each basement window has a well: a concrete pit floored at its sill, walle
 });
 
 /** The basement house on a plot, at (5m, 6m), with paving all round it. */
-function onPlot() {
+function onPlotText() {
   const json = JSON.parse(source);
   json["plot:Land"] = {
     points: [[0, 0], [22000, 0], [22000, 22000], [0, 22000]],
     "building:House": { plan: "House", at: [5000, 6000], surround: 600 }
   };
-  return sceneOf(JSON.stringify(json));
+  return JSON.stringify(json);
 }
+const onPlot = () => sceneOf(onPlotText());
 
 const middleOf = (ring) => ({ x: ring.reduce((sum, p) => sum + p.x, 0) / ring.length, y: ring.reduce((sum, p) => sum + p.y, 0) / ring.length });
 const holds = (ring, point) => ring.every((a, k) => {
@@ -136,6 +140,8 @@ test("the stair is walked up from the basement's lobby to the entry above, and b
 const shelter = readFileSync(new URL("../../../test/plans/shelter.plandl.json", import.meta.url), "utf8");
 const within = ({ x, y }, ring) => ring.every((a, k) => { const b = ring[(k + 1) % ring.length]; return (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x) >= 0; }) || ring.every((a, k) => { const b = ring[(k + 1) % ring.length]; return (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x) <= 0; });
 
+const overlap = (a, b) => { const piece = clipConvex(anticlockwise(a), anticlockwise(b)); return piece.length < 3 ? 0 : area(piece); };
+
 test("where a basement reaches past the house the ground lies over it, with no hole and no wall showing", () => {
   const scene = sceneOf(shelter);
   const over = scene.solids.filter((solid) => solid.id.startsWith("ground:over:"));
@@ -151,8 +157,9 @@ test("where a basement reaches past the house the ground lies over it, with no h
   const well = [{ x: 5000, y: 5900 }, { x: 7450, y: 5900 }, { x: 7450, y: 9500 }, { x: 5000, y: 9500 }];
   const cabin = scene.solids.filter((solid) => /^slab:3:/.test(solid.id));
   for (let x = -250; x <= 15100; x += 487) for (let y = -250; y <= 9700; y += 393) assert.ok(within({ x, y }, well) || [...over, ...cabin].some((solid) => within({ x, y }, solid.footprint)), `${x},${y}`);
-  // Nothing of the basements comes up to the ground's surface but the vents.
-  for (const solid of scene.solids) if (solid.storey < scene.groundStorey) assert.ok(solid.top <= -50 || /^stair|stairs|rail|handrail/.test(`${solid.id} ${solid.kind}`), solid.id);
+  // Nothing of the basements comes up through that ground but the vents, which stand on the ground storey.
+  const covered = (solid) => over.some((ground) => overlap(solid.footprint, ground.footprint) > 1);
+  for (const solid of scene.solids) if (solid.storey < scene.groundStorey && covered(solid)) assert.ok(solid.top <= -50, solid.id);
   // No flat or pitched roof on a basement.
   assert.ok(!scene.solids.some((solid) => solid.kind === "roof" && solid.storey < scene.groundStorey && !/:over:/.test(solid.id)));
 });
@@ -260,4 +267,90 @@ test("a garage in the part of a basement past the house has its ramp dug beside 
   const land = buildScene(resolved);
   assert.ok(land.solids.some((solid) => solid.id.includes("ground:over:")));
   assert.ok(!land.solids.some((solid) => solid.id.includes("ground:bank:")));
+});
+
+test("no ground is laid against a house that stands on its basement's walls, over its window wells or over its garage door", () => {
+  // All of these basements lie under their houses.
+  for (const scene of [sceneOf(source), onPlot(), buildScene(resolveAny(readFileSync(garage, "utf8")).plan)]) assert.deepEqual(scene.solids.filter((solid) => solid.id.includes("ground:over:")), []);
+  // Under the ground past the cabin all of the ground stays, and the edge its bank falls from, along the cabin's wall too.
+  const scene = sceneOf(shelter);
+  const ground = scene.solids.filter((solid) => /^ground:(over|bank):/.test(solid.id));
+  for (let x = -1900; x <= 16800; x += 93) assert.ok(ground.some((solid) => within({ x, y: 9985 }, solid.footprint)), `${x}`);
+  // Half of it past the house, on a side with a window: there the ground ends where the house begins.
+  const plan = JSON.parse(source);
+  const house = plan["plan:House"];
+  house.grid.lines_x.push(15200);
+  house["storey:Basement"]["room:Cellar"] = { type: "storage", x: [4, 5], y: [0, 3] };
+  for (const room of ["Hobby", "Utility"]) delete house["storey:Basement"][`room:${room}`].window;
+  house["storey:Basement"]["room:Cellar"].window = { wall: "bottom", offset: 1000, width: 1200 };
+  house["storey:Basement"]["door:Hobby-Cellar"] = { between: ["Hobby", "Cellar"], width: 800 };
+  const half = sceneOf(JSON.stringify(plan));
+  const over = half.solids.filter((solid) => solid.id.startsWith("ground:over:"));
+  assert.ok(over.some((solid) => within({ x: 13000, y: 2000 }, solid.footprint)));
+  assert.ok(!over.some((solid) => within({ x: 5000, y: -360 }, solid.footprint)));
+});
+
+test("the floor over a basement's walls reaches up to its top wherever nothing lies on it, with no slot under the walls or in the stairwell", () => {
+  for (const [scene, prefix] of [[sceneOf(source), ""], [sceneOf(shelter), ""], [onPlot(), "House/"]]) {
+    const level = scene.solids.some((solid) => solid.id.startsWith(`${prefix}slab:3:`)) ? 3 : 1;
+    const covers = scene.solids.filter((solid) => new RegExp(`^${prefix}(slab:${level}:\\d+$|ground:over:)`).test(solid.id));
+    const edges = scene.solids.filter((solid) => new RegExp(`^${prefix}slab:${level}:(under|over):`).test(solid.id));
+    const deep = [], high = [];
+    for (const edge of edges) {
+      const covered = covers.reduce((sum, cover) => sum + overlap(edge.footprint, cover.footprint), 0);
+      const whole = area(edge.footprint);
+      assert.ok(covered < 5 || covered > whole - 5, `${edge.id} ${covered} of ${whole}`);
+      assert.equal(edge.top, covered < 5 ? -1 : -60, edge.id);
+      (covered < 5 ? high : deep).push(edge);
+    }
+    assert.ok(high.length > 0 && deep.length > 0);
+  }
+});
+
+test("no line of ground is left between the hole over a basement and those over its window wells", () => {
+  for (const scene of [sceneOf(source), onPlot()]) {
+    const [house, ...pits] = scene.groundHoles;
+    assert.ok(pits.length > 0);
+    for (const pit of pits) {
+      const apart = Math.min(...house.flatMap((a, k) => {
+        const b = house[(k + 1) % house.length], length = Math.hypot(b.x - a.x, b.y - a.y);
+        return pit.map((p) => ((p.x - a.x) * (b.y - a.y) - (p.y - a.y) * (b.x - a.x)) / length).filter((past) => past > 0);
+      }));
+      // They must not touch either: the ground is one shape with holes in it.
+      assert.ok(apart > 0 && apart <= 1, `${apart}`);
+    }
+  }
+});
+
+test("in a style the edges of a stairwell down to a basement are plastered, not clad like the outside of the house", () => {
+  for (const text of [source, onPlotText()]) {
+    const { plan, scene, solids } = styledScene(text);
+    const stair = sitePlan(plan, scene).stairs.find((space) => space.stair?.part === "TOP");
+    const { minX, maxX, minY, maxY } = stair.bounds;
+    const ground = scene.groundStorey ?? 0;
+    let seen = 0;
+    for (const solid of solids) {
+      if (solid.sides !== "outer-wall" || solid.storey + (solid.ceiling ? 1 : 0) !== ground || solid.top > 0) continue;
+      solid.footprint.forEach((p, k) => {
+        const q = solid.footprint[(k + 1) % solid.footprint.length];
+        const [x, y] = [(p.x + q.x) / 2, (p.y + q.y) / 2];
+        if (x <= minX || x >= maxX || y <= minY || y >= maxY) return;
+        seen += 1;
+        assert.ok(solid.lining === "inner-wall" && solid.lined.some((at) => Math.hypot(at.x - x, at.y - y) < 1), `${solid.id} ${x},${y}`);
+      });
+    }
+    assert.ok(seen > 3, `${seen}`);
+    // The edge under an outer wall, seen in a door out of the house, stays as it is in a house without a basement.
+    const outer = solids.filter((solid) => /slab:1:under:/.test(solid.id) && solid.footprint.some((p) => p.y < Math.min(...solids.filter((s) => /slab:1:\d/.test(s.id)).flatMap((s) => s.footprint.map((q) => q.y))) - 100));
+    assert.ok(outer.length > 0 && outer.every((solid) => solid.finish === undefined));
+  }
+});
+
+test("a house on a plot keeps the render on its outdoor faces and the boards in its sauna", () => {
+  const faces = (scene, prefix, by) => scene.solids.filter((solid) => solid.id.startsWith(`${prefix}wall:`)).map(({ id, outdoors, lined }) => [id.slice(prefix.length), ...[outdoors, lined].map((points) => points?.map((p) => [Math.round(p.x - by.x), Math.round(p.y - by.y)]))]);
+  const withSauna = (text) => { const json = JSON.parse(text); json["plan:House"]["storey:Basement"]["room:Sauna"] = { ...json["plan:House"]["storey:Basement"]["room:Utility"], type: "sauna" }; delete json["plan:House"]["storey:Basement"]["room:Utility"]; return JSON.stringify(json).replaceAll('"Utility"', '"Sauna"'); };
+  const { offset } = resolveAny(onPlotText()).plan.plans[0];
+  const alone = faces(sceneOf(withSauna(source)), "", { x: 0, y: 0 });
+  assert.ok(alone.some(([, outdoors]) => outdoors?.length) && alone.some(([, , lined]) => lined?.length) && offset.x > 0);
+  assert.deepEqual(faces(sceneOf(withSauna(onPlotText())), "House/", offset), alone);
 });
