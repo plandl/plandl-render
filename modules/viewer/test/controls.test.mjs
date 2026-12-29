@@ -3,7 +3,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { controlsMarkup } from "../dist/controls-template.js";
-import { barLayout } from "../dist/bar-layout.js";
+import { barLayout, sunOnOneLine } from "../dist/bar-layout.js";
+import { sunName, sunTitle } from "../dist/sun-name.js";
 import { menuPlace } from "../dist/menu.js";
 import { heldNorth, keyedNorth } from "../dist/compass-pull.js";
 import { seasonSpans, seasonTrack } from "../dist/season-track.js";
@@ -40,6 +41,25 @@ test("the bar is one line where there is room, two rows on a phone, and at the r
   assert.equal(barLayout({ width: 844, height: 390, full: false, icons: 3 }), "line", "only in full screen");
   assert.equal(barLayout({ width: 390, height: 844, full: true, icons: 3 }), "rows");
   assert.equal(barLayout({ width: 1280, height: 800, full: true, icons: 4 }), "line");
+});
+
+test("Sun is Sun & weather only where its strip offers the weather, in its name and its title", () => {
+  assert.equal(sunName(false), "Sun", "over the drawing and the plain model");
+  assert.equal(sunName(true), "Sun & weather", "over a styled model");
+  for (const [mode, weather] of [["2d", false], ["3d", false], ["3d", true]]) assert.ok(sunTitle(mode, weather).startsWith(`${sunName(weather)}: `), `${mode} ${weather}`);
+  const button = /<button[^>]*plandl-sun-toggle.*?<\/button>/s.exec(controlsMarkup())[0];
+  assert.match(button, /aria-label="Sun"/);
+  assert.match(button, /data-widest="Sun &amp; weather".*>Sun</s, "as wide with either name");
+});
+
+test("Sun & weather stands on one line where the storey's name keeps its room, else on two", () => {
+  const line = (width, icons = 3) => sunOnOneLine(barLayout({ width, height: 400, full: false, icons }), width, icons);
+  assert.equal(line(672), false, "plandl.org's text column");
+  assert.equal(line(740), true);
+  assert.equal(line(740, 4), false);
+  assert.equal(line(390), false);
+  assert.equal(line(480), true, "two rows with room");
+  assert.equal(sunOnOneLine("rail", 844, 3), false);
 });
 
 test("a menu opens under its button, over it at the foot of the screen, beside a bar at the right, always inside", () => {

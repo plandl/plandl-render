@@ -1,5 +1,6 @@
 import { STYLE_NAMES, STYLES } from "@plandl/3d";
 import type { Style } from "@plandl/3d";
+import { SUN_AND_WEATHER, sunName, sunTitle } from "./sun-name.js";
 import { CARET_ICON, CLEARANCES_ICON, EDIT_ICON, GRID_ICON, ISSUES_ICON, MIRROR_ICON, MORE_ICON, OPTIONS_ICON, OUTSIDE_ICON, ROTATE_ICON, STOREY_ICON, SUN_ICON, WALK_ICON } from "./icons.js";
 
 // The controls under a plan, built here for every viewer (mountViewer) and the playground, so a page carries no copy of
@@ -8,6 +9,7 @@ import { CARET_ICON, CLEARANCES_ICON, EDIT_ICON, GRID_ICON, ISSUES_ICON, MIRROR_
 // - The four views are one switch, one press from any to any other.
 // - A control that does nothing in a view is greyed there, never hidden and never moved, so a button is always where it
 //   was: Grid, Labels, Clearances and Issues change the drawing only, and a plan of one storey has none to choose.
+// - Sun is "Sun & weather" where its strip offers the weather, outside a styled model, and as wide with either name.
 // - Storey opens a menu (stage.ts): the storeys to show, and while walking, where to walk. A hidden select beside it keeps
 //   the choice for the hosts (storey-picker.ts).
 // - Options opens a menu of the plan's options (OPTION= on its lines), each group as radio buttons or checkboxes
@@ -77,7 +79,7 @@ export function controlsMarkup(choice: PlaygroundChoice = {}, gridLabels: "numbe
   <div class="plandl-view-bar">
     <div class="plandl-bar-views">
       <span class="plandl-segmented plandl-mode" role="group" aria-label="View"><button type="button" class="plandl-mode-2d" aria-pressed="true" title="The plan as a drawing">2D</button><button type="button" class="plandl-mode-3d" aria-pressed="false" title="The plan as a 3D model, from straight above with the roofs off: drag to turn it, right-drag to move it">3D</button><button type="button" class="plandl-mode-outside" aria-pressed="false" title="The model from outside, from the front left, with the roofs on">${OUTSIDE_ICON}<span>Outside</span></button><button type="button" class="plandl-mode-walk" aria-pressed="false">${WALK_ICON}<span>Walk</span></button></span>
-      <button type="button" class="plandl-tool plandl-sun-toggle" aria-expanded="false" title="Show where the sun reaches the floor, for a place, a day and a time"${hidden(choice.sun)}>${SUN_ICON}<span>Sun</span></button>
+      <button type="button" class="plandl-tool plandl-sun-toggle" data-widest="${escape(SUN_AND_WEATHER)}" aria-expanded="false" aria-label="${sunName(false)}" title="${sunTitle("2d", false)}"${hidden(choice.sun)}>${SUN_ICON}<span class="plandl-sun-name">${sunName(false)}</span></button>
     </div>
     <div class="plandl-bar-tools">
       <label class="plandl-storey-label" hidden>Storey <select class="plandl-storey-select" tabindex="-1"></select></label>

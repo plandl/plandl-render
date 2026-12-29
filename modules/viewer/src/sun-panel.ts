@@ -2,6 +2,7 @@ import { CITIES, daylight, nightToNight, normalizeDegrees, parseWeather, seasonA
 import type { SunView } from "./view-state.js";
 import type { SolarPosition, SunSettings, Weather } from "@plandl/3d";
 import { viewerStorage } from "./storage.js";
+import { sunName } from "./sun-name.js";
 import { seasonTrack } from "./season-track.js";
 import { PAUSE_ICON, PLAY_ICON, RESET_ICON } from "./icons.js";
 import { onConditionsChange, rememberConditions, rememberedConditions } from "./sun-conditions.js";
@@ -236,6 +237,8 @@ export function createSunPanel(changed: (state: SunState) => void, planKey?: str
 
   const element = document.createElement("div");
   element.className = "plandl-sun-panel";
+  element.setAttribute("role", "group");
+  element.setAttribute("aria-label", sunName(false));
   element.hidden = true;
 
   // Play / Pause.
@@ -593,6 +596,7 @@ export function createSunPanel(changed: (state: SunState) => void, planKey?: str
     offerWeather: (offered) => {
       if (weatherInput.hidden !== offered) return;
       weatherInput.hidden = !offered;
+      element.setAttribute("aria-label", sunName(offered));
       show();
     },
     setWeather: (value) => {

@@ -9,9 +9,10 @@ import { onStyleChange, stylePreference } from "./style-preference.js";
 import { onWalkingChange, walkingPreference } from "./walking-preference.js";
 import { connectCompass } from "./compass-pull.js";
 import { COMPASS, MINUS_ICON, PLUS_ICON } from "./icons.js";
-import { barLayout } from "./bar-layout.js";
+import { barLayout, sunOnOneLine } from "./bar-layout.js";
 import type { BarLayout } from "./bar-layout.js";
 import { menuItem, menuSection, placeMenu } from "./menu.js";
+import { sunName, sunTitle } from "./sun-name.js";
 import { createSunPanel } from "./sun-panel.js";
 import { FullscreenToggle } from "./fullscreen.js";
 import { storeyChoices, storeyIndex } from "./storey-picker.js";
@@ -47,7 +48,7 @@ import type { Look, SunView } from "./view-state.js";
 // Full screen (fullscreen.ts) is the page's viewer enlarged: the whole stage, with the bar along the foot of the screen,
 // or at the right on a phone held sideways (bar-layout.ts), in the same order. The Sun strip opens between the plan and
 // the bar there, and under the bar in the page, so that the bar never moves. Leaving puts the controls back.
-// "Sun" opens the strip: in 2D the sunlit floor is drawn over the plan, in 3D the sun lights the model and casts its
+// "Sun", or "Sun & weather" over a styled model, opens the strip: in 2D the sunlit floor is drawn over the plan, in 3D the sun lights the model and casts its
 // shadows, and a compass stands bottom right, over the drawing or the model, whose camera it turns with. Pulling an arrow
 // out of it sets north (compass-pull.ts). The drawing itself never turns.
 // The day, the time and the weather the reader chose there light the model with the strip shut too.
@@ -371,15 +372,17 @@ export class PlanStage {
     }
   }
 
-  /** The weather is outside a styled model only: the Sun strip offers it there. */
+  /** The weather is outside a styled model only: the Sun strip offers it there, and its button says so. */
   private showWeather(): void {
     const { controls } = this.parts;
     const styled = this.mode === "3d" && this.style !== "off";
     showStyle(controls.style, this.style);
     this.panel.offerWeather(styled);
-    controls.sun.title = this.mode === "2d"
-      ? "Sun study: where the sun reaches the floor, for a place, a day and a time"
-      : styled ? "Time and weather: the light of a place, a day and a time" : "The light of a place, a day and a time";
+    const name = sunName(styled);
+    controls.sun.querySelector(".plandl-sun-name")!.textContent = name;
+    controls.sun.setAttribute("aria-label", name);
+    controls.sun.toggleAttribute("data-weather", styled);
+    controls.sun.title = sunTitle(this.mode, styled);
   }
 
   /** Ends a movement under way, with everything where it was going. */
@@ -899,6 +902,7 @@ export class PlanStage {
     const layout = barLayout({ width, height: canvas.clientHeight, full, icons });
     controls.root.dataset.layout = layout;
     canvas.dataset.layout = layout;
+    controls.sun.toggleAttribute("data-one-line", sunOnOneLine(layout, width, icons));
     if (layout !== this.barLayout) {
       this.barLayout = layout;
       controls.more.open = false;
