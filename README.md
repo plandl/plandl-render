@@ -12,18 +12,15 @@ Reading and checking plans is [`@plandl/core`](https://www.npmjs.com/package/@pl
 
 ## Development
 
-Node.js 26.13.0 or newer.
+Use Node.js 26.13.0 or newer. Until the next package release, the new attic, stair and plot geometry requires the compiler from [plandl/plandl](https://github.com/plandl/plandl). Check it out beside this repository, then run the following commands.
 
 ```sh
-npm install
+npm ci
+npm --prefix ../plandl ci
+npm --prefix ../plandl run build
+npm run try -- ../plandl
 npm run build
 npm test
-```
-
-To draw with a language change that is not released yet, build a checkout of plandl/plandl beside this one and link it:
-
-```sh
-npm run try -- ../plandl
 ```
 
 `npm install` brings the released `@plandl/core` back.

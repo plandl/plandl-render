@@ -1,6 +1,6 @@
 import { allSpaces, lineLabel, formatArea, formatLength, lengthValue, storeyPlan, groundStorey } from "@plandl/core";
 import type { Diagnostic, Point, ResolvedFurniture, ResolvedOpening, ResolvedPlacement, ResolvedPlan, ResolvedPlot, ResolvedPlotEdge, ResolvedRamp, ResolvedRoom, ResolvedShaft, ResolvedWall, Units, ResolvedPartition, ResolvedRailing } from "@plandl/core";
-import { railingOutlines, openCorners, stackedWith, stairCut, subtractConvex, rectangle, stepRailings, voidRailings, takenCells, openingReaches, wayOntoStair, area as polygonArea, glassSpans, offsetRingsWithSources, openEdges, rampGround, terraceRoofs, DOOR_LEAF_THICKNESS, FENCE_POST_SPACING, doorFrame, doorLeafWidth, GARAGE_DOOR_DRUM, GARAGE_DOOR_HEIGHT, GARAGE_DOOR_TILT_OUT, isDiagonal, leftAtEnd, openingHostWalls, openingInward, openingLeaves, POCKET_MIN_WALL, SLIDING_DOOR_REACH, slidingLeaves, spaceOutline, stairDrawing, stairFloor, WALL_HUNG, wallInStair, wallPoints, wellWalls, partitionSlats, LOW_PARTITION, runsOut, railingSlats } from "@plandl/core/geometry";
+import { atticProfile, railingOutlines, openCorners, stackedWith, stairCut, subtractConvex, rectangle, stepRailings, voidRailings, takenCells, openingReaches, wayOntoStair, area as polygonArea, glassSpans, offsetRingsWithSources, openEdges, rampGround, terraceRoofs, DOOR_LEAF_THICKNESS, FENCE_POST_SPACING, doorFrame, doorLeafWidth, GARAGE_DOOR_DRUM, GARAGE_DOOR_HEIGHT, GARAGE_DOOR_TILT_OUT, isDiagonal, leftAtEnd, openingHostWalls, openingInward, openingLeaves, POCKET_MIN_WALL, SLIDING_DOOR_REACH, slidingLeaves, spaceOutline, stairDrawing, stairFloor, WALL_HUNG, wallInStair, wallPoints, wellWalls, partitionSlats, LOW_PARTITION, runsOut, railingSlats } from "@plandl/core/geometry";
 import { project } from "./frame.js";
 import { AREA_SIZE, DIMENSION_SIZE, labelBox, labelObstacles, NAME_SIZE, placeLabel, textWidth } from "./labels.js";
 import type { Frame } from "./frame.js";
@@ -650,7 +650,7 @@ function drawnFloor(plan: ResolvedPlan, stair: ResolvedRoom, inset: number): Poi
 function stairSymbol(plan: ResolvedPlan, stair: ResolvedRoom, inset: number, frame: Frame, labelSize: number, words: Point[][] = []): string {
   const flight = stair.stair!;
   const drawing = stairDrawing(stair, inset);
-  const output = ['<g class="plandl-stair">'];
+  const output = [flight.outside ? '<g class="plandl-stair plandl-exterior"><title>Exterior stairs</title>' : '<g class="plandl-stair">'];
   // Over a room that takes the floor under it the stair is overhead, out to the faces of the walls round that room: its
   // own lines stop there, and stairOverhead draws the rest under the room's furniture.
   const taken = [...takenBoxes(plan, stair, inset), ...otherStair(plan, stair, inset)];
@@ -1062,6 +1062,7 @@ const BEYOND_FILL: Record<string, string> = {
   ROAD: 'fill="#cbd5e0" stroke="none"',
   FOOTPATH: 'fill="#e2e8f0" stroke="none"',
   FIELD: 'fill="#fefcbf" stroke="none"',
+  CLIFF: 'fill="#aabaca" stroke="none"',
   FOREST: 'fill="#9ae6b4" stroke="none"',
   NEIGHBOUR: 'fill="url(#plandl-neighbour)" stroke="none"'
 };
@@ -1403,6 +1404,12 @@ function drawPart(
   }
   for (const room of spaces) {
     if (room.type === "VOID") output.push(voidSymbol(room, inset, frame));
+  }
+  const attic = atticProfile(plan);
+  if (attic?.lines.length) {
+    output.push('<g class="plandl-attic" stroke="#81592b" stroke-width="18" stroke-dasharray="140 90"><title>2 m clear headroom</title>');
+    for (const [from, to] of attic.lines) output.push(line(from, to, frame, ""));
+    output.push("</g>");
   }
   if (options.sunlight) output.push(sunlightOverlay(plan, options.sunlight, frame));
   for (const stair of plan.stairs) if (stair.under) output.push(stairOverhead(plan, stair, inset, frame));
