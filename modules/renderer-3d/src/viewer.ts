@@ -180,6 +180,7 @@ const LOOKS: Readonly<Record<Material, { colour: string; roughness: number; meta
   tint: { colour: "#48505a", roughness: 0.06, metalness: 1, bounce: 2.4, sky: true },
   trim: { colour: "#d3d6da", roughness: 0.3, metalness: 0.65, bounce: 1.8, sky: true },
   lens: { colour: "#eef2f5", roughness: 0.12, metalness: 0.2 },
+  sand: { colour: "#e7cb96", roughness: 0.96 },
   water: { colour: "#3f93c4", roughness: 0.05, opacity: 0.85 },
   foliage: { colour: "#5e8a46", roughness: 0.9 },
   leaf: { colour: "#76a052", roughness: 0.9 },

@@ -46,6 +46,7 @@ export type Material =
   | "appliance"
   | "car"
   | "water"
+  | "sand"
   | "foliage"
   | "leaf"
   | "bark"
@@ -2838,12 +2839,23 @@ function sceneOn(plan: ResolvedPlan, options: SceneOptions, land: number): Scene
       if (socket.filled) continue;
       add({ id: `socket:${socket.name}`, kind: "slab", material: "concrete", storey: groundIndex, footprint: rectangle(socket.bounds.minX, socket.bounds.minY, socket.bounds.maxX, socket.bounds.maxY), bottom: -SLAB_THICKNESS, top: SOCKET_PAD });
     }
-    const beyondMaterial: Record<string, Material> = { ROAD: "concrete", FOOTPATH: "terrace", FIELD: "soil", CLIFF: "stone", FOREST: "evergreen", NEIGHBOUR: "lawn" };
+    const beyondMaterial: Record<string, Material> = { ROAD: "concrete", FOOTPATH: "terrace", FIELD: "soil", CLIFF: "stone", BEACH: "sand", FOREST: "evergreen", NEIGHBOUR: "lawn" };
     for (const edge of plot.edges) {
       if (!edge.beyond) continue;
       const out = { x: -edge.inward.x * BEYOND_DEPTH, y: -edge.inward.y * BEYOND_DEPTH };
-      const strip = anticlockwise([edge.start, edge.end, { x: edge.end.x + out.x, y: edge.end.y + out.y }, { x: edge.start.x + out.x, y: edge.start.y + out.y }]);
-      add({ id: `beyond:${plot.name}:${edge.index}`, kind: "slab", material: beyondMaterial[edge.beyond]!, storey: groundIndex, footprint: tidy(strip), bottom: -SLAB_THICKNESS - 20, top: -20 });
+      const offset = (p: Point, fraction = 1) => ({ x: p.x + fraction * out.x, y: p.y + fraction * out.y });
+      const farStart = offset(edge.start), farEnd = offset(edge.end);
+      const strip = anticlockwise([edge.start, edge.end, farEnd, farStart]);
+      const slab: Solid = { id: `beyond:${plot.name}:${edge.index}`, kind: "slab", material: beyondMaterial[edge.beyond]!, storey: groundIndex, footprint: tidy(strip), bottom: -SLAB_THICKNESS - 20, top: -20 };
+      if (edge.beyond === "BEACH") {
+        // The single collision footprint stays the same as all other surroundings.
+        const a = offset(edge.start, 0.44), b = offset(edge.end, 0.44);
+        slab.parts = [
+          { material: "sand", footprint: anticlockwise([edge.start, edge.end, b, a]), bottom: slab.bottom, top: slab.top },
+          { material: "water", footprint: anticlockwise([a, b, farEnd, farStart]), bottom: slab.bottom, top: slab.top - 15 }
+        ];
+      }
+      add(slab);
     }
 
     // An open fence is see-through and casts no shadow, like a balcony's guard, between metal posts.
