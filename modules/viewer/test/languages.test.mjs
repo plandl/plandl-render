@@ -6,25 +6,46 @@ import { afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { parsePlan, resolvePlan } from "@plandl/core";
 import { renderSvg } from "@plandl/svg";
-import { CITIES } from "@plandl/3d";
+import { CITIES, modelSpeech } from "@plandl/3d";
 import { build } from "esbuild";
 import { browserBundle } from "../../../scripts/build-viewer.mjs";
-import { DETAIL_WORDS } from "../../renderer-3d/dist/detail-words.js";
+import { loadedWords as loadedFor } from "../../renderer/dist/language.js";
+import { MODEL_WORDS } from "../../renderer-3d/dist/words.js";
 import { DRAWING_WORDS } from "../../renderer/dist/words.js";
 import { controlsMarkup } from "../dist/controls-template.js";
-import { loadedWords, Speech } from "../dist/speech.js";
+import { Speech } from "../dist/speech.js";
 import { ENGLISH } from "../dist/words.js";
 
 const LANGUAGES = readdirSync(new URL("../src/lang", import.meta.url)).map((file) => file.replace(/\.ts$/, "")).sort();
-const all = { ...ENGLISH, ...DRAWING_WORDS, ...DETAIL_WORDS };
+const all = { ...ENGLISH, ...DRAWING_WORDS, ...MODEL_WORDS };
+const loadedWords = (tag) => loadedFor(tag, "view");
 const words = Object.fromEntries(await Promise.all(LANGUAGES.map(async (code) => [code, (await import(`../dist/lang/${code}.js`)).default])));
 
 /** Every text in a language's words, by where it is: "storeyCount.one". */
 const texts = (from) => Object.entries(from).flatMap(([id, value]) => (typeof value === "string" ? [[id, value]] : Object.entries(value).map(([key, text]) => [`${id}.${key}`, text])));
 const blanks = (text) => [...text.matchAll(/\{(\w+)\}/g)].map(([, name]) => name).sort();
 
-test("there are the ten languages of plandl.com besides English", () => {
+test("there are the ten languages of plandl.com besides English, in each package", () => {
   assert.deepEqual(LANGUAGES, ["de", "es", "fr", "it", "ja", "pl", "pt", "ru", "tr", "zh"]);
+  for (const other of ["renderer", "renderer-3d"]) assert.deepEqual(readdirSync(new URL(`../../${other}/src/lang`, import.meta.url)).sort(), LANGUAGES.map((code) => `${code}.ts`));
+});
+
+test("each word is in one package, the one that says it", () => {
+  assert.equal(Object.keys(all).length, Object.keys(ENGLISH).length + Object.keys(DRAWING_WORDS).length + Object.keys(MODEL_WORDS).length);
+});
+
+test("a package by itself speaks a language of which only its own words are loaded, and the others do not", async () => {
+  const before = globalThis.PlanDLWords;
+  const { default: drawing } = await import("../../renderer/dist/lang/de.js");
+  try {
+    globalThis.PlanDLWords = { de: drawing };
+    assert.equal(renderSvg(plan, { language: "de" }), renderSvg(plan, { language: "de", words: words.de }));
+    assert.equal(modelSpeech({ around: "de" }).language, "en");
+    const viewer = new Speech({ around: "de" });
+    assert.deepEqual([viewer.language, viewer.t("walk"), viewer.model.weather("rain")], ["en", "Walk", "Rain"]);
+  } finally {
+    globalThis.PlanDLWords = before;
+  }
 });
 
 for (const code of LANGUAGES) {
@@ -80,13 +101,13 @@ const bundled = (entry) => build({ ...browserBundle, entryPoints: [fileURLToPath
 
 test("a language file puts its words where a script tag's viewer looks, under its code", async () => {
   await Promise.all(LANGUAGES.map(async (code) => {
-    assert.equal(globalThis.PlanDLWords[code], words[code]);
+    assert.deepEqual(globalThis.PlanDLWords[code], words[code]);
     const { outputFiles, metafile } = await bundled(`../dist/lang/${code}.js`);
     const page = {};
     new Function("globalThis", outputFiles[0].text)(page);
     assert.deepEqual(page.PlanDLWords, { [code]: words[code] });
     // And brings nothing else with it.
-    assert.equal(Object.keys(metafile.inputs).length, 1);
+    assert.deepEqual(Object.keys(metafile.inputs).filter((file) => !/dist\/(lang\/..|language|internal)\.js$/.test(file)), []);
   }));
 });
 
@@ -104,16 +125,16 @@ afterEach(() => {
 const listen = () => { console.warn = (text) => said.push(text); };
 
 test("a tag finds its words by the whole of it, then by what it begins with", () => {
-  assert.equal(loadedWords("de"), words.de);
-  assert.equal(loadedWords("de-AT"), words.de);
-  assert.equal(loadedWords("pt-BR"), words.pt);
-  assert.equal(loadedWords("zh-Hans-CN"), words.zh);
+  assert.deepEqual(loadedWords("de"), words.de);
+  assert.deepEqual(loadedWords("de-AT"), words.de);
+  assert.deepEqual(loadedWords("pt-BR"), words.pt);
+  assert.deepEqual(loadedWords("zh-Hans-CN"), words.zh);
   assert.equal(loadedWords("nl"), undefined);
-  const own = { walk: "Loufe" };
+  const own = { view: "Aasicht", walk: "Loufe" };
   globalThis.PlanDLWords["de-CH"] = own;
   try {
     assert.equal(loadedWords("de-CH"), own);
-    assert.equal(loadedWords("de"), words.de);
+    assert.deepEqual(loadedWords("de"), words.de);
   } finally {
     delete globalThis.PlanDLWords["de-CH"];
   }
@@ -155,8 +176,8 @@ test("a page's own words go over the viewer's, and English stands in for what th
   assert.equal(dutch.t("walk"), "Lopen");
   assert.equal(dutch.t("sun"), "Sun");
   assert.equal(dutch.language, "nl");
-  assert.equal(dutch.cityName("London"), "Londen");
-  assert.equal(dutch.cityName("Paris"), "Paris");
+  assert.equal(dutch.model.city("London"), "Londen");
+  assert.equal(dutch.model.city("Paris"), "Paris");
   assert.equal(new Speech({ words: { walk: "Stroll" } }).language, "en");
   assert.deepEqual(said, []);
 });

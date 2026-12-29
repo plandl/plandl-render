@@ -1,12 +1,12 @@
-import type { DetailWords } from "@plandl/3d/viewer";
+import type { ModelWords } from "@plandl/3d";
 import type { DrawingWords } from "@plandl/svg";
 import { WALK_HINT } from "./walker.js";
 
 // Every word the viewer shows or a screen reader says, by a name, and the same in English. The names, and what is in
 // {braces}, are part of the stable API, as a page may give words of its own (ViewerOptions.words): a name is not used for
 // something else, and new ones are only added. The other languages are in lang/, each a file a page loads if it wants it,
-// so that English costs nothing more. The drawing's own words are in @plandl/svg and those over the things in a styled
-// model in @plandl/3d, where they are said; a language has them all in one.
+// so that English costs nothing more. The drawing's own words are in @plandl/svg, and the names of cities, seasons,
+// weather and styles and what is said of the model in @plandl/3d, each with its languages; a file here has all three.
 
 /** What the viewer's own controls say. */
 export interface ControlWords {
@@ -82,13 +82,9 @@ export interface ControlWords {
   unitUsTitle: string;
   style: string;
   styleTitle: string;
-  styleOff: string;
   styleOffTitle: string;
-  styleModern: string;
   styleModernTitle: string;
-  styleArtDeco: string;
   styleArtDecoTitle: string;
-  styleCountry: string;
   styleCountryTitle: string;
   walking: string;
   walkingTitle: string;
@@ -117,9 +113,9 @@ export interface ControlWords {
   updating: string;
   stylePlain: string;
   styleApplying: string;
-  noWebgl: string;
+  /** {reason} is noWebgl, of the model's words: what to do instead. */
+  noWebgl2d: string;
   threeMissing: string;
-  threeFailed: string;
   threeEmpty: string;
   noFloor: string;
   walkInMouse: string;
@@ -153,10 +149,6 @@ export interface ControlWords {
   zoneSummerShort: string;
   weather: string;
   weatherTitle: string;
-  weatherClear: string;
-  weatherFog: string;
-  weatherRain: string;
-  weatherStorm: string;
   sunReset: string;
   sunWeatherReset: string;
   playDay: string;
@@ -171,24 +163,10 @@ export interface ControlWords {
   sunset: string;
   sunAbove: string;
   sunBelow: string;
-  winter: string;
-  spring: string;
-  summer: string;
-  autumn: string;
-  drySeason: string;
-  wetSeason: string;
-  tropical: string;
-  /** The cities of the list, by their English names (CITIES in "@plandl/3d"). */
-  cities: Readonly<Record<string, string>>;
 }
 
 /** Every word of the viewer, its drawing and its model: what "@plandl/viewer/lang/<code>" has. */
-export interface ViewerWords extends ControlWords, DrawingWords, DetailWords {}
-
-declare global {
-  /** The languages the page has loaded, by code (speech.ts). */
-  var PlanDLWords: Record<string, ViewerWords> | undefined;
-}
+export interface ViewerWords extends ControlWords, DrawingWords, ModelWords {}
 
 /** The controls' words in English; the drawing and the model have theirs. */
 export const ENGLISH: ControlWords = {
@@ -255,13 +233,9 @@ export const ENGLISH: ControlWords = {
   unitUsTitle: "U.S. units: feet and inches, ft²",
   style: "Style",
   styleTitle: "Style in 3D: materials, furniture, light and garden",
-  styleOff: "Off",
   styleOffTitle: "Off: the plain model, the fastest",
-  styleModern: "Modern",
   styleModernTitle: "Modern: pale oak, white walls and simple lines",
-  styleArtDeco: "Art Deco",
   styleArtDecoTitle: "Art Deco: walnut, brass and deep colours",
-  styleCountry: "Country",
   styleCountryTitle: "Country: painted wood, brick and patterned cloth",
   walking: "Walking",
   walkingTitle: "Walking in 3D: through walls and furniture, or stopped by them",
@@ -289,9 +263,8 @@ export const ENGLISH: ControlWords = {
   updating: "Updating the 3D view…",
   stylePlain: "Showing the plain model…",
   styleApplying: "Applying {style}…",
-  noWebgl: "The 3D view needs WebGL, which this browser does not have or has turned off. 2D shows the plan.",
+  noWebgl2d: "{reason} 2D shows the plan.",
   threeMissing: "The 3D view is not available on this page.",
-  threeFailed: "The 3D view could not be loaded.",
   threeEmpty: "The 3D view did not load.",
   noFloor: "No clear floor here. Choose another storey or place the walker on the 2D plan.",
   walkInMouse: WALK_HINT.mouse,
@@ -324,10 +297,6 @@ export const ENGLISH: ControlWords = {
   zoneSummerShort: "{offset}, summer time.",
   weather: "Weather",
   weatherTitle: "The weather outside; rain falls as snow in winter",
-  weatherClear: "Clear",
-  weatherFog: "Fog",
-  weatherRain: "Rain",
-  weatherStorm: "Storm",
   sunReset: "Reset the date and the time",
   sunWeatherReset: "Reset the date, the time and the weather",
   playDay: "Play the day",
@@ -341,13 +310,5 @@ export const ENGLISH: ControlWords = {
   sunrise: "sunrise",
   sunset: "sunset",
   sunAbove: "{time}: sun {altitude}° above the horizon, from the {point} ({azimuth}°).",
-  sunBelow: "{time}: the sun is below the horizon, so nothing is sunlit.",
-  winter: "Winter",
-  spring: "Spring",
-  summer: "Summer",
-  autumn: "Autumn",
-  drySeason: "Dry season",
-  wetSeason: "Wet season",
-  tropical: "Tropical",
-  cities: {}
+  sunBelow: "{time}: the sun is below the horizon, so nothing is sunlit."
 };

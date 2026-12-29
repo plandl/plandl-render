@@ -80,7 +80,7 @@ const WALKING_HINT: Hint = { mouse: "walkingMouse", touch: "walkingTouch" };
 const WALKING_FIRE_HINT: Hint = { mouse: "walkingFireMouse", touch: "walkingFireTouch" };
 
 /** What the 3D view needs from @plandl/3d/viewer: the module itself, or plandl-3d.js's global PlanDL3D. */
-export type Viewer3DModule = { PlanViewer3D: new (container: HTMLElement) => PlanViewer3D };
+export type Viewer3DModule = { PlanViewer3D: new (...args: ConstructorParameters<typeof PlanViewer3D>) => PlanViewer3D };
 /** Where the 3D view comes from: a function that loads it (an import()), or the address of plandl-3d.js. */
 export type ThreeSource = string | (() => Promise<Viewer3DModule>);
 
@@ -108,7 +108,7 @@ function load3d(): Promise<Viewer3DModule> {
     const load = source;
     loading ??= load().catch((error: unknown) => {
       loading = undefined;
-      throw error instanceof Error ? error : new ThreeError("threeFailed");
+      throw error instanceof Error ? error : new ThreeError();
     });
     return loading;
   }
@@ -131,7 +131,7 @@ function load3d(): Promise<Viewer3DModule> {
     };
     script.onerror = () => {
       loading = undefined;
-      reject(new ThreeError("threeFailed"));
+      reject(new ThreeError());
     };
     document.head.append(script);
   });
@@ -391,7 +391,7 @@ export class PlanStage {
     const { style, viewer } = this;
     if (!viewer) return;
     if (this.mode !== "3d" || !this.shownPlan || viewer.style === style) return this.putOn(viewer);
-    await this.busy.run("style", `style ${style}`, this.speech.t(style === "off" ? "stylePlain" : "styleApplying", { style: this.speech.styleName(style) }), () => this.putOn(viewer), () => this.picture(() => viewer.style === style));
+    await this.busy.run("style", `style ${style}`, this.speech.t(style === "off" ? "stylePlain" : "styleApplying", { style: this.speech.model.style(style) }), () => this.putOn(viewer), () => this.picture(() => viewer.style === style));
   }
 
   /** Puts the style chosen on the model. */
@@ -1016,7 +1016,7 @@ export class PlanStage {
     this.toggle.show();
     if (this.hinted && !this.hint.hidden) this.hint.textContent = this.hintText(this.hinted);
     if (this.failure !== undefined) this.status.textContent = threeFailure(this.failure, this.speech);
-    if (this.viewer) this.viewer.words = this.speech.words;
+    this.viewer?.setLanguage(this.speech.language, this.speech.words);
     this.showWeather();
     this.showModes();
     if (!this.parts.controls.storeyMenu.hidden) this.fillStoreyMenu();
@@ -1376,8 +1376,7 @@ export class PlanStage {
         if (this.disposed) return;
         if (!this.viewer) {
           created = true;
-          this.viewer = new module.PlanViewer3D(this.box);
-          this.viewer.words = this.speech.words;
+          this.viewer = new module.PlanViewer3D(this.box, { language: this.speech.language, words: this.speech.words });
           this.viewer.setWalking(walkingPreference());
           this.viewer.wheelZooms = this.toggle.active;
           this.viewer.onRender = () => this.rendered();

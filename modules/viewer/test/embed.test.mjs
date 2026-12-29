@@ -5,7 +5,6 @@ import { test } from "node:test";
 import { figureView } from "../dist/figure-view.js";
 import { ThreeError, threeFailure } from "../dist/three-failure.js";
 import { Speech } from "../dist/speech.js";
-import { ENGLISH } from "../dist/words.js";
 import es from "../dist/lang/es.js";
 
 test("data-view opens a figure on nothing, on Outside, or on a view link's query", () => {
@@ -33,15 +32,17 @@ test("data-view leaves the page's shared toggles alone unless it names them", ()
 });
 
 test("a browser without WebGL is told so; other failures keep their own words", () => {
-  assert.equal(threeFailure(new Error("THREE.WebGLRenderer: Error creating WebGL context.")), ENGLISH.noWebgl);
+  assert.equal(threeFailure(new Error("THREE.WebGLRenderer: Error creating WebGL context.")), "The 3D view needs WebGL, which this browser does not have or has turned off. 2D shows the plan.");
   assert.equal(threeFailure(new Error("The 3D view did not load.")), "The 3D view did not load.");
   assert.equal(threeFailure("offline"), "offline");
+  assert.equal(threeFailure(new ThreeError()), "The 3D view could not be loaded.");
   assert.equal(threeFailure(new ThreeError("threeMissing")), "The 3D view is not available on this page.");
 });
 
 test("in another language a failure is told in its words, not in the browser's English", () => {
   const speech = new Speech({ language: "es" });
   assert.equal(threeFailure(new ThreeError("threeMissing"), speech), es.threeMissing);
-  assert.equal(threeFailure(new Error("Error creating WebGL context"), speech), es.noWebgl);
+  assert.equal(threeFailure(new Error("Error creating WebGL context"), speech), es.noWebgl2d.replace("{reason}", es.noWebgl));
+  assert.equal(threeFailure(new ThreeError(), speech), es.threeFailed);
   assert.equal(threeFailure(new Error("Failed to fetch dynamically imported module"), speech), es.threeFailed);
 });

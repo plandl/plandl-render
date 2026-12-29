@@ -1,7 +1,12 @@
+import model from "@plandl/3d/lang/tr";
+import drawing from "@plandl/svg/lang/tr";
+import { addWords } from "@plandl/svg/internal";
 import type { ViewerWords } from "../words.js";
 
-// Turkish (tr). What each word is for: ../words.ts.
-const words: ViewerWords = {
+// Turkish (tr), with the drawing's words and the model's. What each word is for: ../words.ts.
+export default addWords<ViewerWords>("tr", {
+  ...drawing,
+  ...model,
   view: "Görünüm",
   view2dTitle: "Planın çizimi",
   view3dTitle: "Planın 3D modeli, tam üstten ve çatısız: döndürmek için sürükleyin, taşımak için sağ tuşla sürükleyin",
@@ -62,13 +67,9 @@ const words: ViewerWords = {
   unitUsTitle: "ABD birimleri: fit ve inç, ft²",
   style: "Tarz",
   styleTitle: "3D tarzı: malzemeler, mobilya, ışık ve bahçe",
-  styleOff: "Kapalı",
   styleOffTitle: "Kapalı: sade model, en hızlısı",
-  styleModern: "Modern",
   styleModernTitle: "Modern: açık meşe, beyaz duvarlar ve sade çizgiler",
-  styleArtDeco: "Art deco",
   styleArtDecoTitle: "Art deco: ceviz, pirinç ve derin renkler",
-  styleCountry: "Kır evi",
   styleCountryTitle: "Kır evi: boyalı ahşap, tuğla ve desenli kumaş",
   walking: "Gezinti",
   walkingTitle: "3D gezinti: duvarların ve mobilyaların içinden geçerek ya da onlarda durarak",
@@ -95,9 +96,8 @@ const words: ViewerWords = {
   updating: "3D görünüm güncelleniyor…",
   stylePlain: "Sade model gösteriliyor…",
   styleApplying: "{style} tarzı uygulanıyor…",
-  noWebgl: "3D görünüm için WebGL gerekir; bu tarayıcıda yok ya da kapalı. Planı 2D olarak görebilirsiniz.",
+  noWebgl2d: "{reason} Planı 2D olarak görebilirsiniz.",
   threeMissing: "Bu sayfada 3D görünüm yok.",
-  threeFailed: "3D görünüm yüklenemedi.",
   threeEmpty: "3D görünüm açılmadı.",
   noFloor: "Burada boş döşeme yok. Başka bir kat seçin ya da kişiyi 2D plana yerleştirin.",
   walkInMouse: "İçine girmek için bir döşemeye tıklayın. Bakış yönü için sürükleyin. Esc iptal eder.",
@@ -128,10 +128,6 @@ const words: ViewerWords = {
   zoneSummerShort: "{offset}, yaz saati.",
   weather: "Hava",
   weatherTitle: "Dışarıdaki hava; kışın yağmur kar olarak yağar",
-  weatherClear: "Açık",
-  weatherFog: "Sis",
-  weatherRain: "Yağmur",
-  weatherStorm: "Fırtına",
   sunReset: "Tarihi ve saati sıfırla",
   sunWeatherReset: "Tarihi, saati ve havayı sıfırla",
   playDay: "Günü oynat",
@@ -145,54 +141,5 @@ const words: ViewerWords = {
   sunrise: "doğuş",
   sunset: "batış",
   sunAbove: "{time}: güneş ufkun {altitude}° üstünde, yönü {point} ({azimuth}°).",
-  sunBelow: "{time}: güneş ufkun altında, hiçbir yere güneş vurmuyor.",
-  winter: "Kış",
-  spring: "İlkbahar",
-  summer: "Yaz",
-  autumn: "Sonbahar",
-  drySeason: "Kurak mevsim",
-  wetSeason: "Yağışlı mevsim",
-  tropical: "Tropikal",
-  cities: {
-    Honolulu: "Honolulu", "Los Angeles": "Los Angeles", Vancouver: "Vancouver", Denver: "Denver", "Mexico City": "Meksiko", Chicago: "Chicago", "New York": "New York",
-    "São Paulo": "São Paulo", "Buenos Aires": "Buenos Aires", Reykjavík: "Reykjavik", London: "Londra", Lisbon: "Lizbon", Madrid: "Madrid", Paris: "Paris", Berlin: "Berlin",
-    Rome: "Roma", Lagos: "Lagos", "Cape Town": "Cape Town", Cairo: "Kahire", Helsinki: "Helsinki", Istanbul: "İstanbul", Moscow: "Moskova", Nairobi: "Nairobi", Dubai: "Dubai",
-    Tashkent: "Taşkent", Almaty: "Almatı", Mumbai: "Mumbai", Bangkok: "Bangkok", Singapore: "Singapur", Beijing: "Pekin", Perth: "Perth", Tokyo: "Tokyo", Sydney: "Sidney", Auckland: "Auckland"
-  },
-
-  floorPlan: "PlanDL kat planı",
-  stairUp: "ÇIKIŞ",
-  stairDown: "İNİŞ",
-  openBelow: "galeri boşluğu",
-  storeyCount: { other: "{n} kat" },
-  metres: "{n} m",
-  squareMetres: "{n} m²",
-  squareFeet: "{n} ft²",
-  northLetter: "K",
-  northAngle: "Kuzey, çizimin üstünden saat yönünde {n}° dönük",
-  exteriorStairs: "Dış merdiven",
-  headroom: "2 m net yükseklik",
-  gridLineAt: "{axis} ızgara çizgisi {n}, konumu {length}",
-  gridSpan: "{axis} ızgara çizgileri {from}–{to}: aralık {length}",
-  overallOutside: "{axis} toplam, dıştan dışa: {length}",
-  overallGrid: "{axis} toplam, ızgara çizgileri {from}–{to}: {length}",
-  plotWidth: "Arsa {name}, soldan sağa: {length}",
-  plotDepth: "Arsa {name}, aşağıdan yukarıya: {length}",
-
-  drawCurtains: "Perdeleri kapat",
-  openCurtains: "Perdeleri aç",
-  closeBlinds: "Jaluzileri kapat",
-  openBlinds: "Jaluzileri aç",
-  turnTvOn: "Televizyonu aç",
-  turnTvOff: "Televizyonu kapat",
-  turnCup: "Fincanı çevir",
-  turnCupBack: "Fincanı geri çevir",
-  petCat: "Kediyi okşa",
-  openCabinet: "Dolabı aç",
-  closeCabinet: "Dolabı kapat",
-  pullChairOut: "Sandalyeyi çek",
-  pushChairIn: "Sandalyeyi yerine it"
-};
-
-(globalThis.PlanDLWords ??= {}).tr = words;
-export default words;
+  sunBelow: "{time}: güneş ufkun altında, hiçbir yere güneş vurmuyor."
+});

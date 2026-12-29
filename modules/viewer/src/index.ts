@@ -8,7 +8,7 @@ import type { ViewerHandle, ViewerOptions } from "./mount.js";
 import type { Viewer3DModule } from "./stage.js";
 
 export type { PlacedPlans, ViewerHandle, ViewerOptions } from "./mount.js";
-export type { ViewerCity } from "./cities.js";
+export type { CityOption } from "@plandl/3d";
 export type { ControlWords, ViewerWords } from "./words.js";
 export type { ControlsChoice } from "./controls-template.js";
 export type { ThreeSource, Viewer3DModule } from "./stage.js";

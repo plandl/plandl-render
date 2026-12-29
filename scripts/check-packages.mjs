@@ -56,9 +56,11 @@ import { readFileSync } from "node:fs";
 import { planId, resolveSource } from "@plandl/core";
 import { renderSvg } from "@plandl/svg";
 import { renderPng } from "@plandl/svg/png";
-import { buildScene, sunPosition } from "@plandl/3d";
+import { buildScene, cityList, modelSpeech, sunPosition } from "@plandl/3d";
 import { viewLink, parseViewLink } from "@plandl/viewer/link";
 import { walkerFigure } from "@plandl/viewer/walker";
+import "@plandl/svg/lang/fr";
+import "@plandl/3d/lang/fr";
 import german from "@plandl/viewer/lang/de";
 const source = readFileSync("example.plandl.json", "utf8");
 const { plan } = resolveSource(source);
@@ -66,6 +68,10 @@ assert.equal(plan.diagnostics.filter((d) => d.severity === "error").length, 0);
 const svg = renderSvg(plan);
 assert.match(svg, /^<svg/);
 assert.match(renderSvg(plan, { language: "de", words: german }), /PlanDL-Grundriss/);
+assert.match(renderSvg(plan, { language: "fr" }), />HAUT</);
+assert.equal(modelSpeech({ language: "fr" }).city("London"), "Londres");
+assert.equal(modelSpeech({ language: "de" }).city("Rome"), "Rom");
+assert.equal(cityList([{ name: "Vienna", latitude: 48.21, longitude: 16.37, timeZone: "Europe/Vienna" }])[0].utcOffset, 1);
 assert.ok(renderPng(svg, { width: 400 }).png.length > 1000);
 assert.ok(buildScene(plan).solids.length > 10);
 assert.ok(Number.isFinite(sunPosition({ latitude: 51.5, longitude: 0, utcOffset: 0, dayOfYear: 172, minutes: 12 * 60 }).altitude));
@@ -78,7 +84,7 @@ console.log("node: ok");
   process.stdout.write(run(process.execPath, ["node.mjs"], { cwd: app }));
 
   // Browser: every entry bundles, as an app's bundler sees the packages.
-  for (const entry of ["@plandl/svg", "@plandl/3d/viewer", "@plandl/viewer", "@plandl/viewer/element", "@plandl/viewer/lang/ja"]) {
+  for (const entry of ["@plandl/svg", "@plandl/3d/viewer", "@plandl/viewer", "@plandl/viewer/element", "@plandl/svg/lang/ja", "@plandl/3d/lang/ja", "@plandl/viewer/lang/ja"]) {
     const result = await build({ stdin: { contents: `export * from "${entry}";`, resolveDir: app }, bundle: true, write: false, format: "esm", platform: "browser", logLevel: "error", minify: true });
     console.log(`browser: ${entry} bundles (${Math.round(result.outputFiles[0].contents.length / 1024)} KB minified)`);
   }
@@ -91,9 +97,9 @@ console.log("node: ok");
   writeFileSync(join(app, "app.ts"), `
 import { resolveSource, type ResolvedPlan, type Diagnostic, type Units } from "@plandl/core";
 import { renderSvg, type RenderOptions } from "@plandl/svg";
-import { buildScene, type Scene3D } from "@plandl/3d";
+import { buildScene, modelSpeech, type ModelSpeech, type Scene3D } from "@plandl/3d";
 import { PlanViewer3D } from "@plandl/3d/viewer";
-import { mountViewer, type PlanViewState, type ViewerCity, type ViewerHandle, type ViewerWords } from "@plandl/viewer";
+import { mountViewer, type CityOption, type PlanViewState, type ViewerHandle, type ViewerWords } from "@plandl/viewer";
 import french from "@plandl/viewer/lang/fr";
 const { plan }: { plan: ResolvedPlan } = resolveSource('{"version":"1.0","plan:Flat":{"grid":{"lines_x":[9000],"lines_y":[6000]},"room:Living":{"type":"living","x":[0,1],"y":[0,1]}}}');
 const errors: Diagnostic[] = plan.diagnostics;
@@ -103,11 +109,14 @@ const svg: string = renderSvg(plan, options);
 const scene: Scene3D = buildScene(plan);
 declare const element: HTMLElement;
 const words: ViewerWords = french;
-const cities: ViewerCity[] = [{ name: "Vienna", latitude: 48.21, longitude: 16.37, timeZone: "Europe/Vienna" }];
+const cities: CityOption[] = [{ name: "Vienna", latitude: 48.21, longitude: 16.37, timeZone: "Europe/Vienna" }];
 const viewer: ViewerHandle = mountViewer(element, { source: "", controls: { sun: false }, language: "fr", words: { walk: words.walk }, cities, city: "Vienna" });
 viewer.setLanguage("en");
 const state: PlanViewState = viewer.state();
-export { errors, svg, scene, state, PlanViewer3D };
+const model = new PlanViewer3D(element, { language: "fr", words: { petCat: words.petCat } });
+model.setLanguage("en");
+const speech: ModelSpeech = modelSpeech({ language: "fr", words });
+export { errors, speech, svg, scene, state, PlanViewer3D };
 `);
   run(process.execPath, [join(root, "node_modules/typescript/bin/tsc"), "-p", "."], { cwd: app });
   console.log("types: ok");

@@ -70,8 +70,9 @@ import type { Weather } from "./weather.js";
 import { overPaper, paperCamera, PaperHouse, planLift } from "./transitions/paper.js";
 import type { Phase } from "./styled/geometry.js";
 import type { PaperLayout } from "./transitions/paper.js";
-import { detailLabel } from "./detail-words.js";
-import type { DetailWords } from "./detail-words.js";
+import { languageAround } from "@plandl/svg/internal";
+import { modelSpeech } from "./words.js";
+import type { ModelSpeech, ModelWords } from "./words.js";
 import { ease } from "./transitions/ease.js";
 import { RoofChange } from "./transitions/roof.js";
 import { TurningHouse, TURN_TIME } from "./transitions/turn.js";
@@ -350,7 +351,7 @@ const SETTLE_SPEED = 900;
 
 /** Where the sun is, and which way north points on the drawing (degrees clockwise from its top). */
 export type { PaperLayout, Turn };
-export type { DetailWords } from "./detail-words.js";
+export type { ModelWords } from "./words.js";
 
 export interface ViewSun {
   azimuth: number;
@@ -626,8 +627,8 @@ export class PlanViewer3D {
   private walkingMode: Walking = "free";
   /** Whether the plain wheel zooms the model, as it does where there is no page to scroll; else only with Ctrl or ⌘. */
   wheelZooms = false;
-  /** What the pointer says over a curtain, a cupboard or a chair, in the page's language; English for those left out. */
-  words?: Partial<DetailWords>;
+  /** What the pointer says over a curtain, a cupboard or a chair (setLanguage). */
+  private speech: ModelSpeech;
   /** The view the camera was last put in by itself, from the top or from outside, and where that has it. */
   private rest?: { view: "home" | "top"; position: Vector3; target: Vector3 };
   /** The frame of the camera's slow turn round the house, from Outside until the reader takes hold (spin). */
@@ -635,7 +636,12 @@ export class PlanViewer3D {
   /** Called when walk mode starts or stops, so the host can show it. */
   onWalkChange?: (walking: boolean) => void;
 
-  constructor(container: HTMLElement) {
+  /**
+   * Puts the view in `container`. `language` and `words` are what the pointer says over the things that move: a language
+   * whose words are loaded ("@plandl/3d/lang/de"), else that of the nearest `lang` attribute if it is, else English.
+   */
+  constructor(private readonly container: HTMLElement, options: { language?: string; words?: Partial<ModelWords> } = {}) {
+    this.speech = modelSpeech({ ...options, around: languageAround(container) });
     this.canvas = document.createElement("canvas");
     this.canvas.className = "plandl-3d-canvas";
     container.append(this.canvas);
@@ -1288,8 +1294,14 @@ export class PlanViewer3D {
     return SEE_THROUGH.has(material as Material) || material === "shower-glass" || material === "smoked";
   }
 
+  /** Says what the pointer says in another language, as the constructor's `language` and `words` do. */
+  setLanguage(language?: string, words?: Partial<ModelWords>): void {
+    this.speech = modelSpeech({ language, words, around: languageAround(this.container) });
+    this.canvas.title = "";
+  }
+
   private detailTitle(detail: { label: string } | undefined): string {
-    return detail ? detailLabel(detail.label, this.words) : "";
+    return detail ? this.speech.detail(detail.label) : "";
   }
 
   /** Shows a pointer over a door, looking on the next frame so a fast move costs one look a frame. */

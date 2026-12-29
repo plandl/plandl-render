@@ -1,8 +1,11 @@
 import { formatArea, formatLength, lengthValue } from "@plandl/core";
 import type { Units } from "@plandl/core";
+import { spoken } from "./language.js";
+import type { LanguageOptions } from "./language.js";
 
 // The words the drawing writes itself, beside the names and labels the plan has: in English unless RenderOptions.words
-// has others. "{n}" and the like are filled in. @plandl/viewer/lang/<code> has them in ten more languages.
+// has others, or RenderOptions.language names a language whose words are loaded: lang/<code>.ts has them in ten more.
+// "{n}" and the like are filled in.
 
 /** A word that goes with a number, for each of the language's plural forms (Intl.PluralRules); "other" is the rest. */
 export type Plural = { readonly other: string } & Partial<Readonly<Record<Intl.LDMLPluralRule, string>>>;
@@ -89,7 +92,8 @@ export function dimensionText(millimetres: number, units: Units = "metric"): str
   return units === "us" ? lengthValue(millimetres, "us") : `${metresExactly(millimetres)} m`;
 }
 
-export function speaking({ language = "en", words = {}, units = "metric" }: { language?: string; words?: Partial<DrawingWords>; units?: Units }): Say {
+export function speaking({ units = "metric", ...asked }: LanguageOptions<DrawingWords> & { units?: Units }): Say {
+  const { language, words } = spoken<DrawingWords>({ language: asked.language, words: asked.words }, "floorPlan");
   const mark = decimalMark(language);
   const word = (id: Single, values: Readonly<Record<string, string | number>> = {}): string => fill(words[id] ?? DRAWING_WORDS[id], values);
   const metric = (id: Single, value: string): string => word(id, { n: value.replace(".", mark) });

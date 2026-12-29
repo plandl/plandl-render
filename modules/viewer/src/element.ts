@@ -16,7 +16,7 @@
 // "plandl-viewchange" event, with the view as its detail, says what the reader sees once they stop changing it.
 import { parseStyle } from "@plandl/3d";
 import { mountViewer } from "./index.js";
-import type { ViewerCity } from "./cities.js";
+import type { CityOption } from "@plandl/3d";
 import type { ViewerHandle } from "./mount.js";
 import { parseViewQuery } from "./link.js";
 
@@ -45,7 +45,7 @@ export class PlanViewerElement extends HTMLElement {
       ...(gridLabels === "numbers" ? { gridLabels: "numbers" as const } : {}),
       ...(planKey ? { planKey } : {}),
       ...(style ? { style } : {}),
-      ...(cities ? { cities: JSON.parse(cities) as ViewerCity[] } : {}),
+      ...(cities ? { cities: JSON.parse(cities) as CityOption[] } : {}),
       ...(city ? { city } : {}),
       onViewChange: (state) => this.dispatchEvent(new CustomEvent("plandl-viewchange", { detail: state, bubbles: true }))
     });

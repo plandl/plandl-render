@@ -32,9 +32,15 @@
       "types": "./dist/viewer.d.ts",
       "import": "./dist/viewer.js"
     },
+    "./lang/*": {
+      "types": "./dist/lang/*.d.ts",
+      "import": "./dist/lang/*.js"
+    },
     "./package.json": "./package.json"
   },
-  "sideEffects": false,
+  "sideEffects": [
+    "./dist/lang/*.js"
+  ],
   "files": [
     "dist",
     "src",
@@ -43,6 +49,7 @@
   ],
   "dependencies": {
     "@plandl/core": "^0.16.0",
+    "@plandl/svg": "0.16.0",
     "earcut": "3.0.2"
   },
   "peerDependencies": {

@@ -22,7 +22,7 @@
 // A figure may carry its own .plandl-controls; otherwise they are built. three.js comes from plandl-3d.js, at the
 // data-plandl-3d attribute of the script tag that loads this one, when a reader first turns 3D on.
 import { parseStyle } from "@plandl/3d";
-import type { ViewerCity } from "./cities.js";
+import type { CityOption } from "@plandl/3d";
 import { figureView } from "./figure-view.js";
 import { mountViewer } from "./mount.js";
 
@@ -32,7 +32,7 @@ figures.forEach((figure, index) => {
   const style = parseStyle(figure.dataset.style);
   const viewer = mountViewer(figure, {
     ...(style ? { style } : {}),
-    ...(figure.dataset.cities ? { cities: JSON.parse(figure.dataset.cities) as ViewerCity[] } : {}),
+    ...(figure.dataset.cities ? { cities: JSON.parse(figure.dataset.cities) as CityOption[] } : {}),
     ...(figure.dataset.city ? { city: figure.dataset.city } : {}),
     controls: {
       rotate: !sourcePanel,

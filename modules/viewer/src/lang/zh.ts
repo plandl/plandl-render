@@ -1,7 +1,12 @@
+import model from "@plandl/3d/lang/zh";
+import drawing from "@plandl/svg/lang/zh";
+import { addWords } from "@plandl/svg/internal";
 import type { ViewerWords } from "../words.js";
 
-// Simplified Chinese (zh, zh-Hans). What each word is for: ../words.ts.
-const words: ViewerWords = {
+// Chinese, simplified (zh), with the drawing's words and the model's. What each word is for: ../words.ts.
+export default addWords<ViewerWords>("zh", {
+  ...drawing,
+  ...model,
   view: "视图",
   view2dTitle: "平面图纸",
   view3dTitle: "平面图的 3D 模型，从正上方看，不显示屋顶：拖动可旋转，按住右键拖动可移动",
@@ -62,13 +67,9 @@ const words: ViewerWords = {
   unitUsTitle: "美制单位：英尺和英寸，ft²",
   style: "风格",
   styleTitle: "3D 风格：材质、家具、光线和花园",
-  styleOff: "关闭",
   styleOffTitle: "关闭：简单模型，速度最快",
-  styleModern: "现代",
   styleModernTitle: "现代：浅色橡木、白墙和简洁线条",
-  styleArtDeco: "装饰艺术",
   styleArtDecoTitle: "装饰艺术：胡桃木、黄铜和浓郁色彩",
-  styleCountry: "乡村",
   styleCountryTitle: "乡村：彩漆木材、砖和花纹布料",
   walking: "漫游",
   walkingTitle: "3D 漫游：穿过墙和家具，或被它们挡住",
@@ -95,9 +96,8 @@ const words: ViewerWords = {
   updating: "正在更新 3D 视图…",
   stylePlain: "正在显示简单模型…",
   styleApplying: "正在应用“{style}”风格…",
-  noWebgl: "3D 视图需要 WebGL，而此浏览器不支持或已将其关闭。可以用 2D 查看平面图。",
+  noWebgl2d: "{reason}可以用 2D 查看平面图。",
   threeMissing: "此页面没有 3D 视图。",
-  threeFailed: "无法加载 3D 视图。",
   threeEmpty: "3D 视图没有加载成功。",
   noFloor: "这里没有可站立的地面。请选择其他楼层，或在 2D 平面图上放置人物。",
   walkInMouse: "点击地面即可走进去，拖动可选择朝向。按 Esc 取消。",
@@ -128,10 +128,6 @@ const words: ViewerWords = {
   zoneSummerShort: "{offset}，夏令时。",
   weather: "天气",
   weatherTitle: "室外的天气；冬天下雨会变成下雪",
-  weatherClear: "晴",
-  weatherFog: "雾",
-  weatherRain: "雨",
-  weatherStorm: "雷雨",
   sunReset: "重置日期和时间",
   sunWeatherReset: "重置日期、时间和天气",
   playDay: "播放一天",
@@ -145,54 +141,5 @@ const words: ViewerWords = {
   sunrise: "日出",
   sunset: "日落",
   sunAbove: "{time}：太阳在地平线以上 {altitude}°，方位{point}（{azimuth}°）。",
-  sunBelow: "{time}：太阳在地平线以下，没有阳光照射。",
-  winter: "冬季",
-  spring: "春季",
-  summer: "夏季",
-  autumn: "秋季",
-  drySeason: "旱季",
-  wetSeason: "雨季",
-  tropical: "热带",
-  cities: {
-    Honolulu: "檀香山", "Los Angeles": "洛杉矶", Vancouver: "温哥华", Denver: "丹佛", "Mexico City": "墨西哥城", Chicago: "芝加哥", "New York": "纽约",
-    "São Paulo": "圣保罗", "Buenos Aires": "布宜诺斯艾利斯", Reykjavík: "雷克雅未克", London: "伦敦", Lisbon: "里斯本", Madrid: "马德里", Paris: "巴黎", Berlin: "柏林",
-    Rome: "罗马", Lagos: "拉各斯", "Cape Town": "开普敦", Cairo: "开罗", Helsinki: "赫尔辛基", Istanbul: "伊斯坦布尔", Moscow: "莫斯科", Nairobi: "内罗毕", Dubai: "迪拜",
-    Tashkent: "塔什干", Almaty: "阿拉木图", Mumbai: "孟买", Bangkok: "曼谷", Singapore: "新加坡", Beijing: "北京", Perth: "珀斯", Tokyo: "东京", Sydney: "悉尼", Auckland: "奥克兰"
-  },
-
-  floorPlan: "PlanDL 平面图",
-  stairUp: "上",
-  stairDown: "下",
-  openBelow: "挑空",
-  storeyCount: { other: "{n} 层" },
-  metres: "{n} m",
-  squareMetres: "{n} m²",
-  squareFeet: "{n} ft²",
-  northLetter: "北",
-  northAngle: "北方：从图纸正上方顺时针 {n}°",
-  exteriorStairs: "室外楼梯",
-  headroom: "2 m 净高",
-  gridLineAt: "{axis} 网格线 {n}，位于 {length}",
-  gridSpan: "{axis} 网格线 {from} 至 {to}：间距 {length}",
-  overallOutside: "{axis} 总长，外边到外边：{length}",
-  overallGrid: "{axis} 总长，网格线 {from} 至 {to}：{length}",
-  plotWidth: "地块 {name}，从左到右：{length}",
-  plotDepth: "地块 {name}，从下到上：{length}",
-
-  drawCurtains: "拉上窗帘",
-  openCurtains: "拉开窗帘",
-  closeBlinds: "合上百叶窗",
-  openBlinds: "打开百叶窗",
-  turnTvOn: "打开电视",
-  turnTvOff: "关闭电视",
-  turnCup: "转动杯子",
-  turnCupBack: "把杯子转回去",
-  petCat: "摸摸猫",
-  openCabinet: "打开柜门",
-  closeCabinet: "关上柜门",
-  pullChairOut: "拉出椅子",
-  pushChairIn: "推回椅子"
-};
-
-(globalThis.PlanDLWords ??= {}).zh = words;
-export default words;
+  sunBelow: "{time}：太阳在地平线以下，没有阳光照射。"
+});

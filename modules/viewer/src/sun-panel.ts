@@ -1,9 +1,8 @@
-import { daylight, nightToNight, normalizeDegrees, parseWeather, seasonAt, sunPosition, WEATHERS } from "@plandl/3d";
+import { CITIES, daylight, nightToNight, normalizeDegrees, parseWeather, seasonAt, summerTime, sunPosition, WEATHERS } from "@plandl/3d";
 import type { SunView } from "./view-state.js";
-import type { SolarPosition, SunSettings, Weather } from "@plandl/3d";
+import type { City, SolarPosition, SunSettings, Weather } from "@plandl/3d";
 import { viewerStorage } from "./storage.js";
-import { CUSTOM, customPlace, firstPlace, parsePlace, placeAgain, placeAt, placesOf, summerTime } from "./cities.js";
-import type { Place } from "./cities.js";
+import { CUSTOM, customPlace, firstPlace, parsePlace, placeAgain, placeAt } from "./cities.js";
 import { english } from "./speech.js";
 import type { Speech, WordId } from "./speech.js";
 import { sunName } from "./sun-name.js";
@@ -37,12 +36,12 @@ const EQUINOX = 80;
 
 /** The places the strip lists, and the one it starts at; without a first, its latitude and longitude. */
 export interface SunPlaces {
-  list: readonly Place[];
-  first?: Place;
+  list: readonly City[];
+  first?: City;
 }
 
 /** The place the reader chose on this site, or undefined. */
-function rememberedPlace(places: readonly Place[]): Place | undefined {
+function rememberedPlace(places: readonly City[]): City | undefined {
   try {
     const saved = parsePlace(viewerStorage().getItem(PLACE_KEY));
     return saved && placeAgain(saved, places);
@@ -52,7 +51,7 @@ function rememberedPlace(places: readonly Place[]): Place | undefined {
   }
 }
 
-function rememberPlace({ name, ...place }: Place): void {
+function rememberPlace({ name, ...place }: City): void {
   try {
     viewerStorage().setItem(PLACE_KEY, JSON.stringify({ city: name, ...place }));
   } catch {
@@ -192,7 +191,7 @@ const inDay = (minutes: number): number => ((minutes % DAY) + DAY) % DAY;
  * the year plays. `planKey` names the plan whose north is remembered (no key: north is not remembered).
  */
 export function createSunPanel(changed: (state: SunState) => void, planKey?: string, speech: Speech = english, cities?: SunPlaces): SunPanel {
-  const places = cities?.list ?? placesOf(undefined);
+  const places = cities?.list ?? CITIES;
   // With no city to start at, London's coordinates, as any others.
   const first = cities ? cities.first ?? customPlace(51.507, -0.128) : firstPlace(places, undefined)!;
   let place = rememberedPlace(places) ?? first;
@@ -323,7 +322,7 @@ export function createSunPanel(changed: (state: SunState) => void, planKey?: str
   /** Shows the place in the popover: the list, with a place chosen elsewhere that is not on it, and its coordinates. */
   const showPlace = (): void => {
     const listed = place.name === CUSTOM || places.includes(place) ? places : [...places, place];
-    const options = [...listed.map(({ name }) => ({ name, text: speech.cityName(name) })), { name: CUSTOM, text: speech.t("placeCustom") }];
+    const options = [...listed.map(({ name }) => ({ name, text: speech.model.city(name) })), { name: CUSTOM, text: speech.t("placeCustom") }];
     city.replaceChildren(...options.map(({ name, text }) => new Option(text, name)));
     city.value = place.name;
     // With no city to choose, there are the coordinates only.
@@ -333,7 +332,7 @@ export function createSunPanel(changed: (state: SunState) => void, planKey?: str
     latitude.value = String(place.latitude);
     longitude.value = String(place.longitude);
   };
-  const putPlace = (next: Place): void => {
+  const putPlace = (next: City): void => {
     holdingClock(() => (place = next));
     showPlace();
   };
@@ -375,13 +374,13 @@ export function createSunPanel(changed: (state: SunState) => void, planKey?: str
     const time = speech.time(clock(minutes));
     timeInput.value = String(shift ? clock(minutes) : whole);
     dayInput.value = String(day);
-    const season = speech.seasonName(seasonAt(day, place.latitude).name);
+    const season = speech.model.season(seasonAt(day, place.latitude).name);
     datePick.value.textContent = speech.day(day);
     datePick.note.textContent = season;
     dayInput.setAttribute("aria-valuetext", speech.join(speech.day(day), season));
     northInput.value = String(north);
     if (document.activeElement !== northNumber) northNumber.value = String(north);
-    const name = place.name === CUSTOM ? speech.join(speech.coordinate(place.latitude), speech.coordinate(place.longitude)) : speech.cityName(place.name);
+    const name = place.name === CUSTOM ? speech.join(speech.coordinate(place.latitude), speech.coordinate(place.longitude)) : speech.model.city(place.name);
     placePop.label.textContent = `${name} · ${speech.compassPoint(0)} ${north}°`;
     weatherInput.value = weather;
     reset.disabled = !chosen && !playing && day === EQUINOX && minutes === opening();
@@ -524,7 +523,7 @@ export function createSunPanel(changed: (state: SunState) => void, planKey?: str
     update();
   };
   const coordinate = (input: HTMLInputElement, most: number): number => Math.max(-most, Math.min(most, Number(input.value) || 0));
-  const typedPlace = (): Place => customPlace(coordinate(latitude, 90), coordinate(longitude, 180));
+  const typedPlace = (): City => customPlace(coordinate(latitude, 90), coordinate(longitude, 180));
   city.addEventListener("change", () => {
     const listed = places.find(({ name }) => name === city.value) ?? (place.name === city.value ? place : undefined);
     putPlace(listed ?? typedPlace());
@@ -604,7 +603,7 @@ export function createSunPanel(changed: (state: SunState) => void, planKey?: str
     northLabel.title = speech.t("northTitle");
     weatherInput.title = speech.t("weatherTitle");
     for (const [row, id] of [[cityRow, "place"], [latitudeRow, "latitude"], [longitudeRow, "longitude"], [northLabel, "north"]] as const) row.firstElementChild!.textContent = speech.t(id);
-    WEATHERS.forEach((name, index) => (weatherInput.options[index]!.text = speech.weatherName(name)));
+    WEATHERS.forEach((name, index) => (weatherInput.options[index]!.text = speech.model.weather(name)));
     showPlace();
     show();
   };

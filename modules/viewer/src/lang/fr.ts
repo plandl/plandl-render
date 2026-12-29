@@ -1,7 +1,12 @@
+import model from "@plandl/3d/lang/fr";
+import drawing from "@plandl/svg/lang/fr";
+import { addWords } from "@plandl/svg/internal";
 import type { ViewerWords } from "../words.js";
 
-// French (fr). What each word is for: ../words.ts.
-const words: ViewerWords = {
+// French (fr), with the drawing's words and the model's. What each word is for: ../words.ts.
+export default addWords<ViewerWords>("fr", {
+  ...drawing,
+  ...model,
   view: "Vue",
   view2dTitle: "Le plan en dessin",
   view3dTitle: "Le plan en modèle 3D, vu du dessus et sans les toits : faites glisser pour le tourner, avec le bouton droit pour le déplacer",
@@ -62,13 +67,9 @@ const words: ViewerWords = {
   unitUsTitle: "Unités américaines : pieds et pouces, ft²",
   style: "Style",
   styleTitle: "Style en 3D : matériaux, meubles, lumière et jardin",
-  styleOff: "Aucun",
   styleOffTitle: "Aucun : le modèle simple, le plus rapide",
-  styleModern: "Moderne",
   styleModernTitle: "Moderne : chêne clair, murs blancs et lignes simples",
-  styleArtDeco: "Art déco",
   styleArtDecoTitle: "Art déco : noyer, laiton et couleurs profondes",
-  styleCountry: "Campagne",
   styleCountryTitle: "Campagne : bois peint, brique et tissus à motifs",
   walking: "Visite",
   walkingTitle: "Visite en 3D : à travers les murs et les meubles, ou arrêtée par eux",
@@ -95,9 +96,8 @@ const words: ViewerWords = {
   updating: "Mise à jour de la vue 3D…",
   stylePlain: "Affichage du modèle simple…",
   styleApplying: "Application du style {style}…",
-  noWebgl: "La vue 3D a besoin de WebGL, que ce navigateur n’a pas ou a désactivé. La vue 2D montre le plan.",
+  noWebgl2d: "{reason} La vue 2D montre le plan.",
   threeMissing: "La vue 3D n’est pas disponible sur cette page.",
-  threeFailed: "La vue 3D n’a pas pu être chargée.",
   threeEmpty: "La vue 3D ne s’est pas chargée.",
   noFloor: "Pas de sol dégagé ici. Choisissez un autre niveau ou placez le personnage sur le plan 2D.",
   walkInMouse: "Cliquez sur un sol pour commencer la visite. Faites glisser pour choisir où regarder. Échap annule.",
@@ -128,10 +128,6 @@ const words: ViewerWords = {
   zoneSummerShort: "{offset}, heure d’été.",
   weather: "Météo",
   weatherTitle: "Le temps qu’il fait dehors ; en hiver, la pluie tombe en neige",
-  weatherClear: "Dégagé",
-  weatherFog: "Brouillard",
-  weatherRain: "Pluie",
-  weatherStorm: "Orage",
   sunReset: "Réinitialiser la date et l’heure",
   sunWeatherReset: "Réinitialiser la date, l’heure et la météo",
   playDay: "Lire la journée",
@@ -145,54 +141,5 @@ const words: ViewerWords = {
   sunrise: "lever",
   sunset: "coucher",
   sunAbove: "{time} : soleil à {altitude}° au-dessus de l’horizon, direction {point} ({azimuth}°).",
-  sunBelow: "{time} : le soleil est sous l’horizon et n’éclaire rien.",
-  winter: "Hiver",
-  spring: "Printemps",
-  summer: "Été",
-  autumn: "Automne",
-  drySeason: "Saison sèche",
-  wetSeason: "Saison des pluies",
-  tropical: "Tropical",
-  cities: {
-    Honolulu: "Honolulu", "Los Angeles": "Los Angeles", Vancouver: "Vancouver", Denver: "Denver", "Mexico City": "Mexico", Chicago: "Chicago", "New York": "New York",
-    "São Paulo": "São Paulo", "Buenos Aires": "Buenos Aires", Reykjavík: "Reykjavik", London: "Londres", Lisbon: "Lisbonne", Madrid: "Madrid", Paris: "Paris", Berlin: "Berlin",
-    Rome: "Rome", Lagos: "Lagos", "Cape Town": "Le Cap", Cairo: "Le Caire", Helsinki: "Helsinki", Istanbul: "Istanbul", Moscow: "Moscou", Nairobi: "Nairobi", Dubai: "Dubaï",
-    Tashkent: "Tachkent", Almaty: "Almaty", Mumbai: "Bombay", Bangkok: "Bangkok", Singapore: "Singapour", Beijing: "Pékin", Perth: "Perth", Tokyo: "Tokyo", Sydney: "Sydney", Auckland: "Auckland"
-  },
-
-  floorPlan: "Plan PlanDL",
-  stairUp: "HAUT",
-  stairDown: "BAS",
-  openBelow: "ouvert en dessous",
-  storeyCount: { one: "{n} niveau", other: "{n} niveaux" },
-  metres: "{n} m",
-  squareMetres: "{n} m²",
-  squareFeet: "{n} ft²",
-  northLetter: "N",
-  northAngle: "Nord à {n}° dans le sens horaire depuis le haut du dessin",
-  exteriorStairs: "Escalier extérieur",
-  headroom: "2 m de hauteur libre",
-  gridLineAt: "Ligne {n} de la grille {axis}, à {length}",
-  gridSpan: "Lignes {from} à {to} de la grille {axis} : {length} entre elles",
-  overallOutside: "Total {axis}, d’extérieur à extérieur : {length}",
-  overallGrid: "Total {axis}, lignes {from} à {to} de la grille : {length}",
-  plotWidth: "Terrain {name}, de gauche à droite : {length}",
-  plotDepth: "Terrain {name}, de bas en haut : {length}",
-
-  drawCurtains: "Fermer les rideaux",
-  openCurtains: "Ouvrir les rideaux",
-  closeBlinds: "Fermer les stores",
-  openBlinds: "Ouvrir les stores",
-  turnTvOn: "Allumer la télé",
-  turnTvOff: "Éteindre la télé",
-  turnCup: "Tourner la tasse",
-  turnCupBack: "Remettre la tasse",
-  petCat: "Caresser le chat",
-  openCabinet: "Ouvrir le placard",
-  closeCabinet: "Fermer le placard",
-  pullChairOut: "Tirer la chaise",
-  pushChairIn: "Ranger la chaise"
-};
-
-(globalThis.PlanDLWords ??= {}).fr = words;
-export default words;
+  sunBelow: "{time} : le soleil est sous l’horizon et n’éclaire rien."
+});

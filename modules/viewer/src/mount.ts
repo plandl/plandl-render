@@ -3,15 +3,16 @@ import type { Diagnostic, FoundPlan, PlanChange, PlanFinder, PlanDocument, Resol
 import { highlightPlandl } from "@plandl/core/highlight";
 import { renderSvg } from "@plandl/svg";
 import type { GridLabels } from "@plandl/svg";
-import type { Style } from "@plandl/3d";
+import { languageAround } from "@plandl/svg/internal";
+import { cityList } from "@plandl/3d";
+import type { CityOption, Style } from "@plandl/3d";
 import type { Turn } from "@plandl/3d/viewer";
 import { connectUnitsButtons, planControls, showUnits } from "./controls.js";
 import type { PlanControls } from "./controls.js";
 import { createControls, relabelControls } from "./controls-template.js";
 import type { ControlsChoice } from "./controls-template.js";
 import { gridPreference, setGridPreference } from "./grid-preference.js";
-import { firstPlace, placesOf } from "./cities.js";
-import type { ViewerCity } from "./cities.js";
+import { firstPlace } from "./cities.js";
 import { Speech } from "./speech.js";
 import type { ViewerWords } from "./words.js";
 import { figureStage, setThreeSource } from "./stage.js";
@@ -74,7 +75,7 @@ export interface ViewerOptions {
    * `[...CITIES, { name: "Vienna", latitude: 48.21, longitude: 16.37, timeZone: "Europe/Vienna" }]`). With none, `[]`, the
    * reader gives a latitude and longitude. A place a reader chose before, or a view has, is shown whether listed or not.
    */
-  cities?: readonly ViewerCity[];
+  cities?: readonly CityOption[];
   /** The name of the city the Sun panel shows until the reader chooses one; London unless given, or else the first. */
   city?: string;
   /** Whether the drawing and the model offer full screen; true unless false (a frame that refuses it). */
@@ -171,14 +172,11 @@ function parts(element: HTMLElement, options: ViewerOptions, speech: Speech): { 
 
 const gridLabelsOf = (element: HTMLElement): GridLabels => (element.dataset.gridLabels === "numbers" ? "numbers" : "dimensions");
 
-/** What the element stands in is written in: its own lang attribute, or the nearest one out. */
-const languageAround = (element: HTMLElement): string | null => (element.closest("[lang]") ?? document.documentElement).getAttribute("lang");
-
 /** Shows a PlanDL plan in `element`, with its controls; see ViewerOptions. */
 export function mountViewer(element: HTMLElement, options: ViewerOptions = {}): ViewerHandle {
   // What a page got wrong is said before anything is changed.
   const speech = new Speech({ language: options.language, words: options.words, around: languageAround(element) });
-  const list = placesOf(options.cities);
+  const list = cityList(options.cities);
   const places = { list, first: firstPlace(list, options.city) };
   if (options.storage) useStorage(options.storage);
   if (options.three) setThreeSource(options.three);
@@ -265,7 +263,8 @@ export function mountViewer(element: HTMLElement, options: ViewerOptions = {}): 
     const title = svg?.querySelector("title");
     if (svg && title) {
       title.id = `plandl-view-title-${index}`;
-      title.textContent = options.alt ?? (element.dataset.alt || speech.t("floorPlan"));
+      const alt = options.alt ?? (element.dataset.alt || undefined);
+      if (alt !== undefined) title.textContent = alt;
       svg.setAttribute("aria-labelledby", title.id);
     }
   }

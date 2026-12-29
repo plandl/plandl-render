@@ -1,7 +1,12 @@
+import model from "@plandl/3d/lang/ru";
+import drawing from "@plandl/svg/lang/ru";
+import { addWords } from "@plandl/svg/internal";
 import type { ViewerWords } from "../words.js";
 
-// Russian (ru). What each word is for: ../words.ts.
-const words: ViewerWords = {
+// Russian (ru), with the drawing's words and the model's. What each word is for: ../words.ts.
+export default addWords<ViewerWords>("ru", {
+  ...drawing,
+  ...model,
   view: "Вид",
   view2dTitle: "План в виде чертежа",
   view3dTitle: "План в виде 3D-модели, прямо сверху и без крыш: потяните, чтобы повернуть, потяните правой кнопкой, чтобы сдвинуть",
@@ -62,13 +67,9 @@ const words: ViewerWords = {
   unitUsTitle: "Единицы США: футы и дюймы, ft²",
   style: "Стиль",
   styleTitle: "Стиль в 3D: материалы, мебель, свет и сад",
-  styleOff: "Нет",
   styleOffTitle: "Нет: простая модель, самая быстрая",
-  styleModern: "Современный",
   styleModernTitle: "Современный: светлый дуб, белые стены и простые линии",
-  styleArtDeco: "Ар-деко",
   styleArtDecoTitle: "Ар-деко: орех, латунь и глубокие цвета",
-  styleCountry: "Кантри",
   styleCountryTitle: "Кантри: крашеное дерево, кирпич и ткани с узором",
   walking: "Прогулка",
   walkingTitle: "Прогулка в 3D: сквозь стены и мебель или с остановкой перед ними",
@@ -95,9 +96,8 @@ const words: ViewerWords = {
   updating: "Обновляю 3D-вид…",
   stylePlain: "Показываю простую модель…",
   styleApplying: "Применяю стиль «{style}»…",
-  noWebgl: "Для 3D-вида нужен WebGL, а в этом браузере его нет или он выключен. План можно посмотреть в 2D.",
+  noWebgl2d: "{reason} План можно посмотреть в 2D.",
   threeMissing: "На этой странице нет 3D-вида.",
-  threeFailed: "Не удалось загрузить 3D-вид.",
   threeEmpty: "3D-вид не загрузился.",
   noFloor: "Здесь нет свободного пола. Выберите другой этаж или поставьте человека на 2D-план.",
   walkInMouse: "Щёлкните по полу, чтобы войти. Потяните, чтобы выбрать, куда смотреть. Esc — отмена.",
@@ -128,10 +128,6 @@ const words: ViewerWords = {
   zoneSummerShort: "{offset}, летнее время.",
   weather: "Погода",
   weatherTitle: "Погода снаружи; зимой вместо дождя идёт снег",
-  weatherClear: "Ясно",
-  weatherFog: "Туман",
-  weatherRain: "Дождь",
-  weatherStorm: "Гроза",
   sunReset: "Сбросить дату и время",
   sunWeatherReset: "Сбросить дату, время и погоду",
   playDay: "Показать день",
@@ -145,54 +141,5 @@ const words: ViewerWords = {
   sunrise: "восход",
   sunset: "закат",
   sunAbove: "{time}: солнце на {altitude}° над горизонтом, направление {point} ({azimuth}°).",
-  sunBelow: "{time}: солнце за горизонтом и ничего не освещает.",
-  winter: "Зима",
-  spring: "Весна",
-  summer: "Лето",
-  autumn: "Осень",
-  drySeason: "Сухой сезон",
-  wetSeason: "Сезон дождей",
-  tropical: "Тропики",
-  cities: {
-    Honolulu: "Гонолулу", "Los Angeles": "Лос-Анджелес", Vancouver: "Ванкувер", Denver: "Денвер", "Mexico City": "Мехико", Chicago: "Чикаго", "New York": "Нью-Йорк",
-    "São Paulo": "Сан-Паулу", "Buenos Aires": "Буэнос-Айрес", Reykjavík: "Рейкьявик", London: "Лондон", Lisbon: "Лиссабон", Madrid: "Мадрид", Paris: "Париж", Berlin: "Берлин",
-    Rome: "Рим", Lagos: "Лагос", "Cape Town": "Кейптаун", Cairo: "Каир", Helsinki: "Хельсинки", Istanbul: "Стамбул", Moscow: "Москва", Nairobi: "Найроби", Dubai: "Дубай",
-    Tashkent: "Ташкент", Almaty: "Алматы", Mumbai: "Мумбаи", Bangkok: "Бангкок", Singapore: "Сингапур", Beijing: "Пекин", Perth: "Перт", Tokyo: "Токио", Sydney: "Сидней", Auckland: "Окленд"
-  },
-
-  floorPlan: "План PlanDL",
-  stairUp: "ВВЕРХ",
-  stairDown: "ВНИЗ",
-  openBelow: "второй свет",
-  storeyCount: { one: "{n} этаж", few: "{n} этажа", many: "{n} этажей", other: "{n} этажа" },
-  metres: "{n} m",
-  squareMetres: "{n} m²",
-  squareFeet: "{n} ft²",
-  northLetter: "С",
-  northAngle: "Север: {n}° по часовой стрелке от верха чертежа",
-  exteriorStairs: "Наружная лестница",
-  headroom: "2 m свободной высоты",
-  gridLineAt: "Линия {n} сетки {axis}, на {length}",
-  gridSpan: "Линии {from}–{to} сетки {axis}: между ними {length}",
-  overallOutside: "Всего по {axis}, между наружными гранями: {length}",
-  overallGrid: "Всего по {axis}, линии сетки {from}–{to}: {length}",
-  plotWidth: "Участок {name}, слева направо: {length}",
-  plotDepth: "Участок {name}, снизу вверх: {length}",
-
-  drawCurtains: "Задёрнуть шторы",
-  openCurtains: "Раздвинуть шторы",
-  closeBlinds: "Закрыть жалюзи",
-  openBlinds: "Открыть жалюзи",
-  turnTvOn: "Включить телевизор",
-  turnTvOff: "Выключить телевизор",
-  turnCup: "Повернуть чашку",
-  turnCupBack: "Повернуть чашку обратно",
-  petCat: "Погладить кошку",
-  openCabinet: "Открыть шкаф",
-  closeCabinet: "Закрыть шкаф",
-  pullChairOut: "Выдвинуть стул",
-  pushChairIn: "Задвинуть стул"
-};
-
-(globalThis.PlanDLWords ??= {}).ru = words;
-export default words;
+  sunBelow: "{time}: солнце за горизонтом и ничего не освещает."
+});

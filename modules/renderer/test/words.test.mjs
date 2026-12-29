@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { parsePlan, resolvePlan } from "@plandl/core";
 import { renderSvg } from "../dist/index.js";
+import german from "../dist/lang/de.js";
 import { DRAWING_WORDS, speaking } from "../dist/words.js";
 
 const planOf = (name) => {
@@ -32,7 +33,21 @@ test("numbers have the language's decimal mark, and counts its plural", () => {
   assert.deepEqual([1, 2, 5].map((n) => polish.storeys(n)), ["1 a", "2 b", "5 c"]);
   assert.equal(polish.dimension(3600), "3,6 m");
   assert.equal(speaking({}).dimension(3600), "3.6 m");
-  assert.equal(speaking({ language: "de", units: "us" }).dimension(3600), speaking({ units: "us" }).dimension(3600));
+  assert.equal(speaking({ language: "de-AT", units: "us" }).dimension(3600), speaking({ units: "us" }).dimension(3600));
   // The words a language leaves out are English, with English plurals.
-  assert.equal(speaking({ language: "ja" }).storeys(1), "1 storey");
+  assert.equal(speaking({ language: "ja", words: {} }).storeys(1), "1 storey");
+});
+
+test("a loaded language is asked for by its tag, and one that is not is English, told once", (t) => {
+  const plan = planOf("two-storey");
+  const drawn = renderSvg(plan, { language: "de-AT" });
+  assert.match(drawn, /PlanDL-Grundriss/);
+  assert.match(drawn, /\d,\d+ m²/);
+  assert.equal(renderSvg(plan, { language: "de", words: german }), drawn);
+  assert.match(renderSvg(plan, { language: "de", words: { stairUp: "HOCH" } }), />HOCH</);
+  const warn = t.mock.method(console, "warn", () => {});
+  assert.equal(renderSvg(plan, { language: "sv" }), renderSvg(plan));
+  assert.equal(renderSvg(plan, { language: "sv" }), renderSvg(plan));
+  assert.equal(warn.mock.callCount(), 1);
+  assert.throws(() => renderSvg(plan, { language: "deutsch!" }), /is not a language tag/);
 });

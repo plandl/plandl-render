@@ -561,13 +561,13 @@ export interface RenderOptions {
    * No marks by default.
    */
   issues?: readonly Diagnostic[];
-  /** The language numbers and plurals are written in, as a BCP 47 tag ("de", "pt-BR"): 3,6 m in German. English unless given. */
-  language?: string;
   /**
-   * The words the drawing writes itself ("open below", UP and DN on stairs, what the pointer shows on the grid), in
-   * `language`: English for those left out. The names and labels in the plan are drawn as they are.
-   * "@plandl/viewer/lang/de" and its like have them.
+   * The language of what the drawing writes and says itself, and of its numbers, as a BCP 47 tag ("de", "pt-BR"): one of
+   * ten besides English, once its words are loaded by importing "@plandl/svg/lang/de", or any other with `words`. English
+   * unless given. The names and labels in the plan are drawn as they are.
    */
+  language?: string;
+  /** Words of one's own in that language ("open below", UP and DN on stairs), over the ones loaded (DrawingWords). */
   words?: Partial<DrawingWords>;
 }
 

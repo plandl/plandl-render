@@ -1,7 +1,12 @@
+import model from "@plandl/3d/lang/ja";
+import drawing from "@plandl/svg/lang/ja";
+import { addWords } from "@plandl/svg/internal";
 import type { ViewerWords } from "../words.js";
 
-// Japanese (ja). What each word is for: ../words.ts.
-const words: ViewerWords = {
+// Japanese (ja), with the drawing's words and the model's. What each word is for: ../words.ts.
+export default addWords<ViewerWords>("ja", {
+  ...drawing,
+  ...model,
   view: "表示",
   view2dTitle: "間取り図を図面で表示",
   view3dTitle: "間取り図を 3D モデルで表示。屋根を外して真上から見ます。ドラッグで回転、右ドラッグで移動",
@@ -62,13 +67,9 @@ const words: ViewerWords = {
   unitUsTitle: "米国の単位：フィートとインチ、ft²",
   style: "スタイル",
   styleTitle: "3D のスタイル：素材、家具、光、庭",
-  styleOff: "なし",
   styleOffTitle: "なし：シンプルなモデル。最も速く動きます",
-  styleModern: "モダン",
   styleModernTitle: "モダン：明るいオーク、白い壁、すっきりした線",
-  styleArtDeco: "アールデコ",
   styleArtDecoTitle: "アールデコ：ウォールナット、真鍮、深い色",
-  styleCountry: "カントリー",
   styleCountryTitle: "カントリー：塗装した木、れんが、柄物の布",
   walking: "ウォーク",
   walkingTitle: "3D のウォーク：壁や家具を通り抜けるか、そこで止まるか",
@@ -95,9 +96,8 @@ const words: ViewerWords = {
   updating: "3D ビューを更新しています…",
   stylePlain: "シンプルなモデルを表示しています…",
   styleApplying: "「{style}」を適用しています…",
-  noWebgl: "3D ビューには WebGL が必要ですが、このブラウザーにないか、オフになっています。2D で間取り図を見られます。",
+  noWebgl2d: "{reason}2D で間取り図を見られます。",
   threeMissing: "このページでは 3D ビューを利用できません。",
-  threeFailed: "3D ビューを読み込めませんでした。",
   threeEmpty: "3D ビューが読み込まれませんでした。",
   noFloor: "ここには立てる床がありません。別の階を選ぶか、2D の間取り図に人を置いてください。",
   walkInMouse: "床をクリックすると中に入ります。ドラッグで向きを決められます。Esc でキャンセルします。",
@@ -128,10 +128,6 @@ const words: ViewerWords = {
   zoneSummerShort: "{offset}、夏時間。",
   weather: "天気",
   weatherTitle: "外の天気。冬は雨が雪になります",
-  weatherClear: "晴れ",
-  weatherFog: "霧",
-  weatherRain: "雨",
-  weatherStorm: "雷雨",
   sunReset: "日付と時刻をリセット",
   sunWeatherReset: "日付、時刻、天気をリセット",
   playDay: "1日を再生",
@@ -145,54 +141,5 @@ const words: ViewerWords = {
   sunrise: "日の出",
   sunset: "日の入り",
   sunAbove: "{time}：太陽は地平線の上 {altitude}°、方角は{point}（{azimuth}°）。",
-  sunBelow: "{time}：太陽は地平線の下で、日は差しません。",
-  winter: "冬",
-  spring: "春",
-  summer: "夏",
-  autumn: "秋",
-  drySeason: "乾季",
-  wetSeason: "雨季",
-  tropical: "熱帯",
-  cities: {
-    Honolulu: "ホノルル", "Los Angeles": "ロサンゼルス", Vancouver: "バンクーバー", Denver: "デンバー", "Mexico City": "メキシコシティ", Chicago: "シカゴ", "New York": "ニューヨーク",
-    "São Paulo": "サンパウロ", "Buenos Aires": "ブエノスアイレス", Reykjavík: "レイキャビク", London: "ロンドン", Lisbon: "リスボン", Madrid: "マドリード", Paris: "パリ", Berlin: "ベルリン",
-    Rome: "ローマ", Lagos: "ラゴス", "Cape Town": "ケープタウン", Cairo: "カイロ", Helsinki: "ヘルシンキ", Istanbul: "イスタンブール", Moscow: "モスクワ", Nairobi: "ナイロビ", Dubai: "ドバイ",
-    Tashkent: "タシケント", Almaty: "アルマトイ", Mumbai: "ムンバイ", Bangkok: "バンコク", Singapore: "シンガポール", Beijing: "北京", Perth: "パース", Tokyo: "東京", Sydney: "シドニー", Auckland: "オークランド"
-  },
-
-  floorPlan: "PlanDL の間取り図",
-  stairUp: "UP",
-  stairDown: "DN",
-  openBelow: "吹き抜け",
-  storeyCount: { other: "{n} 階建て" },
-  metres: "{n} m",
-  squareMetres: "{n} m²",
-  squareFeet: "{n} ft²",
-  northLetter: "北",
-  northAngle: "北は図面の上から時計回りに {n}° の方向です",
-  exteriorStairs: "屋外階段",
-  headroom: "有効高さ 2 m",
-  gridLineAt: "{axis} グリッド線 {n}：{length}",
-  gridSpan: "{axis} グリッド線 {from}～{to}：間隔 {length}",
-  overallOutside: "{axis} 全長（外側から外側まで）：{length}",
-  overallGrid: "{axis} 全長（グリッド線 {from}～{to}）：{length}",
-  plotWidth: "敷地 {name}、左から右：{length}",
-  plotDepth: "敷地 {name}、下から上：{length}",
-
-  drawCurtains: "カーテンを閉める",
-  openCurtains: "カーテンを開ける",
-  closeBlinds: "ブラインドを閉じる",
-  openBlinds: "ブラインドを開ける",
-  turnTvOn: "テレビをつける",
-  turnTvOff: "テレビを消す",
-  turnCup: "カップを回す",
-  turnCupBack: "カップを元に戻す",
-  petCat: "猫をなでる",
-  openCabinet: "戸棚を開ける",
-  closeCabinet: "戸棚を閉める",
-  pullChairOut: "椅子を引く",
-  pushChairIn: "椅子を戻す"
-};
-
-(globalThis.PlanDLWords ??= {}).ja = words;
-export default words;
+  sunBelow: "{time}：太陽は地平線の下で、日は差しません。"
+});

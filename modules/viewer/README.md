@@ -52,7 +52,7 @@ viewer.setLanguage("en"); // the same view, in English
 - Buttons, menus, titles, hints, messages, what a screen reader says and the words the drawing writes are translated, and dates, times and numbers are written as the language has them. The plan's own names and labels, and the compiler's messages, stay as they are.
 - `words` puts words of your own over the viewer's, or gives a language it does not have: `mountViewer(element, { language: "nl", words: { walk: "Lopen", … } })`. What is left out is in English. The type `ViewerWords` lists them.
 - To load a language only when it is wanted, `await import("@plandl/viewer/lang/ja")` before `mountViewer` or `setLanguage`.
-- A language's file is also what `renderSvg` of `@plandl/svg` takes: `import words from "@plandl/viewer/lang/de"`, then `renderSvg(plan, { language: "de", words })`.
+- The file has the words of the drawing and the model too: with it, `renderSvg` of `@plandl/svg` and `PlanViewer3D` and `modelSpeech` of `@plandl/3d` take the same `language` and `words`. A page that uses only those imports `@plandl/svg/lang/de` or `@plandl/3d/lang/de`.
 
 ## Cities
 
@@ -76,7 +76,7 @@ mountViewer(element, {
 - Without `city`, London is shown if it is listed, else the first city. `[]` offers a latitude and longitude only.
 - The place the reader chose before on the site, or one in a view or a link, is shown even if it is not listed. To open on a place whatever the reader chose, give it in `state: { sun }`.
 - The built-in cities' names are translated; other names are shown as written, or by `words: { cities: { Vienna: "Wien" } }`.
-- A city without a name, with a coordinate that is missing or out of range, with neither time zone nor offset, or listed twice throws an error that names it.
+- A city without a name, with a coordinate that is missing or out of range, with neither time zone nor offset, or listed twice throws an error that names it. `cityList` of `@plandl/3d` is the same check, for a list of places outside the viewer.
 
 ## Without a bundler
 

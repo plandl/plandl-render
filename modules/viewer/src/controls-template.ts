@@ -68,7 +68,7 @@ export function controlsMarkup(choice: PlaygroundChoice = {}, gridLabels: "numbe
   const source = choice.source ? escape(choice.source) : "";
   const editor = choice.editorLink ? escape(choice.editorLink) : "";
   const moreTitle = escape(speech.t("moreTitle", { things: speech.join(...(rotate ? [speech.t("moreTurn")] : []), speech.t("moreChoices"), ...(editor ? [speech.t("moreEditor")] : [])) }));
-  const styleButtons = STYLES.map((style) => `<button type="button" data-style="${style}" aria-pressed="false" title="${escape(speech.styleTitle(style))}">${escape(speech.styleName(style))}</button>`).join("");
+  const styleButtons = STYLES.map((style) => `<button type="button" data-style="${style}" aria-pressed="false" title="${escape(speech.styleTitle(style))}">${escape(speech.model.style(style))}</button>`).join("");
   return `<div class="plandl-controls" data-mode="2d" data-layout="line" lang="${escape(speech.language)}" hidden>
   <div class="plandl-view-bar">
     <div class="plandl-bar-views">

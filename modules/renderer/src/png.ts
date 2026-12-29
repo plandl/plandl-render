@@ -34,6 +34,11 @@ export interface PngOptions {
    */
   fontDirectory?: string;
   /**
+   * More fonts, as paths to .ttf or .otf files, for what Roboto lacks: Chinese and Japanese, say, on a server, which may
+   * have no system font with them. None unless given.
+   */
+  fontFiles?: readonly string[];
+  /**
    * Whether system fonts fill in glyphs Roboto lacks (CJK labels, for example): "auto", only when a label needs one
    * (scanning them takes a second or more), or false, never. "auto" unless given.
    */
@@ -72,7 +77,7 @@ export function renderPng(svg: string, options: PngOptions = {}): { png: Uint8Ar
   const rendered = new Resvg(svg, {
     fitTo,
     font: {
-      fontFiles,
+      fontFiles: [...fontFiles, ...options.fontFiles ?? []],
       // System fonts only fill in glyphs the bundled fonts lack (CJK labels, for example). Scanning them takes
       // a second or more, so it happens only when a label needs it.
       loadSystemFonts: options.systemFonts !== false && needsSystemFonts(svg),

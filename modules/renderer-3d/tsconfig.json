@@ -9,6 +9,11 @@
       "DOM"
     ]
   },
+  "references": [
+    {
+      "path": "../renderer"
+    }
+  ],
   "include": [
     "src"
   ]

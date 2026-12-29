@@ -25,10 +25,10 @@ async function writePage() {
     ${LANGUAGES.map((code) => `import "./lang/${code}.js";`).join("\n")}
     import { ENGLISH } from "./words.js";
     import { DRAWING_WORDS } from "../../renderer/dist/words.js";
-    import { DETAIL_WORDS } from "../../renderer-3d/dist/detail-words.js";
+    import { MODEL_WORDS } from "../../renderer-3d/dist/words.js";
     import { CITIES } from "@plandl/3d";
     const mark = (value) => typeof value === "string" ? "⟦<x>" + value + "⟧" : Array.isArray(value) ? value.map(mark) : Object.fromEntries(Object.entries(value).map(([key, text]) => [key, mark(text)]));
-    globalThis.PSEUDO = mark({ ...ENGLISH, ...DRAWING_WORDS, ...DETAIL_WORDS, cities: Object.fromEntries(CITIES.map(({ name }) => [name, name])) });
+    globalThis.PSEUDO = mark({ ...ENGLISH, ...DRAWING_WORDS, ...MODEL_WORDS, cities: Object.fromEntries(CITIES.map(({ name }) => [name, name])) });
     export * from "./index.js";
   `;
   await Promise.all([
@@ -239,6 +239,27 @@ describe("in Chrome", { timeout: 120_000, skip: chromePath ? false : "no Chrome 
     assert.deepEqual(page.errors, []);
   });
 
+  test("the 3D view by itself speaks the language it is given, else its page's", async () => {
+    const page = await openPage(400, 300);
+    const heard = await page.run(async () => {
+      await new Promise((onload, onerror) => document.head.append(Object.assign(document.createElement("script"), { src: "3d.js", onload, onerror })));
+      const box = document.querySelector("#page");
+      const of = (options) => new PlanDL3D.PlanViewer3D(box, options);
+      const says = (view) => view.speech.detail("Pet the cat");
+      const view = of({ language: "de" });
+      const said = [says(view), says(of()), says(of({ language: "de", words: { petCat: "Mieze" } }))];
+      box.lang = "es";
+      said.push(says(of()));
+      view.setLanguage("ja");
+      said.push(says(view));
+      view.setLanguage();
+      return [...said, says(view)];
+    });
+    const word = (code) => /petCat: "(.*)"/.exec(readFileSync(at(`../../renderer-3d/src/lang/${code}.ts`), "utf8"))[1];
+    assert.deepEqual(heard, [word("de"), "Pet the cat", "Mieze", word("es"), word("ja"), word("es")]);
+    assert.deepEqual(page.errors, []);
+  });
+
   test("the Sun panel offers a page's cities, and still shows a place that is not among them", async () => {
     const page = await openPage(1000, 800);
     const vienna = { name: "Vienna", latitude: 48.21, longitude: 16.37, timeZone: "Europe/Vienna" };
@@ -289,7 +310,7 @@ describe("in Chrome", { timeout: 120_000, skip: chromePath ? false : "no Chrome 
         return [error.message, element.outerHTML];
       }
     }, plan("two-storey"));
-    assert.deepEqual(error, ["mountViewer: cities[0] (Vienna): latitude must be a number from -90 to 90, not 482", "<div></div>"]);
+    assert.deepEqual(error, ["PlanDL: cities[0] (Vienna): latitude must be a number from -90 to 90, not 482", "<div></div>"]);
     assert.deepEqual(page.errors, []);
   });
 
