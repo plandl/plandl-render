@@ -140,7 +140,7 @@ export function passable(solid: Solid): boolean {
     case "wall":
       return solid.sides === "inner-wall";
     case "post":
-      return !isFence(solid) && !/(^|\/)partition@\d+:outside:/.test(solid.id);
+      return !isFence(solid) && !/(^|\/)stair:[^:]+:post$/.test(solid.id) && !/(^|\/)partition@\d+:outside:/.test(solid.id);
     default:
       return false;
   }
@@ -152,6 +152,8 @@ export class WalkWorld {
   walking: Walking = "solid";
   /** What stands in the way whatever the doors do. */
   private readonly fixed: Block[];
+  /** Heights on the inside of attic roofs, keyed to actual scene positions on a site. */
+  private readonly attics: Solid[];
   /** The ramps, walked on at the height of their slope and never in the way. */
   private readonly slopes: Block[];
   /** The leaves of the doors that open and shut, which stand in the way while they are shut. */
@@ -169,8 +171,9 @@ export class WalkWorld {
     // Glass and guards are see-through but solid; a gate is walked through, shut as it is; a pool's water is walked
     // round, never on. A pitched roof is out of reach over the top ceiling, and its box is no shape to stand on;
     // a stair's step is one, and the railing along it stands in the way. A doormat is stepped on as the floor is.
+    this.attics = scene.solids.filter(s => s.attic);
     this.slopes = scene.solids.filter((solid) => solid.slope).map(blockOf);
-    this.fixed = scene.solids.filter((solid) => !isLeaf(solid) && solid.kind !== "mat" && !solid.slope && (!solid.surfaces || solid.kind === "stair" || solid.kind === "railing")).map(blockOf);
+    this.fixed = scene.solids.filter((solid) => !isLeaf(solid) && solid.kind !== "mat" && !solid.slope && (!solid.surfaces || solid.kind === "stair" || solid.kind === "railing" || solid.kind === "wall" || solid.kind === "post" || solid.kind === "window")).map(blockOf);
     const feet = new Map<string, number>();
     const stairOf = (solid: Solid): string => `${solid.storey}:${solid.id.slice(0, solid.id.lastIndexOf(":"))}`;
     for (const solid of this.steps()) feet.set(stairOf(solid), Math.min(solid.bottom, feet.get(stairOf(solid)) ?? Infinity));
@@ -261,8 +264,27 @@ export class WalkWorld {
     return !this.hits(x, y, z, this.walking === "free");
   }
 
+  private lowRoof(x: number, y: number, z: number): boolean {
+    for (const roof of this.attics) {
+      if (roof.bottom > z + BODY_HEIGHT || roof.top < z) continue;
+      const p = roof.surfaces?.find(s => s.material === "soffit")?.positions;
+      if (!p) continue;
+      for (let i = 0; i < p.length; i += 9) {
+        const ax = p[i]!, ay = p[i+1]!, az = p[i+2]!;
+        const bx = p[i+3]! - ax, by = p[i+4]! - ay, cx = p[i+6]! - ax, cy = p[i+7]! - ay;
+        const det = bx*cy - by*cx;
+        if (Math.abs(det) < 0.01) continue;
+        const u = ((x-ax)*cy - (y-ay)*cx)/det, v = ((y-ay)*bx - (x-ax)*by)/det;
+        if (u < -1e-6 || v < -1e-6 || u + v > 1.000001) continue;
+        if (az + u*(p[i+5]!-az) + v*(p[i+8]!-az) < z + BODY_HEIGHT) return true;
+      }
+    }
+    return false;
+  }
+
   /** Whether a point is in the way for walking `free`ly, which passes through what passable() says, or solidly. */
   private hits(x: number, y: number, z: number, free: boolean): boolean {
+    if (this.lowRoof(x, y, z)) return true;
     for (const block of this.blocks) {
       const { solid } = block;
       if (free && passable(solid)) continue;
@@ -348,6 +370,7 @@ export class WalkWorld {
    * its steps are walked beside as before, whichever way you walk.
    */
   private eyesIn(x: number, y: number, z: number): boolean {
+    if (this.lowRoof(x, y, z)) return true;
     const eye = z + EYE_HEIGHT;
     for (const block of this.blocks) {
       const { solid } = block;
