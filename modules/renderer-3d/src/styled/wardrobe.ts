@@ -7,12 +7,21 @@ import type { Furnished, StyledForm, StyledMaterial, StyledPart, StyleName } fro
 // projects into the room.
 export function wardrobeParts(s: Furnished, style: StyleName): StyledPart[] {
   const [first, handle] = s.parts;
-  if (!first || first.footprint.length !== 4) return s.parts;
+  if (!first) return s.parts;
   const deco = style === "art-deco",
     country = style === "country";
   if (!s.id.includes(":door:")) {
     // Keep the scene's shelves, rails and clothes, including short sections fitted under a stair. Finish the case and
     // recessed plinth.
+    if (s.cutEnds) {
+      // Its ends are units of their own, each with a plinth and boards: all of a case is wood where its boards are.
+      return s.parts.map((part) => {
+        if (part.material === "lacquer" && !deco) return { ...part, material: "wood" };
+        if (part.material === "dark" && part.bottom === s.bottom && deco) return { ...part, material: "metal" };
+        return part;
+      });
+    }
+    if (first.footprint.length !== 4) return s.parts;
     return s.parts.map((part, i) => {
       if (part.material === "lacquer" && (country || (!deco && i >= 1 && i <= 4))) return { ...part, material: "wood" };
       if (i === 0 && deco) return { ...part, material: "metal" };
@@ -21,7 +30,7 @@ export function wardrobeParts(s: Furnished, style: StyleName): StyledPart[] {
   }
   // A stair may split the panel into several sloping sections. Never replace those with an uncut rectangular front that
   // would poke through.
-  if (s.parts.length !== 2 || !handle || first.form || first.material !== "lacquer" || handle.material !== "metal") return s.parts;
+  if (first.footprint.length !== 4 || s.parts.length !== 2 || !handle || first.form || first.material !== "lacquer" || handle.material !== "metal") return s.parts;
   const f = StyledFrame.of(first.footprint, first.bottom),
     p = f.start;
   const W = f.width,

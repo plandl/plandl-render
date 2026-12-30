@@ -78,6 +78,7 @@ function fitted(s: StyledSolid, item: ResolvedFurniture): StyledSolid {
   if (item.type === "FLOWERS") fitting.top = s.bottom + 660;
   if (item.type === "BUSH") fitting.plantType = item.plantType ?? "DECIDUOUS";
   if (item.type === "CABINET") fitting.underSink = item.insets?.some((inset) => inset.type === "SINK");
+  if (item.cutEnds) fitting.cutEnds = item.cutEnds;
   if (item.type === "ISLAND") fitting.reverseBase = item.stools?.side === "FRONT";
   return fitting;
 }

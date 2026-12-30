@@ -1,10 +1,11 @@
 import { FURNITURE_DEFAULT_WIDTHS, FURNITURE_DEPTHS } from "@plandl/core";
 import type { BushType, Point, ResolvedFurniture, ResolvedPartition } from "@plandl/core";
-import { edgeWithoutPartitions, attachedParts, CHAIR_SEAT_HEIGHT, DOUBLE_BED_WIDTH, FURNITURE_HEIGHTS, bathGeometry, benchTierLayout, cooktopGlass, cooktopZones, BIDET, BIDET_BOTTOM, bidetFrame, bidetGeometry, cornerFireplace, facingBox, FOOT_BENCH_HEIGHT, FIREBOX_BOTTOM, FIREBOX_HEIGHT, HEARTH_DEPTH, HEARTH_SIDE, furnitureHeight, islandStools, HOOD_BOTTOM, MIRROR_BOTTOM, MIRROR_TALL_BOTTOM, MIRROR_TALL_TOP, HOOKS_HEM, HOOKS_LINE, NIGHTSTAND_DEPTH, NIGHTSTAND_HEIGHT, NIGHTSTAND_WIDTH, outward, POOL_STEP, POOL_STEP_RISE, POOL_STEPS, POOL_WATER_DROP, showerGeometry, sinkBowl, SLAB_THICKNESS, SQUAT_TOILET, STOOL_SEAT_HEIGHT, STOOL_SIZE, tableChairs, tableGeometry, TREE_FORMS, TREE_TRUNK, treeType, VANITY_DESK, vanityMirror, WALL_CABINET_BOTTOM, PLANTER_BOX_HEIGHT, pottedPlantType, tableFlowers, TABLE_FLOWERS_HEIGHT } from "@plandl/core/geometry";
+import { edgeWithoutPartitions, attachedParts, deskGeometry, CHAIR_SEAT_HEIGHT, DOUBLE_BED_WIDTH, FURNITURE_HEIGHTS, bathGeometry, benchTierLayout, cooktopGlass, cooktopZones, BIDET, BIDET_BOTTOM, bidetFrame, bidetGeometry, cornerFireplace, facingBox, FOOT_BENCH_HEIGHT, FIREBOX_BOTTOM, FIREBOX_HEIGHT, HEARTH_DEPTH, HEARTH_SIDE, furnitureHeight, islandStools, HOOD_BOTTOM, MIRROR_BOTTOM, MIRROR_TALL_BOTTOM, MIRROR_TALL_TOP, HOOKS_HEM, HOOKS_LINE, NIGHTSTAND_DEPTH, NIGHTSTAND_HEIGHT, NIGHTSTAND_WIDTH, outward, POOL_STEP, POOL_STEP_RISE, POOL_STEPS, POOL_WATER_DROP, showerGeometry, sinkBowl, SLAB_THICKNESS, SQUAT_TOILET, STOOL_SEAT_HEIGHT, STOOL_SIZE, tableChairs, tableGeometry, TREE_FORMS, TREE_TRUNK, treeType, VANITY_DESK, vanityMirror, WALL_CABINET_BOTTOM, PLANTER_BOX_HEIGHT, pottedPlantType, tableFlowers, TABLE_FLOWERS_HEIGHT } from "@plandl/core/geometry";
 import type { LocalBox, LocalPoint } from "@plandl/core/geometry";
 import { type FurnitureDoor, carParts } from "./car.js";
 import { cornerBasinLayout } from "./corner-basin.js";
 import { cornerUnitLayout } from "./corner-unit.js";
+import { cutEndsLayout, halfOf, type CutEndUnit } from "./cut-ends.js";
 import { deskThings, OFFICE_CHAIR_BACK, OFFICE_CHAIR_KNEES, officeChair } from "./desk.js";
 import { hash } from "./mesh.js";
 import type { Form, LoftSection, Material, Part } from "./scene.js";
@@ -268,12 +269,24 @@ function seating(frame: LocalFrame, a0: number, a1: number, H: number, arms: { s
   return parts;
 }
 
-function sofa(item: ResolvedFurniture, frame: LocalFrame, H: number): { main: Part[]; wing: Part[] } {
-  const { width: W, depth: D } = frame;
-  if (!item.wing) return { main: seating(frame, 0, W, H, { start: true, end: true }, W > 2200 ? 3 : 2), wing: [] };
+/** A sofa's own seats, and the parts of each side it has at an end, the START's first. */
+function sofa(item: ResolvedFurniture, floor: number, H: number): { main: Part[]; wings: Part[][] } {
+  const { width: W, depth: D, wing, otherWing } = item;
+  if (!wing) return { main: seating(LocalFrame.of(item, floor), 0, W, H, { start: true, end: true }, W > 2200 ? 3 : 2), wings: [] };
+  const side = (at: SofaSide): Part[] => sofaSide(at, LocalFrame.of(item, floor, at.at === "START"), H);
+  if (otherWing) {
+    return { main: seating(LocalFrame.of(item, floor), D, W - D, H, { start: false, end: false }, Math.max(1, Math.round((W - 2 * D) / 700))), wings: [side(wing), side(otherWing)] };
+  }
   // Drawn with the deeper end at END: the main seat runs up to the wing, which carries on round the corner.
-  const main = seating(frame, 0, W - D, H, { start: true, end: false }, Math.max(1, Math.round((W - D) / 700)));
-  const reach = item.wing.reach;
+  const main = seating(LocalFrame.of(item, floor, wing.at === "START"), 0, W - D, H, { start: true, end: false }, Math.max(1, Math.round((W - D) / 700)));
+  return { main, wings: [side(wing)] };
+}
+
+type SofaSide = NonNullable<ResolvedFurniture["wing"]>;
+
+/** A corner or a chaise, in a frame whose END it stands at. */
+function sofaSide({ shape, reach }: SofaSide, frame: LocalFrame, H: number): Part[] {
+  const { width: W, depth: D } = frame;
   const back = Math.min(220, D * 0.24);
   const arm = Math.min(200, D * 0.2);
   const wing: Part[] = [
@@ -281,7 +294,7 @@ function sofa(item: ResolvedFurniture, frame: LocalFrame, H: number): { main: Pa
     frame.box("soft", W - D, 0, W, reach, 70, SEAT - 120, rounded(40)),
     frame.box("soft", W - D, 0, W, back, 70, H, rounded(70))
   ];
-  if (item.wing.shape === "CORNER") {
+  if (shape === "CORNER") {
     wing.push(frame.box("soft", W - back, 0, W, reach, 70, H, rounded(70)));
     wing.push(frame.box("soft", W - D, reach - arm, W, reach, 70, ARM, rounded(70)));
     const length = reach - arm - back;
@@ -300,7 +313,7 @@ function sofa(item: ResolvedFurniture, frame: LocalFrame, H: number): { main: Pa
     wing.push(frame.box("soft", W - D + 6, back - 10, W - low + 10, reach - 8, SEAT - 130, SEAT, rounded(55)));
     wing.push(frame.box("soft", W - D + 10, back - 110, W - low - 10, back + 20, SEAT - 10, H - 50, rounded(75)));
   }
-  return { main, wing };
+  return wing;
 }
 
 function armchair(frame: LocalFrame, H: number): Part[] {
@@ -350,7 +363,9 @@ export function chairsOf(item: ResolvedFurniture, floor: number): Array<{ footpr
   const reach = CHAIR / 2 - CHAIR_TUCK;
   const placed: Array<{ centre: LocalPoint; out: LocalPoint }> = [];
   if (item.type === "DESK") {
-    placed.push({ centre: { a: W / 2, d: D + reach }, out: { a: 0, d: 1 } });
+    const { chair: { at, out }, mirrored } = deskGeometry(W, D, item.desktop);
+    const centre = { a: at.a + out.a * reach, d: at.d + out.d * reach };
+    placed.push(mirrored ? { centre: { a: W - centre.a, d: centre.d }, out: { a: -out.a, d: out.d } } : { centre, out });
   } else if (item.type === "TABLE" && item.shape) {
     for (const { at, angle } of tableGeometry(W, D, item.shape, item.chairs ?? []).chairs) {
       const out = outward(angle);
@@ -368,9 +383,11 @@ export function chairsOf(item: ResolvedFurniture, floor: number): Array<{ footpr
     if (has("END")) placed.push({ centre: { a: W + reach, d: D / 2 }, out: { a: 1, d: 0 } });
   }
   if (item.type === "DESK" && !item.deskType) {
-    return placed.map(({ centre }) => {
+    return placed.map(({ centre, out }) => {
       const half = CHAIR / 2;
-      const footprint = [frame.at(centre.a - half, centre.d - half), frame.at(centre.a + half, centre.d - half), frame.at(centre.a + half, centre.d + half), frame.at(centre.a - half, centre.d + half)];
+      // Its corners, `side` along the edge it stands at and `ahead` out from it.
+      const corner = (side: number, ahead: number): Point => frame.at(centre.a + (side * out.d + ahead * out.a) * half, centre.d + (ahead * out.d - side * out.a) * half);
+      const footprint = [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)];
       return { footprint, parts: officeChair(new LocalFrame(footprint, CHAIR, CHAIR, floor), CHAIR_SEAT_HEIGHT), top: floor + OFFICE_CHAIR_BACK };
     });
   }
@@ -446,10 +463,68 @@ function desk(frame: LocalFrame, H: number): Part[] {
     top,
     // At the drawers' end the legs stand against them.
     ...[30, W - drawers - DESK_LEG].flatMap((a) => [30, D - 30 - DESK_LEG].map((d) => frame.box("metal", a, d, a + DESK_LEG, d + DESK_LEG, 0, H - 28))),
+    ...pedestal(frame, drawers, H)
+  ];
+}
+
+/** The drawers under the far end of a desk's top, H up. */
+function pedestal(frame: LocalFrame, drawers: number, H: number): Part[] {
+  const { width: W, depth: D } = frame;
+  return [
     frame.box("lacquer", W - drawers, 20, W - 20, D - 20, 0, H - 28, rounded(6)),
     ...[0.3, 0.62].map((share) => frame.box("dark", W - drawers + 10, D - 21, W - 30, D - 18, (H - 28) * share - 2, (H - 28) * share + 2)),
     ...[0.15, 0.47, 0.8].map((share) => frame.box("metal", W - drawers / 2 - 60 - 10, D - 20, W - drawers / 2 + 60 - 10, D - 5, (H - 28) * share + 20, (H - 28) * share + 30))
   ];
+}
+
+/**
+ * An L-shaped, a corner or a curved desk: a top of its own outline on pairs of legs, each pair from the back to the
+ * front. A curved one stands on the frame of a desk as deep as its top is at the middle. An L has drawers under the far
+ * end of the top one sits at, where they leave the chair its room.
+ */
+function shapedDesk(item: ResolvedFurniture, floor: number, H: number): Part[] {
+  const { width: W, depth: D, desktop } = item;
+  const { outline, mirrored, returnDepth, front, chair } = deskGeometry(W, D, desktop);
+  const frame = LocalFrame.of(item, floor, mirrored);
+  const top = frame.polygon("wood", outline, H - 28, H);
+  if (!desktop?.at) return [top, ...desk(partOf(frame, 0, 0, W, chair.at.d), H).slice(1)];
+  const pair = (of: LocalFrame, a: number): Part[] => [30, of.depth - 30 - DESK_LEG].map((d) => of.box("metal", a, d, a + DESK_LEG, d + DESK_LEG, 0, H - 28));
+  // The top along the wall, and the one that runs out from it, seen from its own back, along the next wall.
+  const end = returnDepth ?? front[1].a;
+  const long = partOf(frame, 0, 0, W, returnDepth === undefined ? front[0].d : D);
+  const reach = desktop.reach ?? D;
+  const next = new LocalFrame([frame.at(0, 0), frame.at(0, reach), frame.at(end, reach), frame.at(end, 0)], reach, end, floor);
+  const free = W - end;
+  const drawers = returnDepth === undefined ? 0 : Math.min(420, free * 0.3, free / 2 - OFFICE_CHAIR_KNEES - DESK_LEG - 5);
+  const legsOf = (a: number): Part[] => [...pair(long, 30), ...pair(long, a), ...pair(next, reach - 30 - DESK_LEG)];
+  if (drawers < DESK_DRAWERS_NARROWEST) return [top, ...legsOf(W - 30 - DESK_LEG)];
+  return [top, ...legsOf(W - drawers - DESK_LEG), ...pedestal(long, drawers, H)];
+}
+
+/** A part of a piece as a frame of its own, from (a0, d0), seen the same way round. */
+function partOf(frame: LocalFrame, a0: number, d0: number, width: number, depth: number): LocalFrame {
+  return new LocalFrame([frame.at(a0, d0), frame.at(a0 + width, d0), frame.at(a0 + width, d0 + depth), frame.at(a0, d0 + depth)], width, depth, frame.floor);
+}
+
+/**
+ * The part of an L-shaped, a corner or a curved desk that lies before its chair, as a desk of its own to lay things out
+ * on: all of a curved one but the ends of its front, the top an L's chair stands at, and in a corner desk the square
+ * between the edge one sits at and the corner.
+ */
+function deskSpread(item: ResolvedFurniture, floor: number): LocalFrame {
+  const { width: W, depth: D, desktop } = item;
+  const { mirrored, returnDepth, front: [p, q], chair: { at } } = deskGeometry(W, D, desktop);
+  // Laid out left to right as the reader sits, so a laptop's page is the right way round.
+  const frame = LocalFrame.of(item, floor);
+  const own = (a: number): number => mirrored ? W - a : a;
+  if (!desktop?.at) return partOf(frame, 0, 0, W, at.d);
+  if (returnDepth !== undefined) return partOf(frame, mirrored ? 0 : returnDepth, 0, W - returnDepth, D);
+  // Along the edge one sits at, and back from it as far as the walls leave the whole of its width.
+  const wide = Math.hypot(q.a - p.a, q.d - p.d);
+  const deep = Math.min(700, (at.a + at.d) * Math.SQRT1_2 - wide / 2);
+  const spot = (side: number, back: number): Point => frame.at(own(at.a - (side * wide / 2 + back) * Math.SQRT1_2), at.d + (side * wide / 2 - back) * Math.SQRT1_2);
+  const [left, right] = mirrored ? [-1, 1] : [1, -1];
+  return new LocalFrame([spot(left, deep), spot(right, deep), spot(right, 0), spot(left, 0)], wide, deep, floor);
 }
 
 /** How far a vanity desk's top overhangs its frame, how deep its drawers are, and how wide its legs are, mm. */
@@ -620,23 +695,132 @@ function wardrobe(frame: LocalFrame, H: number, over?: (point: Point) => number)
   // The leaves: each turns about the upright at its hinge edge, on its front face, out into the room; a bar handle near
   // its other edge.
   const top = H - 4;
-  const doors = leaves.map((leaf): FurnitureDoor => {
-    const [a0, a1] = [leaf.a0 + 2, leaf.a1 - 2];
-    const [h0, h1] = [heightAt(a0, [D]), heightAt(a1, [D])];
-    const hinge = Math.abs(h0 - h1) < 1 ? leaf.hinge : h0 > h1 ? "a0" : "a1";
-    const [hingeA, freeA] = hinge === "a0" ? [a0, a1] : [a1, a0];
-    const toFree = Math.sign(freeA - hingeA);
-    const handle = freeA - toFree * 50;
-    // Under a slope the handle stays below the leaf's low corner.
-    const middle = Math.min(1100, (z0 + top) / 2, heightAt(freeA, [D]) - 230);
-    const panel = frame.box("lacquer", a0, front, a1, D - 2, z0 + 2, top);
-    const bar = frame.box("metal", handle - 8, D - 2, handle + 8, D + 23, middle - 150, middle + 150);
-    const pivot = frame.at(hingeA, D - 2), free = frame.at(freeA, D - 2), out = frame.at(hingeA, D + 100);
-    const turn = (free.x - pivot.x) * (out.y - pivot.y) - (free.y - pivot.y) * (out.x - pivot.x);
-    const grip = frame.box("metal", Math.min(handle - 45, handle + toFree * 45), D - 2, Math.max(handle + 45, handle + toFree * 45), D + 70, middle - 260, middle + 260);
-    return { parts: [panel, bar], hinge: { pivot, angle: Math.sign(turn) * Math.PI / 2 }, grip: { footprint: grip.footprint, bottom: grip.bottom, top: grip.top }, footprint: panel.footprint, bottom: panel.bottom, top: panel.top };
-  });
+  const doors = leaves.map((leaf) => wardrobeLeaf(frame, leaf, z0, top, heightAt));
   return { body: parts, doors };
+}
+
+/**
+ * One leaf of a wardrobe, `z0` to `top`, in a frame whose front it closes: hinged at one edge, a bar handle near the other. `heightAt`
+ * gives how high the wardrobe is at a point along that front.
+ */
+function wardrobeLeaf(frame: LocalFrame, leaf: { a0: number; a1: number; hinge: "a0" | "a1" }, z0: number, top: number, heightAt: (a: number, depths: readonly number[]) => number): FurnitureDoor {
+  const { depth: D } = frame;
+  const front = D - WARDROBE_LEAF - 2;
+  const [a0, a1] = [leaf.a0 + 2, leaf.a1 - 2];
+  const [h0, h1] = [heightAt(a0, [D]), heightAt(a1, [D])];
+  const hinge = Math.abs(h0 - h1) < 1 ? leaf.hinge : h0 > h1 ? "a0" : "a1";
+  const [hingeA, freeA] = hinge === "a0" ? [a0, a1] : [a1, a0];
+  const toFree = Math.sign(freeA - hingeA);
+  const handle = freeA - toFree * 50;
+  // Under a slope the handle stays below the leaf's low corner.
+  const middle = Math.min(1100, (z0 + top) / 2, heightAt(freeA, [D]) - 230);
+  const panel = frame.box("lacquer", a0, front, a1, D - 2, z0 + 2, top);
+  const bar = frame.box("metal", handle - 8, D - 2, handle + 8, D + 23, middle - 150, middle + 150);
+  const pivot = frame.at(hingeA, D - 2), free = frame.at(freeA, D - 2), out = frame.at(hingeA, D + 100);
+  const turn = (free.x - pivot.x) * (out.y - pivot.y) - (free.y - pivot.y) * (out.x - pivot.x);
+  const grip = frame.box("metal", Math.min(handle - 45, handle + toFree * 45), D - 2, Math.max(handle + 45, handle + toFree * 45), D + 70, middle - 260, middle + 260);
+  return { parts: [panel, bar], hinge: { pivot, angle: Math.sign(turn) * Math.PI / 2 }, grip: { footprint: grip.footprint, bottom: grip.bottom, top: grip.top }, footprint: panel.footprint, bottom: panel.bottom, top: panel.top };
+}
+
+/** How far apart the shelves of a wardrobe's cut end are, about, mm. */
+const END_SHELVES = 350;
+
+/**
+ * A wardrobe with an end cut: a wardrobe in what is left of its straight front, and a unit at each cut end. An angled one has
+ * shelves with folded clothes behind a leaf on the cut, hinged on the straight front's side; a rounded one is open, its shelves as
+ * round as its outline.
+ */
+function cutWardrobe(item: ResolvedFurniture, floor: number, H: number, over?: (point: Point) => number): { body: Part[]; doors: FurnitureDoor[] } {
+  const layout = cutEndsLayout(item.outline!, item.cutEnds!);
+  const frame = new LocalFrame(layout.footprint, layout.width, layout.depth, floor);
+  const { front: { a0, a1 } } = layout.geometry;
+  const straight = a1 - a0 > 1 ? wardrobe(partOf(frame, a0, 0, a1 - a0, layout.depth), H, over) : { body: [], doors: [] };
+  const ends = layout.units.map((unit, index) => unit.shape === "ANGLED" ? angledWardrobeEnd(frame, unit, H, index, over) : roundedWardrobeEnd(frame, unit, H));
+  return { body: [...straight.body, ...ends.flatMap((end) => end.body)], doors: [...straight.doors, ...ends.flatMap((end) => end.doors)] };
+}
+
+function angledWardrobeEnd(frame: LocalFrame, unit: CutEndUnit, H: number, seed: number, over?: (point: Point) => number): { body: Part[]; doors: FurnitureDoor[] } {
+  const b = WARDROBE_BOARD, z0 = WARDROBE_PLINTH;
+  const atEnd = unit.at === "END";
+  const carcass = unit.behind(WARDROBE_LEAF + 2);
+  // The panel on its end is as deep as the leaf's back leaves it there; the one it shares with the straight part stands on that side.
+  const [outer, inner] = atEnd ? [unit.a1, unit.a0] : [unit.a0, unit.a1];
+  const deep = Math.max(...carcass.filter(({ a }) => Math.abs(a - outer) < 1).map(({ d }) => d));
+  const [p0, p1] = atEnd ? [outer - b, outer] : [outer, outer + b];
+  const [q0, q1] = atEnd ? [inner, inner + b] : [inner - b, inner];
+  const [s0, s1] = atEnd ? [q1, p0] : [p1, q0];
+  const shelf = halfOf(halfOf(unit.behind(WARDROBE_LEAF + 22), -1, 0, -s0), 1, 0, s1);
+  const turned = new LocalFrame(unit.front.footprint, unit.front.width, unit.front.depth, frame.floor);
+  const heightAt = (f: LocalFrame, points: ReadonlyArray<readonly [number, number]>): number => over ? Math.min(H, ...points.map(([a, d]) => over(f.at(a, d)))) : H;
+  const high = heightAt(frame, [[s0, 0], [s1, 0], [s0, deep], [s1, deep]]);
+  const body: Part[] = [
+    frame.polygon("dark", unit.behind(60, 20), 0, z0),
+    frame.polygon("lacquer", carcass, z0, z0 + b),
+    frame.polygon("lacquer", carcass, H - b, H),
+    frame.box("lacquer", p0, 0, p1, deep, z0 + b, H - b),
+    frame.box("lacquer", q0, 0, q1, frame.depth - WARDROBE_LEAF - 2, z0 + b, H - b),
+    frame.box("lacquer", s0, 0, s1, 12, z0 + b, H - b)
+  ];
+  const count = Math.max(1, Math.floor((high - b - z0) / END_SHELVES) - 1);
+  const pitch = (high - 2 * b - z0) / (count + 1);
+  for (let k = 0; k <= count; k += 1) {
+    const z = z0 + b + pitch * k;
+    if (k > 0) body.push(frame.polygon("lacquer", shelf, z, z + b));
+    const material: Material = (["linen", "soft", "wood", "linen"] as const)[Math.floor(hash(seed + 11, k, 3) * 4)]!;
+    if (s1 - s0 > 90) body.push(frame.box(material, s0 + 20, 40, s1 - 20, Math.min(deep - 30, 340), z + (k > 0 ? b : 0), z + (k > 0 ? b : 0) + 80 + 100 * hash(seed + 11, k, 7)));
+  }
+  // The leaf keeps clear of the one beside it, whose back it would run into at the turn.
+  const wide = unit.front.width;
+  const leaf = atEnd ? { a0: 8, a1: wide, hinge: "a0" as const } : { a0: 0, a1: wide - 8, hinge: "a1" as const };
+  return { body, doors: [wardrobeLeaf(turned, leaf, z0, H - 4, (a, depths) => heightAt(turned, depths.map((d) => [a, d] as const)))] };
+}
+
+function roundedWardrobeEnd(frame: LocalFrame, unit: CutEndUnit, H: number): { body: Part[]; doors: FurnitureDoor[] } {
+  return { body: openEnd(frame, unit, WARDROBE_PLINTH, H, END_SHELVES, 0), doors: [] };
+}
+
+/** A rounded end's open shelves: a plinth, a board against the piece beside it and one at its back, and round shelves with a few things on them. */
+function openEnd(frame: LocalFrame, unit: CutEndUnit, z0: number, H: number, apart: number, back: number): Part[] {
+  const b = WARDROBE_BOARD;
+  const atEnd = unit.at === "END";
+  const outline = unit.behind(back);
+  const [q0, q1] = atEnd ? [unit.a0, unit.a0 + b] : [unit.a1 - b, unit.a1];
+  const [s0, s1] = atEnd ? [q1, unit.a1 - back] : [unit.a0 + back, q0];
+  const shelf = halfOf(halfOf(unit.behind(back + 4), -1, 0, -s0), 1, 0, s1);
+  const parts: Part[] = [
+    frame.polygon("dark", unit.behind(PLINTH_RECESS, 20), 0, z0),
+    frame.polygon("lacquer", outline, z0, z0 + b),
+    frame.polygon("lacquer", outline, H - b, H),
+    frame.box("lacquer", q0, 0, q1, frame.depth - Math.max(back, 2), z0 + b, H - b),
+    frame.box("lacquer", s0, 0, s1, 12, z0 + b, H - b)
+  ];
+  const count = Math.max(1, Math.round((H - z0 - b) / apart) - 1);
+  const pitch = (H - 2 * b - z0) / (count + 1);
+  const wide = s1 - s0, deep = frame.depth - unit.size;
+  for (let k = 0; k <= count; k += 1) {
+    const z = z0 + b + pitch * k;
+    const on = z + (k > 0 ? b : 0);
+    if (k > 0) parts.push(frame.polygon("lacquer", shelf, z, z + b));
+    const middle = { a: atEnd ? s0 + wide * 0.45 : s1 - wide * 0.45, d: 12 + deep * 0.55 };
+    const r = Math.min(wide, deep) * 0.24;
+    if (r < 25) continue;
+    if (k % 2 === 1) {
+      // A vase or a jar.
+      const tall = Math.min(pitch * 0.55, r * 2.6);
+      parts.push(frame.ellipse("sanitary", middle.a, middle.d, r * 0.7, r * 0.7, on, on + tall, { shape: "round", taper: 0.72 }, 24));
+    } else {
+      // Books standing in a row against the board beside them.
+      let a = atEnd ? s0 + 6 : s1 - 6;
+      for (let j = 0; j < 5; j += 1) {
+        const thick = Math.min(wide * 0.13, 22 + 16 * hash(k, j, 1));
+        const material: Material = (["linen", "soft", "wood", "dark"] as const)[Math.floor(hash(k, j, 2) * 4)]!;
+        const [b0, b1] = atEnd ? [a, a + thick] : [a - thick, a];
+        parts.push(frame.box(material, b0, 30, b1, Math.min(30 + 150 + 40 * hash(k, j, 3), deep), on, on + Math.min(pitch - 40, 190 + 60 * hash(k, j, 4))));
+        a += (atEnd ? 1 : -1) * (thick + 2);
+      }
+    }
+  }
+  return parts;
 }
 
 function fridge(frame: LocalFrame, H: number): Part[] {
@@ -681,6 +865,56 @@ function cabinet(item: ResolvedFurniture, frame: LocalFrame, H: number): Part[] 
     ...holed(frame, "stone", { a0: 0, d0: 0, a1: W, d1: D }, H - WORKTOP, H, bowls),
     ...fronts(frame, 2, W - 2, D - 20, PLINTH, H - WORKTOP, Math.max(1, Math.round(W / 600)), "top")
   ];
+}
+
+/**
+ * A cabinet with an end cut: its worktop, its carcass and its plinth follow the cut. An angled end has a door on the cut; a rounded
+ * one open shelves under the worktop.
+ */
+function cutCabinet(item: ResolvedFurniture, floor: number, H: number): Part[] {
+  const layout = cutEndsLayout(item.outline!, item.cutEnds!);
+  const frame = new LocalFrame(layout.footprint, layout.width, layout.depth, floor);
+  const { front: { a0, a1 } } = layout.geometry;
+  const top = H - WORKTOP;
+  const open = layout.units.filter((unit) => unit.shape === "ROUNDED");
+  const angled = layout.units.filter((unit) => unit.shape === "ANGLED");
+  const closed = (points: LocalPoint[]): LocalPoint[] => open.reduce((left, unit) => unit.at === "END" ? halfOf(left, 1, 0, unit.a0) : halfOf(left, -1, 0, -unit.a1), points);
+  const bowls = bowlsIn(item, false);
+  const slabs = (material: Material, points: LocalPoint[], z0: number, z1: number): Part[] => roundHoles(points, bowls).map((piece) => frame.polygon(material, piece, z0, z1));
+  const length = a1 - a0;
+  return [
+    frame.polygon("dark", closed(layout.behind(PLINTH_RECESS)), 0, PLINTH),
+    ...slabs("lacquer", closed(layout.behind(20, 2)), PLINTH, top),
+    ...slabs("stone", layout.behind(0), top, H),
+    ...(length > 1 ? fronts(frame, Math.max(2, a0), Math.min(layout.width - 2, a1), layout.depth - 20, PLINTH, top, Math.max(1, Math.round(length / 600)), "top") : []),
+    ...angled.flatMap((unit) => {
+      const { footprint, width, depth } = unit.front;
+      const turned = new LocalFrame(footprint, width, depth, floor);
+      // A seam where its door meets the straight front's, at the turn.
+      const turn = unit.to.a + (unit.at === "END" ? -1 : 1) * 20 * Math.tan(Math.PI / 8);
+      return [
+        ...fronts(turned, 0, width, depth - 20, PLINTH, top, 1, "top"),
+        ...(length > 1 ? [frame.box("dark", turn - 2, layout.depth - 23, turn + 2, layout.depth - 18, PLINTH + 10, top - 10)] : [])
+      ];
+    }),
+    ...open.flatMap((unit) => openEnd(frame, unit, PLINTH, top, 330, 20))
+  ];
+}
+
+/** A convex slab with holes let through it, side by side along it: the strips between the holes, and what is left behind and in front of each. */
+function roundHoles(points: readonly LocalPoint[], holes: readonly LocalBox[]): LocalPoint[][] {
+  const pieces: LocalPoint[][] = [];
+  const strip = (a0: number, a1: number): LocalPoint[] => halfOf(halfOf(points, -1, 0, -a0), 1, 0, a1);
+  let from = Math.min(...points.map(({ a }) => a));
+  const to = Math.max(...points.map(({ a }) => a));
+  for (const hole of holes) {
+    if (hole.a0 > from) pieces.push(strip(from, hole.a0));
+    const over = strip(Math.max(from, hole.a0), Math.min(to, hole.a1));
+    pieces.push(halfOf(over, 0, 1, hole.d0), halfOf(over, 0, -1, -hole.d1));
+    from = Math.max(from, hole.a1);
+  }
+  if (from < to) pieces.push(strip(from, to));
+  return pieces.filter((piece) => piece.length >= 3);
 }
 
 /** The bowls of the sinks set into a CABINET or ISLAND, in its frame, or in that frame turned half round. */
@@ -2008,18 +2242,22 @@ export function furnitureParts(item: ResolvedFurniture, floor: number, ceiling =
     }
     case "COT": return main(cot(item, floor, H));
     case "SOFA": {
-      const mirrored = item.wing?.at === "START";
-      const parts = sofa(item, LocalFrame.of(item, floor, mirrored), H);
-      return { main: parts.main, attached: attached.map(() => parts.wing) };
+      const { main: seats, wings } = sofa(item, floor, H);
+      return { main: seats, attached: wings };
     }
     case "ARMCHAIR": return main(armchair(frame, H));
     case "TABLE": return main(item.flowers ? [...table(item, frame, H), ...vaseOfFlowers(frame, H)] : table(item, frame, H));
     case "DESK": {
-      if (item.deskType) return main(vanityDesk(frame, H));
+      if (item.deskType) {
+        const { outline, chair } = deskGeometry(item.width, item.depth, item.desktop);
+        // A curved one's drawers and legs stand as far back as the middle of its front.
+        return main(item.desktop ? [frame.polygon("wood", outline, H - 22, H), ...vanityDesk(partOf(frame, 0, 0, item.width, chair.at.d), H).slice(1)] : vanityDesk(frame, H));
+      }
       const seed = Math.round(item.width + 3 * item.depth + 7 * item.offset);
-      return main([...desk(frame, H), ...deskThings(frame, H, seed, (point) => Math.min(ceiling, over?.(point) ?? Infinity))]);
+      const [body, spread] = item.desktop ? [shapedDesk(item, floor, H), deskSpread(item, floor)] : [desk(frame, H), frame];
+      return main([...body, ...deskThings(spread, H, seed, (point) => Math.min(ceiling, over?.(point) ?? Infinity))]);
     }
-    case "CABINET": return main(item.unitCorner ? cornerUnit(item, floor, H) : cabinet(item, frame, H));
+    case "CABINET": return main(item.unitCorner ? cornerUnit(item, floor, H) : item.cutEnds ? cutCabinet(item, floor, H) : cabinet(item, frame, H));
     case "WALL_CABINET": return main(wallCabinet(frame, Math.min(H, ceiling)));
     case "HOOD": return main(hood(frame, Math.min(H, ceiling), Number.isFinite(ceiling) ? ceiling : H));
     case "SINK": return main(item.unitCorner ? cornerUnit(item, floor, H) : item.corner ? wallCornerBasin(item, floor, H) : sink(used, H, item.setInto !== undefined));
@@ -2028,7 +2266,7 @@ export function furnitureParts(item: ResolvedFurniture, floor: number, ceiling =
     case "ISLAND": return main(island(item, frame, H));
     case "FRIDGE": return main(fridge(frame, H));
     case "WARDROBE": {
-      const { body, doors } = wardrobe(frame, H, over);
+      const { body, doors } = item.cutEnds ? cutWardrobe(item, floor, H, over) : wardrobe(frame, H, over);
       return { main: body, attached: attached.map(() => []), doors };
     }
     case "HOOKS": return main(hooks(frame, H));

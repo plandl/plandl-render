@@ -9,7 +9,7 @@ import { houseplantParts } from "./houseplants.js";
 import { entryMatParts } from "./entry-mat.js";
 import { loungerParts } from "./lounger.js";
 import { bathroomParts } from "./bathroom.js";
-import { applianceParts, cabinetParts, cornerCabinet } from "./casework.js";
+import { applianceParts, cabinetParts, cornerCabinet, cutCabinetParts } from "./casework.js";
 import { accessories, fixtureTrim, mediaParts, mirrorParts } from "./fittings.js";
 import { rounded } from "./frame.js";
 import { bedding, bedside, cotParts, officeChair, seating, stool } from "./upholstery.js";
@@ -152,6 +152,7 @@ export function furnitureParts(s: StyledSolid, style: StyleName): StyledPart[] {
   if (s.washer) return washerParts(s, style);
   if (s.kitchen) return kitchenParts(s, style);
   if (s.cornerUnit) return cornerCabinet(s, style);
+  if (s.cutEnds && s.fitting === "CABINET") return cutCabinetParts(s, style);
   if (s.bench) return benchParts(s, style);
   if (s.wardrobe) return wardrobeParts(s, style);
   if (s.lounger) return loungerParts(s, style);
