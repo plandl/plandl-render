@@ -131,15 +131,30 @@ function shapedSofa(width: number, depth: number, shape: "CORNER" | "CHAISE", re
   const inner = width - depth;
   const round = 110;
   const outline = rounded([[0, 0, round], [width, 0, round], [width, reach, round], [inner, reach, 60], [inner, depth, 40], [0, depth, round]], SOFA_BODY);
-  if (shape === "CORNER") {
-    return [
-      outline,
-      ...cushions(arm, back, inner, depth, "x"),
-      rect(inner, back, depth - back, depth - back, LIGHT, 60),
-      ...cushions(inner, depth, width - back, reach - arm, "y")
-    ].join("");
-  }
-  return [outline, ...cushions(arm, back, inner, depth, "x"), rect(inner, back, depth - arm * 0.6, reach - back, LIGHT, 60)].join("");
+  return [outline, ...cushions(arm, back, inner, depth, "x"), ...sofaSide(width, depth, shape, reach)].join("");
+}
+
+/** The cushions of a sofa's side at x = width. */
+function sofaSide(width: number, depth: number, shape: "CORNER" | "CHAISE", reach: number): string[] {
+  const back = depth * 0.22;
+  const arm = depth * 0.17;
+  const inner = width - depth;
+  if (shape === "CHAISE") return [rect(inner, back, depth - arm * 0.6, reach - back, LIGHT, 60)];
+  return [rect(inner, back, depth - back, depth - back, LIGHT, 60), ...cushions(inner, depth, width - back, reach - arm, "y")];
+}
+
+type SofaSide = NonNullable<ResolvedFurniture["wing"]>;
+
+/** A U-shaped sofa: a side at each end, each as long as its own reach, and the seats between them. */
+function uSofa(width: number, depth: number, start: SofaSide, end: SofaSide): string {
+  const inner = width - depth;
+  const round = 110;
+  return [
+    rounded([[0, 0, round], [width, 0, round], [width, end.reach, round], [inner, end.reach, 60], [inner, depth, 40], [depth, depth, 40], [depth, start.reach, 60], [0, start.reach, round]], SOFA_BODY),
+    ...cushions(depth, depth * 0.22, inner, depth, "x"),
+    mirrored(width, sofaSide(width, depth, start.shape, start.reach).join("")),
+    ...sofaSide(width, depth, end.shape, end.reach)
+  ].join("");
 }
 
 function armchair(width: number, depth: number): string {
@@ -1288,6 +1303,7 @@ function symbol(furniture: ResolvedFurniture, joins: Joins, room: RoomType | und
     case "COT": return cot(width, depth);
     case "SOFA": {
       if (!wing) return sofa(width, depth);
+      if (furniture.otherWing) return uSofa(width, depth, wing, furniture.otherWing);
       const body = shapedSofa(width, depth, wing.shape, wing.reach);
       return wing.at === "END" ? body : mirrored(width, body);
     }
@@ -1350,6 +1366,9 @@ function transform(furniture: ResolvedFurniture, frame: Frame): string {
   return `matrix(${format(along.x)} ${format(-along.y)} ${format(inward.x)} ${format(-inward.y)} ${format(projected.x)} ${format(projected.y)})`;
 }
 
+/** What `data-shape` says of a sofa with a side at an end: CORNER or CHAISE, or for a U-shaped one U and then what its sides are, U CORNER or U CORNER CHAISE. */
+const sofaShape = ({ wing, otherWing }: ResolvedFurniture): string | undefined =>
+  wing && otherWing ? `U ${[...new Set([wing.shape, otherWing.shape])].join(" ")}` : wing?.shape;
 /** What `data-shape` says of a desk that is more than a rectangle. */
 const deskShape = ({ desktop }: ResolvedFurniture): string | undefined => desktop && (desktop.reach !== undefined ? "L" : desktop.at ? "CORNER" : "CURVED");
 
@@ -1358,7 +1377,7 @@ const cutShape = ({ cutEnds }: ResolvedFurniture): string | undefined => cutEnds
 
 /** A piece's symbol. `plan` holds the units beside it, which its worktop runs on into, and its room, whose sinks are basins in a bathroom. */
 export function renderFurniture(furniture: ResolvedFurniture, frame: Frame, plan: Pick<ResolvedPlan, "furniture" | "rooms" | "partitions">): string {
-  const shaped = furniture.wing?.shape ?? furniture.enclosure?.shape ?? furniture.corner?.shape ?? furniture.shape ?? furniture.fireplace?.type ?? (furniture.unitCorner && "CORNER") ?? cutShape(furniture) ?? deskShape(furniture);
+  const shaped = sofaShape(furniture) ?? furniture.enclosure?.shape ?? furniture.corner?.shape ?? furniture.shape ?? furniture.fireplace?.type ?? (furniture.unitCorner && "CORNER") ?? cutShape(furniture) ?? deskShape(furniture);
   const shape = shaped ? ` data-shape="${shaped}"` : furniture.tall ? ' data-shape="TALL"' : "";
   const type = furniture.plantType ?? furniture.toiletType ?? furniture.bidetType ?? furniture.tableType ?? furniture.deskType;
   const kind = type ? ` data-type="${type}"` : "";

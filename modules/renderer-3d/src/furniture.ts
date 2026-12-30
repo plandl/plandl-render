@@ -269,12 +269,24 @@ function seating(frame: LocalFrame, a0: number, a1: number, H: number, arms: { s
   return parts;
 }
 
-function sofa(item: ResolvedFurniture, frame: LocalFrame, H: number): { main: Part[]; wing: Part[] } {
-  const { width: W, depth: D } = frame;
-  if (!item.wing) return { main: seating(frame, 0, W, H, { start: true, end: true }, W > 2200 ? 3 : 2), wing: [] };
+/** A sofa's own seats, and the parts of each side it has at an end, the START's first. */
+function sofa(item: ResolvedFurniture, floor: number, H: number): { main: Part[]; wings: Part[][] } {
+  const { width: W, depth: D, wing, otherWing } = item;
+  if (!wing) return { main: seating(LocalFrame.of(item, floor), 0, W, H, { start: true, end: true }, W > 2200 ? 3 : 2), wings: [] };
+  const side = (at: SofaSide): Part[] => sofaSide(at, LocalFrame.of(item, floor, at.at === "START"), H);
+  if (otherWing) {
+    return { main: seating(LocalFrame.of(item, floor), D, W - D, H, { start: false, end: false }, Math.max(1, Math.round((W - 2 * D) / 700))), wings: [side(wing), side(otherWing)] };
+  }
   // Drawn with the deeper end at END: the main seat runs up to the wing, which carries on round the corner.
-  const main = seating(frame, 0, W - D, H, { start: true, end: false }, Math.max(1, Math.round((W - D) / 700)));
-  const reach = item.wing.reach;
+  const main = seating(LocalFrame.of(item, floor, wing.at === "START"), 0, W - D, H, { start: true, end: false }, Math.max(1, Math.round((W - D) / 700)));
+  return { main, wings: [side(wing)] };
+}
+
+type SofaSide = NonNullable<ResolvedFurniture["wing"]>;
+
+/** A corner or a chaise, in a frame whose END it stands at. */
+function sofaSide({ shape, reach }: SofaSide, frame: LocalFrame, H: number): Part[] {
+  const { width: W, depth: D } = frame;
   const back = Math.min(220, D * 0.24);
   const arm = Math.min(200, D * 0.2);
   const wing: Part[] = [
@@ -282,7 +294,7 @@ function sofa(item: ResolvedFurniture, frame: LocalFrame, H: number): { main: Pa
     frame.box("soft", W - D, 0, W, reach, 70, SEAT - 120, rounded(40)),
     frame.box("soft", W - D, 0, W, back, 70, H, rounded(70))
   ];
-  if (item.wing.shape === "CORNER") {
+  if (shape === "CORNER") {
     wing.push(frame.box("soft", W - back, 0, W, reach, 70, H, rounded(70)));
     wing.push(frame.box("soft", W - D, reach - arm, W, reach, 70, ARM, rounded(70)));
     const length = reach - arm - back;
@@ -301,7 +313,7 @@ function sofa(item: ResolvedFurniture, frame: LocalFrame, H: number): { main: Pa
     wing.push(frame.box("soft", W - D + 6, back - 10, W - low + 10, reach - 8, SEAT - 130, SEAT, rounded(55)));
     wing.push(frame.box("soft", W - D + 10, back - 110, W - low - 10, back + 20, SEAT - 10, H - 50, rounded(75)));
   }
-  return { main, wing };
+  return wing;
 }
 
 function armchair(frame: LocalFrame, H: number): Part[] {
@@ -2230,9 +2242,8 @@ export function furnitureParts(item: ResolvedFurniture, floor: number, ceiling =
     }
     case "COT": return main(cot(item, floor, H));
     case "SOFA": {
-      const mirrored = item.wing?.at === "START";
-      const parts = sofa(item, LocalFrame.of(item, floor, mirrored), H);
-      return { main: parts.main, attached: attached.map(() => parts.wing) };
+      const { main: seats, wings } = sofa(item, floor, H);
+      return { main: seats, attached: wings };
     }
     case "ARMCHAIR": return main(armchair(frame, H));
     case "TABLE": return main(item.flowers ? [...table(item, frame, H), ...vaseOfFlowers(frame, H)] : table(item, frame, H));
