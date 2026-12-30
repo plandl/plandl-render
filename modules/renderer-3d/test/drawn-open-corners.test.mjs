@@ -47,6 +47,7 @@ test("a post stays where a wall is not open up to it, on a bearing line, at a co
 });
 
 test("the drawing leaves the corner white", () => {
-  const dark = (resolved) => [...renderSvg(resolved, { storey: "Upper" }).matchAll(/<polygon [^>]*fill="#2d3748"[^>]*>/g)].length;
-  assert.equal(dark(plan({ right: 2800 })) - dark(plan()), 1);
+  // Walls and the corners between them: outside ones darker than those inside.
+  const filled = (resolved) => [...renderSvg(resolved, { storey: "Upper" }).matchAll(/<polygon [^>]*fill="#(?:2d3748|4a5568)"[^>]*>/g)].length;
+  assert.equal(filled(plan({ right: 2800 })) - filled(plan()), 1);
 });
