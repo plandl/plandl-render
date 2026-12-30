@@ -1,5 +1,5 @@
-import type { BushType, FurnitureFace, Point, PottedPlantType, ResolvedFurniture, ResolvedPartition, ResolvedPlan, RoomType, TableShape, TreeType } from "@plandl/core";
-import { cornerFireplace, edgeWithoutPartitions, HEARTH_DEPTH, HEARTH_SIDE, bathGeometry, benchTierLayout, bidetFrame, bidetGeometry, cooktopGlass, cooktopZones, islandStools, sinkBowl, NIGHTSTAND_DEPTH, NIGHTSTAND_WIDTH, POOL_STEP, POOL_STEPS, SQUAT_TOILET, STOOL_SIZE, TREE_TRUNK, showerGeometry, tableChairs, tableGeometry, treeType, vanityMirror, pottedPlantType, tableFlowers } from "@plandl/core/geometry";
+import type { BushType, FurnitureEnd, FurnitureFace, Point, PottedPlantType, ResolvedFurniture, ResolvedPartition, ResolvedPlan, RoomType, TableShape, TreeType } from "@plandl/core";
+import { cornerFireplace, cornerSink, edgeWithoutPartitions, HEARTH_DEPTH, HEARTH_SIDE, bathGeometry, benchTierLayout, bidetFrame, bidetGeometry, cooktopGlass, cooktopZones, islandStools, sinkBowl, NIGHTSTAND_DEPTH, NIGHTSTAND_WIDTH, POOL_STEP, POOL_STEPS, SQUAT_TOILET, STOOL_SIZE, TREE_TRUNK, showerGeometry, tableChairs, tableGeometry, treeType, vanityMirror, pottedPlantType, tableFlowers } from "@plandl/core/geometry";
 import { project } from "./frame.js";
 import type { Frame } from "./frame.js";
 
@@ -328,6 +328,9 @@ type Joins = Readonly<Record<"BACK" | "FRONT" | "START" | "END", ReadonlyArray<r
 /** Units under one worktop, drawn as one counter where they touch: no line between them but their doors. */
 const COUNTER: readonly ResolvedFurniture["type"][] = ["CABINET", "SINK", "COOKTOP", "OVEN", "DISHWASHER", "WASHER"];
 
+/** A unit's own shape: a corner sink's front is cut across the square it stands in. */
+const unitOutline = (item: ResolvedFurniture): readonly Point[] => item.sinkCorner ? item.outline! : item.footprint;
+
 /** The stretches of a piece's sides that other units of its worktop stand against. A turned unit joins ones turned with it. */
 function counterJoins(item: ResolvedFurniture, furniture: readonly ResolvedFurniture[]): Joins {
   const sides: Record<"BACK" | "FRONT" | "START" | "END", Array<readonly [number, number]>> = { BACK: [], FRONT: [], START: [], END: [] };
@@ -338,45 +341,55 @@ function counterJoins(item: ResolvedFurniture, furniture: readonly ResolvedFurni
   const along = { x: (end.x - origin.x) / item.width, y: (end.y - origin.y) / item.width };
   const inward = { x: (last.x - origin.x) / item.depth, y: (last.y - origin.y) / item.depth };
   const near = (a: number, b: number): boolean => Math.abs(a - b) <= 1;
+  const local = (points: readonly Point[]): Array<{ a: number; d: number }> => points.map(({ x, y }) => ({
+    a: (x - origin.x) * along.x + (y - origin.y) * along.y,
+    d: (x - origin.x) * inward.x + (y - origin.y) * inward.y
+  }));
+  // How far a side reaches at `at` along one axis: a corner sink's ends are shorter than the square it stands in.
+  const side = (outline: ReadonlyArray<{ a: number; d: number }>, axis: "a" | "d", at: number): readonly [number, number] => {
+    const across = outline.filter((point) => near(point[axis], at)).map((point) => point[axis === "a" ? "d" : "a"]);
+    return [Math.min(...across), Math.max(...across)];
+  };
+  const shared = (one: readonly [number, number], two: readonly [number, number]): readonly [number, number] => [Math.max(one[0], two[0]), Math.min(one[1], two[1])];
+  const own = local(unitOutline(item));
   for (const other of furniture) {
     if (other === item || other.setInto || !COUNTER.includes(other.type)) continue;
-    const local = other.footprint.map(({ x, y }) => ({
-      a: (x - origin.x) * along.x + (y - origin.y) * along.y,
-      d: (x - origin.x) * inward.x + (y - origin.y) * inward.y
-    }));
-    const [as, ds] = [local.map(({ a }) => a), local.map(({ d }) => d)];
+    const square = local(other.footprint);
+    const [as, ds] = [square.map(({ a }) => a), square.map(({ d }) => d)];
     const [a0, a1, d0, d1] = [Math.min(...as), Math.max(...as), Math.min(...ds), Math.max(...ds)];
-    if (!local.every(({ a, d }) => (near(a, a0) || near(a, a1)) && (near(d, d0) || near(d, d1)))) continue;
-    const across = [Math.max(0, d0), Math.min(item.depth, d1)] as const;
-    const wide = [Math.max(0, a0), Math.min(item.width, a1)] as const;
-    if (across[1] - across[0] > 1) {
-      for (const [end, touches] of [["START", near(a1, 0)], ["END", near(a0, item.width)]] as const) {
-        if (!touches) continue;
-        joins[end].push(across);
-        if (near(d1, item.depth)) flush.push(end);
-      }
+    if (!square.every(({ a, d }) => (near(a, a0) || near(a, a1)) && (near(d, d0) || near(d, d1)))) continue;
+    const outline = local(unitOutline(other));
+    for (const [end, touches, at, to] of [["START", near(a1, 0), a1, 0], ["END", near(a0, item.width), a0, item.width]] as const) {
+      if (!touches) continue;
+      const across = shared(side(own, "a", to), side(outline, "a", at));
+      if (across[1] - across[0] <= 1) continue;
+      joins[end].push(across);
+      if (near(d1, item.depth) && !item.sinkCorner && !other.sinkCorner) flush.push(end);
     }
-    if (wide[1] - wide[0] > 1) {
-      if (near(d1, 0)) joins.BACK.push(wide);
-      if (near(d0, item.depth)) joins.FRONT.push(wide);
+    for (const [face, touches, at, to] of [["BACK", near(d1, 0), d1, 0], ["FRONT", near(d0, item.depth), d0, item.depth]] as const) {
+      if (!touches) continue;
+      const wide = shared(side(own, "d", to), side(outline, "d", at));
+      if (wide[1] - wide[0] > 1) joins[face].push(wide);
     }
   }
   return joins;
 }
 
+/** What is left of a side, from 0 to `length`, between the stretches where other units stand against it. */
+function open(length: number, taken: ReadonlyArray<readonly [number, number]>): Array<[number, number]> {
+  const free: Array<[number, number]> = [];
+  let at = 0;
+  for (const [low, high] of [...taken].sort((a, b) => a[0] - b[0])) {
+    if (low - at > 1) free.push([at, low]);
+    at = Math.max(at, high);
+  }
+  if (length - at > 1) free.push([at, length]);
+  return free;
+}
+
 /** A unit's top: its fill, and its outline but where the worktop runs on into the next unit. */
 function worktop(width: number, depth: number, joins: Joins): string {
   if ([joins.BACK, joins.FRONT, joins.START, joins.END].every((side) => side.length === 0)) return rect(0, 0, width, depth);
-  const open = (length: number, taken: ReadonlyArray<readonly [number, number]>): Array<[number, number]> => {
-    const free: Array<[number, number]> = [];
-    let at = 0;
-    for (const [low, high] of [...taken].sort((a, b) => a[0] - b[0])) {
-      if (low - at > 1) free.push([at, low]);
-      at = Math.max(at, high);
-    }
-    if (length - at > 1) free.push([at, length]);
-    return free;
-  };
   const edges = [
     ...open(width, joins.BACK).map(([from, to]) => line(from, 0, to, 0, EDGE)),
     ...open(width, joins.FRONT).map(([from, to]) => line(from, depth, to, depth, EDGE)),
@@ -542,6 +555,38 @@ function kitchenSink(width: number, depth: number): string {
     ellipse(middle, (bowl.d0 + bowl.d1) / 2 + depth * 0.05, 26, 26),
     tap(middle, depth * 0.15, bowl.d0 + depth * 0.14)
   ].join("");
+}
+
+/**
+ * A SINK across a corner: its worktop, cut across at the front and running on into the units on both walls, the bowl
+ * turned to the front and the tap in the corner behind it.
+ */
+function kitchenCornerSink(width: number, depth: number, at: FurnitureEnd, joins: Joins): string {
+  const { outline, front: [p, q], bowl: [near, , far, back], tap: foot, mirrored: turned } = cornerSink(width, depth, at);
+  // Drawn with its corner at a = 0, whichever end of its wall that is.
+  const [end, side] = turned ? [joins.START, joins.FRONT.map(([from, to]) => [width - to, width - from] as const)] : [joins.END, joins.FRONT];
+  const edges = [
+    line(0, 0, width, 0, EDGE),
+    line(0, 0, 0, depth, EDGE),
+    line(p.a, p.d, q.a, q.d, EDGE),
+    ...open(p.d, end).map(([from, to]) => line(width, from, width, to, EDGE)),
+    ...open(q.a, side).map(([from, to]) => line(from, depth, to, depth, EDGE))
+  ];
+  // The bowl and the tap in the bowl's own frame, from its back, as in a sink along a wall.
+  const wide = Math.hypot(far.a - back.a, far.d - back.d);
+  const deep = Math.hypot(near.a - back.a, near.d - back.d);
+  const behind = Math.hypot(foot.a - (far.a + back.a) / 2, foot.d - (far.d + back.d) / 2);
+  const axes = [(far.a - back.a) / wide, (far.d - back.d) / wide, (near.a - back.a) / deep, (near.d - back.d) / deep].map((value) => value.toFixed(5));
+  const body = [
+    path(`M ${outline.map(({ a, d }) => `${format(a)} ${format(d)}`).join(" L ")} Z`, 'fill="white" stroke="none"'),
+    ...edges,
+    `<g transform="matrix(${axes.join(" ")} ${format(back.a)} ${format(back.d)})">`,
+    rect(0, 0, wide, deep, FILLED_DETAIL, 60),
+    ellipse(wide / 2, deep * 0.6, 26, 26),
+    tap(wide / 2, -behind, deep * 0.26),
+    "</g>"
+  ].join("");
+  return turned ? mirrored(width, body) : body;
 }
 
 /**
@@ -1129,6 +1174,7 @@ function symbol(furniture: ResolvedFurniture, joins: Joins, room: RoomType | und
       return furniture.flowers ? `${body}${vaseOfFlowers(width, depth)}` : body;
     }
     case "SINK": {
+      if (furniture.sinkCorner) return kitchenCornerSink(width, depth, furniture.sinkCorner, joins);
       const bowl = room === "BATHROOM" || room === "WC" ? basin(width, depth) : kitchenSink(width, depth);
       return furniture.setInto ? facing(furniture, bowl) : worktop(width, depth, joins) + bowl;
     }
@@ -1180,7 +1226,7 @@ function transform(furniture: ResolvedFurniture, frame: Frame): string {
 
 /** A piece's symbol. `plan` holds the units beside it, which its worktop runs on into, and its room, whose sinks are basins in a bathroom. */
 export function renderFurniture(furniture: ResolvedFurniture, frame: Frame, plan: Pick<ResolvedPlan, "furniture" | "rooms" | "partitions">): string {
-  const shaped = furniture.wing?.shape ?? furniture.enclosure?.shape ?? furniture.corner?.shape ?? furniture.shape ?? furniture.fireplace?.type;
+  const shaped = furniture.wing?.shape ?? furniture.enclosure?.shape ?? furniture.corner?.shape ?? furniture.shape ?? furniture.fireplace?.type ?? (furniture.sinkCorner && "CORNER");
   const shape = shaped ? ` data-shape="${shaped}"` : furniture.tall ? ' data-shape="TALL"' : "";
   const type = furniture.plantType ?? furniture.toiletType ?? furniture.bidetType ?? furniture.tableType ?? furniture.deskType;
   const kind = type ? ` data-type="${type}"` : "";

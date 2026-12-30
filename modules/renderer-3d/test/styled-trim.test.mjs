@@ -119,35 +119,37 @@ test("wall runs join the cells of a wall, stop at the walls across them and leav
 });
 
 test("window sills are cut away over worktops level with them", () => {
-  const { plan, model } = example("kitchen-furniture");
-  const tops = model.solids
-    .filter((solid) => solid.kind === "furniture")
-    .flatMap((solid) => solid.parts ?? [])
-    .filter((part) => part.material === "stone")
-    .map((part) => ({ z: part.top, bounds: new Box2().setFromPoints(part.footprint) }));
-  assert.ok(tops.length > 0);
-  for (const style of NAMES) {
-    const trim = interior(plan, model, style, lightingUniforms());
-    const placed = new Matrix4();
-    let sills = 0;
-    for (const mesh of trim.children) {
-      if (!mesh.isInstancedMesh) continue;
-      mesh.geometry.computeBoundingBox();
-      for (let i = 0; i < mesh.count; i += 1) {
-        mesh.getMatrixAt(i, placed);
-        const { min, max } = mesh.geometry.boundingBox.clone().applyMatrix4(placed);
-        min.multiplyScalar(1000);
-        max.multiplyScalar(1000);
-        if (Math.abs(max.z - min.z - 65) < 0.05) sills += 1;
-        for (const { z, bounds } of tops) {
-          if (Math.abs(z - max.z) > 0.05) continue;
-          const overlap = bounds.clone().intersect({ min, max });
-          assert.ok(overlap.max.x - overlap.min.x < 0.05 || overlap.max.y - overlap.min.y < 0.05, `${style}: a sill in the plane of a worktop`);
+  for (const name of ["kitchen-furniture", "corner-sink"]) {
+    const { plan, model } = example(name);
+    const tops = model.solids
+      .filter((solid) => solid.kind === "furniture")
+      .flatMap((solid) => solid.parts ?? [])
+      .filter((part) => part.material === "stone")
+      .map((part) => ({ z: part.top, bounds: new Box2().setFromPoints(part.footprint) }));
+    assert.ok(tops.length > 0);
+    for (const style of NAMES) {
+      const trim = interior(plan, model, style, lightingUniforms());
+      const placed = new Matrix4();
+      let sills = 0;
+      for (const mesh of trim.children) {
+        if (!mesh.isInstancedMesh) continue;
+        mesh.geometry.computeBoundingBox();
+        for (let i = 0; i < mesh.count; i += 1) {
+          mesh.getMatrixAt(i, placed);
+          const { min, max } = mesh.geometry.boundingBox.clone().applyMatrix4(placed);
+          min.multiplyScalar(1000);
+          max.multiplyScalar(1000);
+          if (Math.abs(max.z - min.z - 65) < 0.05) sills += 1;
+          for (const { z, bounds } of tops) {
+            if (Math.abs(z - max.z) > 0.05) continue;
+            const overlap = bounds.clone().intersect({ min, max });
+            assert.ok(overlap.max.x - overlap.min.x < 0.05 || overlap.max.y - overlap.min.y < 0.05, `${name}, ${style}: a sill in the plane of a worktop`);
+          }
         }
       }
+      assert.ok(sills > 0, `${name}, ${style}: sills clear of the worktops stay`);
+      trim.dispose();
     }
-    assert.ok(sills > 0, `${style}: sills clear of the worktops stay`);
-    trim.dispose();
   }
 });
 

@@ -1,5 +1,7 @@
 import { cooktopGlass, cooktopZones, sinkBowl } from "@plandl/core/geometry";
 import type { LocalBox } from "@plandl/core/geometry";
+import { cornerSinkLayout } from "../corner-sink.js";
+import { cornerSinkBase } from "./casework.js";
 import { StyledFrame, distance, rounded } from "./frame.js";
 import type { Furnished, Point, StyledForm, StyledMaterial, StyledPart, StyleName } from "./types.js";
 
@@ -12,10 +14,19 @@ const SINK_PARTS = 7;
 // A set-in sink and a freestanding one have different solid bottoms. Use the worktop (hood underside for a hood) as the
 // common local datum.
 export function kitchenParts(s: Furnished, style: StyleName): StyledPart[] {
+  if (s.cornerSink) {
+    const { front } = cornerSinkLayout(s.footprint);
+    const turned = new StyledFrame(front.footprint, front.width, front.depth, s.top);
+    return [...cornerSinkBase(s, style), ...sink(turned, style, s.top, front.bowl, front.tap.d)];
+  }
   const [a, b, c, d] = s.footprint as [Point, Point, Point, Point];
   const f = new StyledFrame(s.reversed ? [c, d, a, b] : s.footprint, distance(a, b), distance(a, d), s.kitchen === "HOOD" ? s.bottom : s.top);
   if (s.kitchen === "HOOD") return hood(f, style, s.top - s.bottom);
-  if (s.kitchen === "SINK") return sink(f, style, s);
+  if (s.kitchen === "SINK") {
+    const bowl = sinkBowl(f.width, f.depth);
+    // The bowl and the tap come after any doors, pulls and worktop. Inset sinks have no cabinet here.
+    return [...s.parts.slice(0, -SINK_PARTS), ...sink(f, style, s.top, bowl, bowl.d0 * 0.62)];
+  }
   // Keep the actual cabinets and the scene's continuous stone worktop.
   const parts = s.parts.filter(
     (p) => p.top <= s.top && (s.kitchen === "COOKTOP" || p.material === "stone" || p.material === "lacquer" || p.bottom === s.bottom)
@@ -215,9 +226,8 @@ function contour(f: StyledFrame, hole: LocalBox, inset: number, radius: number):
   return points;
 }
 
-function sink(f: StyledFrame, style: StyleName, s: Furnished): StyledPart[] {
-  const { width: w, depth: d } = f;
-  const hole = sinkBowl(w, d);
+/** A bowl in the opening `hole` of a worktop at `top`, and its tap, `y` in from the back of the frame. */
+function sink(f: StyledFrame, style: StyleName, top: number, hole: LocalBox, y: number): StyledPart[] {
   const country = style === "country",
     deco = style === "art-deco";
   const basin = country ? "sanitary" : deco ? "lacquer" : "appliance";
@@ -225,17 +235,15 @@ function sink(f: StyledFrame, style: StyleName, s: Furnished): StyledPart[] {
   const radius = country ? 55 : deco ? 32 : 12,
     wall = country ? 22 : 10;
   const lip = country ? 17 : deco ? 7 : 3;
-  // The bowl and the tap come after any doors, pulls and worktop. Inset sinks have no cabinet here.
-  const parts = s.parts.slice(0, -SINK_PARTS);
+  const parts: StyledPart[] = [];
   const inside = contour(f, hole, wall, radius);
   const rim = (material: StyledMaterial, footprint: Point[], hole: Point[], lo: number, hi: number) =>
-    parts.push({ material, footprint, bottom: s.top + lo, top: s.top + hi, form: { shape: "rim", hole } });
+    parts.push({ material, footprint, bottom: top + lo, top: top + hi, form: { shape: "rim", hole } });
   const { a0, d0, a1, d1 } = hole;
   parts.push(f.box(basin, a0, d0, a1, d1, -200, -180));
   rim(basin, contour(f, hole, 0, 0), inside, -180, 0);
   rim(country ? basin : trim, contour(f, hole, -(country ? 18 : 10), country ? 40 : 14), inside, 0, lip);
-  const x = w / 2,
-    y = d0 * 0.62;
+  const x = (a0 + a1) / 2;
   const disc = (mat: StyledMaterial, x: number, y: number, r: number, lo: number, hi: number, taper = 1) =>
     parts.push(f.ellipse(mat, x, y, r, r, lo, hi, { shape: "round", taper }, 28));
   const drain = (d0 + d1) / 2;
@@ -249,7 +257,7 @@ function sink(f: StyledFrame, style: StyleName, s: Furnished): StyledPart[] {
   const reach = drain - y,
     tap = country ? "copper" : deco ? "metal" : "cast-iron";
   if (country || deco) {
-    const spread = Math.min(w * 0.2, country ? 104 : 145);
+    const spread = Math.min((a1 - a0) * 0.3125, country ? 104 : 145);
     for (const u of [x - spread, x + spread]) {
       disc(tap, u, y, 32, 0, 13, 0.8);
       disc(tap, u, y, 21, 13, 83, 0.76);

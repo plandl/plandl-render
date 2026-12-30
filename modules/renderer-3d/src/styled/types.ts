@@ -109,6 +109,8 @@ export interface StyledSolid extends Omit<Solid, "parts" | "open" | "surfaces" |
   kitchen?: string;
   hob?: boolean;
   reversed?: boolean;
+  /** A sink across a corner, a base unit of its own: its footprint is that unit's outline. */
+  cornerSink?: boolean;
   table?: boolean;
   desk?: boolean;
   bench?: boolean;

@@ -167,6 +167,7 @@ export function siteFeatures(scene: StyledModel, plan: SitePlan): StyledModel {
     if (item?.type === "BENCH" && !item.tiers && square) return { ...s, bench: true };
     if (item?.type === "DESK") return { ...s, desk: true };
     if (item?.type === "WASHER" && square) return { ...s, washer: true };
+    if (item?.sinkCorner && s.parts) return { ...s, kitchen: "SINK", cornerSink: true };
     if (item && square && s.parts && !s.bathFixture && (COOKING.has(item.type) || (item.type === "SINK" && kitchenIds.has(roomKey(item))))) {
       return { ...s, kitchen: item.type, hob: item.hob !== false, reversed: item.setInto?.facing === "BACK" };
     }

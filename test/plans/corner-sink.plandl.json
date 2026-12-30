@@ -1,0 +1,47 @@
+{
+  "version":"1.0",
+  "plan:House":{
+    "note":"Two kitchens with the sink in a corner: at the start of its wall, and at the end of it with one side longer than the other.",
+    "grid":{"lines_x":[3600,5000,8600],"lines_y":[3600]},
+    "room:Left":{
+      "type":"kitchen",
+      "x":[0,1],
+      "y":[0,1],
+      "window:1":{"wall":"top","offset":400,"width":1000},
+      "window:2":{"wall":"bottom","offset":1200,"width":1200},
+      "sink":{"wall":"top","offset":0,"width":900,"corner":"start"},
+      "dishwasher":{"wall":"top","offset":900,"width":600},
+      "cabinet:1":{"wall":"top","offset":1500,"width":2000},
+      "cooktop":{"wall":"top","offset":2100,"width":600},
+      "hood":{"wall":"top","offset":2100,"width":600},
+      "wall_cabinet:1":{"wall":"top","offset":1500,"width":600},
+      "wall_cabinet:2":{"wall":"top","offset":2700,"width":800},
+      "cabinet:2":{"wall":"left","offset":1300,"width":1300},
+      "wall_cabinet:3":{"wall":"left","offset":1300,"width":1850},
+      "fridge":{"wall":"left","offset":600,"width":700}
+    },
+    "room:Hall":{
+      "type":"circulation",
+      "x":[1,2],
+      "y":[0,1],
+      "window":{"wall":"top","offset":300,"width":800}
+    },
+    "room:Right":{
+      "type":"kitchen",
+      "x":[2,3],
+      "y":[0,1],
+      "window":{"wall":"right","offset":1400,"width":1000},
+      "sink":{"wall":"top","offset":2550,"width":950,"depth":850,"corner":"end"},
+      "cabinet:1":{"wall":"top","offset":0,"width":2550},
+      "cooktop":{"wall":"top","offset":900,"width":600},
+      "hood":{"wall":"top","offset":900,"width":600},
+      "wall_cabinet:1":{"wall":"top","offset":0,"width":900},
+      "wall_cabinet:2":{"wall":"top","offset":1500,"width":2000},
+      "cabinet:2":{"wall":"right","offset":1350,"width":1300},
+      "fridge":{"wall":"right","offset":650,"width":700}
+    },
+    "door:outside-Hall":{"between":["outside","Hall"],"side":"bottom","width":900,"at":"center"},
+    "door:Hall-Left":{"between":["Hall","Left"],"width":800,"at":"start"},
+    "door:Hall-Right":{"between":["Hall","Right"],"width":800,"at":"start"}
+  }
+}

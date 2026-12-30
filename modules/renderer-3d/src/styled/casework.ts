@@ -1,5 +1,6 @@
 // Draws kitchen cupboards, islands, fridges and dishwashers in each style: carcasses with shelves and what stands on
 // them, behind fronts that open (furniture-motion.ts).
+import { cornerSinkLayout } from "../corner-sink.js";
 import { StyledFrame, distance, rounded } from "./frame.js";
 import type { CabinetDoor, Furnished, Point, StyledForm, StyledMaterial, StyledPart, StyleName } from "./types.js";
 
@@ -87,6 +88,46 @@ function panel(f: StyledFrame, style: StyleName, { x0, x1, z0, z1, face, left, h
   return parts.map((part) => ({ ...part, cabinetDoor }));
 }
 
+/** What a style's carcasses are made of. */
+const carcass = (style: StyleName): StyledMaterial => (style === "art-deco" ? "wood" : style === "modern" ? "lacquer" : "frame");
+
+/** Pantry jars in a row on the floor of a cupboard, round (x, y). */
+function pantryJars(f: StyledFrame, style: StyleName, x: number, y: number, r: number, base: number, jars: number): StyledPart[] {
+  return Array.from({ length: jars }, (_, j) => {
+    const a = x + (j - (jars - 1) / 2) * r * 2.32,
+      h = 92 + (j % 3) * 20;
+    return [
+      f.ellipse(j % 2 ? "stone" : "lacquer", a, y, r, r, base, base + h, undefined, 16),
+      f.ellipse(style === "art-deco" ? "metal" : "wood", a, y, r + 2, r + 2, base + h, base + h + 12, undefined, 16)
+    ];
+  }).flat();
+}
+
+/** The base unit of a sink across a corner: its plinth and worktop as the scene has them, and one door across its front. */
+export function cornerSinkBase(s: Furnished, style: StyleName): StyledPart[] {
+  const layout = cornerSinkLayout(s.footprint);
+  const { width: w, depth: d } = layout;
+  const f = new StyledFrame(layout.footprint, w, d, s.bottom);
+  const front = new StyledFrame(layout.front.footprint, layout.front.width, layout.front.depth, s.bottom);
+  const material = carcass(style);
+  const top = s.top - s.bottom - 40,
+    bottom = 100;
+  // Its ends are as deep as the units beside it.
+  const [, , end, , farEnd] = layout.behind(22, 2) as { a: number; d: number }[];
+  const middle = front.width / 2,
+    face = front.depth - 1;
+  return [
+    ...s.parts.filter((p) => p.material === "stone" || p.bottom === s.bottom),
+    f.polygon(material, layout.behind(22, 2), bottom, bottom + 17),
+    f.box(material, 2, 1, w - 2, 13, bottom + 17, top),
+    f.box(material, 1, 13, 13, d - 2, bottom + 17, top),
+    f.box(material, w - 19, 13, w - 2, end!.d, bottom + 17, top),
+    f.box(material, 13, d - 19, farEnd!.a, d - 2, bottom + 17, top),
+    ...pantryJars(front, style, middle, face - 170, Math.min(50, front.width / 7.2), bottom + 17, 3),
+    ...panel(front, style, { x0: 2, x1: front.width - 2, z0: bottom + 3, z1: top - 3, face, left: true, hinged: true, high: false })
+  ];
+}
+
 /** A cupboard on the floor or the wall, or an island. */
 export function cabinetParts(s: Furnished, style: StyleName): StyledPart[] {
   const island = s.fitting === "ISLAND",
@@ -102,7 +143,7 @@ export function cabinetParts(s: Furnished, style: StyleName): StyledPart[] {
   // The worktop stays as the scene has it, with its openings for what is let into it, and so does the plinth. An
   // island's carcass already keeps clear of the knees at its stools, so only its fronts are new.
   const parts = s.parts.filter((p) => p.material === "stone" || (!high && p.bottom === s.bottom) || (island && p.material === "lacquer"));
-  const material: StyledMaterial = style === "art-deco" ? "wood" : style === "modern" ? "lacquer" : "frame";
+  const material = carcass(style);
   if (!island) {
     const board = (x0: number, y0: number, x1: number, y1: number, z0: number, z1: number): void => {
       parts.push(f.box(material, x0, y0, x1, y1, z0, z1));
@@ -141,17 +182,8 @@ export function cabinetParts(s: Furnished, style: StyleName): StyledPart[] {
     }
     if (shelf - bottom > 183) {
       // Pantry jars on the floor of it. The shelf under a basin stays clear for the pipes.
-      const jars = bay > 340 ? 3 : 2,
-        r = Math.min(radius * 0.55, (bay - 54) / (jars * 2.4));
-      for (let j = 0; j < jars; j++) {
-        const x = mid + (j - (jars - 1) / 2) * r * 2.32;
-        const base = bottom + 17,
-          h = 92 + (j % 3) * 20;
-        parts.push(
-          f.ellipse(j % 2 ? "stone" : "lacquer", x, y, r, r, base, base + h, undefined, 16),
-          f.ellipse(style === "art-deco" ? "metal" : "wood", x, y, r + 2, r + 2, base + h, base + h + 12, undefined, 16)
-        );
-      }
+      const jars = bay > 340 ? 3 : 2;
+      parts.push(...pantryJars(f, style, mid, y, Math.min(radius * 0.55, (bay - 54) / (jars * 2.4)), bottom + 17, jars));
     }
   }
   return parts;

@@ -168,6 +168,11 @@ export function interior(plan: SitePlan, model: StyledModel, style: StyleName, l
   const tops: Array<{ storey: number; top: number; footprint: Point[] }> = [];
   for (const s of model.solids) {
     if (s.kind !== "furniture") continue;
+    if (s.cornerSink) {
+      // Whole: its pieces meet at a slant, and cut one by one would leave slivers of a sill between them.
+      tops.push({ storey: s.storey, top: s.top, footprint: s.footprint });
+      continue;
+    }
     for (const p of s.parts ?? []) {
       if (p.material === "stone" && p.footprint.length === 4) tops.push({ storey: s.storey, top: p.top, footprint: p.footprint });
     }

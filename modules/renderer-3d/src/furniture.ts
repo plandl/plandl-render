@@ -3,6 +3,7 @@ import type { BushType, Point, ResolvedFurniture, ResolvedPartition } from "@pla
 import { edgeWithoutPartitions, attachedParts, CHAIR_SEAT_HEIGHT, DOUBLE_BED_WIDTH, FURNITURE_HEIGHTS, bathGeometry, benchTierLayout, cooktopGlass, cooktopZones, BIDET, BIDET_BOTTOM, bidetFrame, bidetGeometry, cornerFireplace, facingBox, FOOT_BENCH_HEIGHT, FIREBOX_BOTTOM, FIREBOX_HEIGHT, HEARTH_DEPTH, HEARTH_SIDE, furnitureHeight, islandStools, HOOD_BOTTOM, MIRROR_BOTTOM, MIRROR_TALL_BOTTOM, MIRROR_TALL_TOP, HOOKS_HEM, HOOKS_LINE, NIGHTSTAND_DEPTH, NIGHTSTAND_HEIGHT, NIGHTSTAND_WIDTH, outward, POOL_STEP, POOL_STEP_RISE, POOL_STEPS, POOL_WATER_DROP, showerGeometry, sinkBowl, SLAB_THICKNESS, SQUAT_TOILET, STOOL_SEAT_HEIGHT, STOOL_SIZE, tableChairs, tableGeometry, TREE_FORMS, TREE_TRUNK, treeType, VANITY_DESK, vanityMirror, WALL_CABINET_BOTTOM, PLANTER_BOX_HEIGHT, pottedPlantType, tableFlowers, TABLE_FLOWERS_HEIGHT } from "@plandl/core/geometry";
 import type { LocalBox, LocalPoint } from "@plandl/core/geometry";
 import { type FurnitureDoor, carParts } from "./car.js";
+import { cornerSinkLayout } from "./corner-sink.js";
 import { deskThings, OFFICE_CHAIR_BACK, OFFICE_CHAIR_KNEES, officeChair } from "./desk.js";
 import { hash } from "./mesh.js";
 import type { Form, LoftSection, Material, Part } from "./scene.js";
@@ -794,6 +795,27 @@ function sink(frame: LocalFrame, H: number, setIn: boolean): Part[] {
     ...(setIn ? [] : baseUnit(frame, H, true, hole)),
     ...basin(frame, hole, H, Math.min(180, H - PLINTH - 40), "metal"),
     ...tap(frame, W / 2, D * 0.16, H, D * 0.2)
+  ];
+}
+
+/**
+ * A sink across a corner: a base unit whose plinth, carcass and worktop run on into those of the units on both walls,
+ * with one door across its front, the bowl let into the worktop behind it and the tap in the corner. The bowl and the tap
+ * come last, as in a sink along a wall.
+ */
+function cornerSink(item: ResolvedFurniture, floor: number, H: number): Part[] {
+  const layout = cornerSinkLayout(item.outline!);
+  const frame = new LocalFrame(layout.footprint, layout.width, layout.depth, floor);
+  const { footprint, width, depth, bowl, tap: foot } = layout.front;
+  const turned = new LocalFrame(footprint, width, depth, floor);
+  const top = H - WORKTOP;
+  return [
+    frame.polygon("dark", layout.behind(PLINTH_RECESS), 0, PLINTH),
+    ...layout.roundBowl(20, 2).map((points) => frame.polygon("lacquer", points, PLINTH, top)),
+    ...layout.roundBowl(0).map((points) => frame.polygon("stone", points, top, H)),
+    ...fronts(turned, 0, width, depth - 20, PLINTH, top, 1, "top"),
+    ...basin(turned, bowl, H, Math.min(180, H - PLINTH - 40), "metal"),
+    ...tap(turned, foot.a, foot.d, H, bowl.d0 - foot.d + (bowl.d1 - bowl.d0) * 0.3)
   ];
 }
 
@@ -1941,7 +1963,7 @@ export function furnitureParts(item: ResolvedFurniture, floor: number, ceiling =
     case "CABINET": return main(cabinet(item, frame, H));
     case "WALL_CABINET": return main(wallCabinet(frame, Math.min(H, ceiling)));
     case "HOOD": return main(hood(frame, Math.min(H, ceiling), Number.isFinite(ceiling) ? ceiling : H));
-    case "SINK": return main(sink(used, H, item.setInto !== undefined));
+    case "SINK": return main(item.sinkCorner ? cornerSink(item, floor, H) : sink(used, H, item.setInto !== undefined));
     case "COOKTOP": return main(cooktop(used, H, item.setInto !== undefined));
     case "OVEN": return main(oven(frame, H, item.hob !== false));
     case "ISLAND": return main(island(item, frame, H));
