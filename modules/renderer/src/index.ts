@@ -174,7 +174,16 @@ function mitredJoin(at: Point, ends: Array<{ wall: ResolvedWall; corners: [Point
   return points;
 }
 
-function wallJoins(plan: ResolvedPlan): Point[][] {
+/** Where walls meet: the piece that fills the corner between them, and whether one of them is an outside wall. */
+interface WallJoin {
+  outline: Point[];
+  outer: boolean;
+}
+
+/** Outside walls are darker than the walls inside, and so is a corner that an outside wall comes to. */
+const wallFill = (outer: boolean): string => `fill="${outer ? "#2d3748" : "#4a5568"}" stroke="none"`;
+
+function wallJoins(plan: ResolvedPlan): WallJoin[] {
   const open = openCorners(plan);
   const endpoints = new Map<string, { walls: number; points: Point[]; at: Point; ends: Array<{ wall: ResolvedWall; corners: [Point, Point] }> }>();
   for (const wall of plan.walls) {
@@ -189,19 +198,20 @@ function wallJoins(plan: ResolvedPlan): Point[][] {
       endpoints.set(key, join);
     }
   }
-  const joins: Point[][] = [];
+  const joins: WallJoin[] = [];
   for (const join of endpoints.values()) {
     // Nothing stands in a corner that is open from every side.
     if (join.walls < 2 || open.some(({ at }) => endpointKey(at) === endpointKey(join.at))) continue;
+    const outer = join.ends.some(({ wall }) => wall.type === "OUTER");
     if (join.ends.some(({ wall }) => isDiagonal(wall))) {
-      joins.push(mitredJoin(join.at, join.ends));
+      joins.push({ outline: mitredJoin(join.at, join.ends), outer });
       continue;
     }
     const minX = Math.min(...join.points.map((point) => point.x));
     const maxX = Math.max(...join.points.map((point) => point.x));
     const minY = Math.min(...join.points.map((point) => point.y));
     const maxY = Math.max(...join.points.map((point) => point.y));
-    joins.push([{ x: minX, y: minY }, { x: maxX, y: minY }, { x: maxX, y: maxY }, { x: minX, y: maxY }]);
+    joins.push({ outline: [{ x: minX, y: minY }, { x: maxX, y: minY }, { x: maxX, y: maxY }, { x: minX, y: maxY }], outer });
   }
   return joins;
 }
@@ -1200,7 +1210,7 @@ function storeyLabel(plan: ResolvedPlan, name: string, say: Say): string {
   return storey ? `${storey.label ?? storey.name} · ${say.length(storey.height)} · ${say.area(storey.area)}` : name;
 }
 
-function planPoints(plan: ResolvedPlan, joins: Point[][]): Point[] {
+function planPoints(plan: ResolvedPlan, joins: readonly WallJoin[]): Point[] {
   const grid = plan.grid!;
   return [
     // The whole grid stays in view, even where the plan does not reach its outer lines.
@@ -1210,7 +1220,7 @@ function planPoints(plan: ResolvedPlan, joins: Point[][]): Point[] {
     ...allSpaces(plan).flatMap((room) => room.outline?.polygons.flat() ?? []),
     ...plan.walls.flatMap(wallPoints),
     ...plan.walls.flatMap((wall) => [wall.start, wall.end]),
-    ...joins.flat(),
+    ...joins.flatMap(({ outline }) => outline),
     ...(plan.columns ?? []).flatMap((column) => column.outline),
     ...(plan.shafts ?? []).flatMap((shaft) => shaft.footprint),
     ...(plan.partitions ?? []).flatMap((partition) => partition.footprint),
@@ -1238,7 +1248,7 @@ interface Bounds { minX: number; maxX: number; minY: number; maxY: number }
 interface PlacedDrawing {
   placement: ResolvedPlacement;
   part: ResolvedPlan;
-  joins: Point[][];
+  joins: WallJoin[];
   /** Its name, just above it: the size follows the house's width, as it is read from the whole site. */
   labelAt: Point;
   labelSize: number;
@@ -1385,7 +1395,7 @@ export function renderSvg(plan: ResolvedPlan, options: RenderOptions = {}): stri
 
 function drawPart(
   plan: ResolvedPlan,
-  joins: Point[][],
+  joins: readonly WallJoin[],
   frame: Frame,
   options: RenderOptions,
   planBounds: Bounds,
@@ -1453,7 +1463,7 @@ function drawPart(
     } else if (wall.type === "TERRACE") {
       output.push(line(wall.start, wall.end, frame, TERRACE_EDGE));
     } else {
-      output.push(polygon(wallPoints(wall), frame, `fill="${wall.type === "OUTER" ? "#2d3748" : "#4a5568"}" stroke="none"`));
+      output.push(polygon(wallPoints(wall), frame, wallFill(wall.type === "OUTER")));
     }
   }
   output.push(...terraceEdges(spaces, carports, frame));
@@ -1470,7 +1480,7 @@ function drawPart(
   }
   for (const railing of plan.railings ?? []) output.push(railingSymbol(railing, frame));
   for (const join of joins) {
-    output.push(polygon(join, frame, 'fill="#2d3748" stroke="none"'));
+    output.push(polygon(join.outline, frame, wallFill(join.outer)));
   }
   const corners = openCorners(plan);
   for (const { square } of corners) output.push(polygon(square, frame, 'fill="white" stroke="white" stroke-width="4"'));
@@ -1533,7 +1543,7 @@ function drawPart(
       }
     }
   }
-  // Columns are cut through as the walls are, in the colour of their joins, so one in a wall is part of it.
+  // Columns are cut through as the walls are, in the colour of the outside ones: one in an inner wall shows in it.
   for (const column of plan.columns ?? []) output.push(polygon(column.outline, frame, 'fill="#2d3748" stroke="none"'));
   // Chimneys and vent channels on every storey they rise through: a hatched block over the wall, with its flue.
   for (const shaft of plan.shafts ?? []) output.push(shaftSymbol(shaft, frame));
@@ -1557,7 +1567,7 @@ function drawPart(
   for (const partition of plan.partitions ?? []) if (partition.type === "GLASS") output.push(partitionSymbol(partition, frame));
   if (options.grid) output.push(plan.plot ? plotDimensions(plan.plot, frame, planBounds, gridStyle, say) : gridOverlay(plan, frame, planBounds, gridStyle, say));
 
-  const walls = options.labels === false ? [] : [...plan.walls.filter((wall) => wall.type !== "TERRACE").map(wallPoints), ...joins];
+  const walls = options.labels === false ? [] : [...plan.walls.filter((wall) => wall.type !== "TERRACE").map(wallPoints), ...joins.map(({ outline }) => outline)];
   const obstacles = options.labels === false ? [] : labelObstacles(plan, words);
   const mergedChildren = new Set(spaces.flatMap((room) => room.merge));
   for (const room of spaces) {
