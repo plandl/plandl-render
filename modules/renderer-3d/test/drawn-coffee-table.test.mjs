@@ -28,7 +28,7 @@ function resolve(source) {
 function warnings(source) {
   const { diagnostics } = resolve(source);
   assert.deepEqual(diagnostics.filter((diagnostic) => diagnostic.severity === "error"), []);
-  return diagnostics.filter((diagnostic) => diagnostic.code.startsWith("CLEARANCE") || diagnostic.code === "FURNITURE_OVERLAP").map((diagnostic) => [diagnostic.code, diagnostic.message]);
+  return diagnostics.filter((diagnostic) => diagnostic.code.startsWith("CLEARANCE") || diagnostic.code === "COFFEE_TABLE_CLOSE" || diagnostic.code === "FURNITURE_OVERLAP").map((diagnostic) => [diagnostic.code, diagnostic.message]);
 }
 const tableOf = (source) => resolve(source).furniture.find((item) => item.type === "TABLE");
 const solidsOf = (source) => buildScene(resolve(source)).solids.filter((solid) => solid.id.startsWith(`furniture@${tableOf(source).location.line}`));
