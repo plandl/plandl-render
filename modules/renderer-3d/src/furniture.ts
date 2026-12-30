@@ -3,7 +3,8 @@ import type { BushType, Point, ResolvedFurniture, ResolvedPartition } from "@pla
 import { edgeWithoutPartitions, attachedParts, CHAIR_SEAT_HEIGHT, DOUBLE_BED_WIDTH, FURNITURE_HEIGHTS, bathGeometry, benchTierLayout, cooktopGlass, cooktopZones, BIDET, BIDET_BOTTOM, bidetFrame, bidetGeometry, cornerFireplace, facingBox, FOOT_BENCH_HEIGHT, FIREBOX_BOTTOM, FIREBOX_HEIGHT, HEARTH_DEPTH, HEARTH_SIDE, furnitureHeight, islandStools, HOOD_BOTTOM, MIRROR_BOTTOM, MIRROR_TALL_BOTTOM, MIRROR_TALL_TOP, HOOKS_HEM, HOOKS_LINE, NIGHTSTAND_DEPTH, NIGHTSTAND_HEIGHT, NIGHTSTAND_WIDTH, outward, POOL_STEP, POOL_STEP_RISE, POOL_STEPS, POOL_WATER_DROP, showerGeometry, sinkBowl, SLAB_THICKNESS, SQUAT_TOILET, STOOL_SEAT_HEIGHT, STOOL_SIZE, tableChairs, tableGeometry, TREE_FORMS, TREE_TRUNK, treeType, VANITY_DESK, vanityMirror, WALL_CABINET_BOTTOM, PLANTER_BOX_HEIGHT, pottedPlantType, tableFlowers, TABLE_FLOWERS_HEIGHT } from "@plandl/core/geometry";
 import type { LocalBox, LocalPoint } from "@plandl/core/geometry";
 import { type FurnitureDoor, carParts } from "./car.js";
-import { cornerSinkLayout } from "./corner-sink.js";
+import { cornerBasinLayout } from "./corner-basin.js";
+import { cornerUnitLayout } from "./corner-unit.js";
 import { deskThings, OFFICE_CHAIR_BACK, OFFICE_CHAIR_KNEES, officeChair } from "./desk.js";
 import { hash } from "./mesh.js";
 import type { Form, LoftSection, Material, Part } from "./scene.js";
@@ -799,16 +800,24 @@ function sink(frame: LocalFrame, H: number, setIn: boolean): Part[] {
 }
 
 /**
- * A sink across a corner: a base unit whose plinth, carcass and worktop run on into those of the units on both walls,
- * with one door across its front, the bowl let into the worktop behind it and the tap in the corner. The bowl and the tap
- * come last, as in a sink along a wall.
+ * A cabinet or a sink across a corner: a base unit whose plinth, carcass and worktop run on into those of the units on
+ * both walls, with one door across its front. A sink's bowl is let into the worktop behind it and its tap stands in the
+ * corner; they come last, as in a sink along a wall.
  */
-function cornerSink(item: ResolvedFurniture, floor: number, H: number): Part[] {
-  const layout = cornerSinkLayout(item.outline!);
+function cornerUnit(item: ResolvedFurniture, floor: number, H: number): Part[] {
+  const layout = cornerUnitLayout(item.outline!);
   const frame = new LocalFrame(layout.footprint, layout.width, layout.depth, floor);
   const { footprint, width, depth, bowl, tap: foot } = layout.front;
   const turned = new LocalFrame(footprint, width, depth, floor);
   const top = H - WORKTOP;
+  if (item.type === "CABINET") {
+    return [
+      frame.polygon("dark", layout.behind(PLINTH_RECESS), 0, PLINTH),
+      frame.polygon("lacquer", layout.behind(20, 2), PLINTH, top),
+      frame.polygon("stone", layout.behind(0), top, H),
+      ...fronts(turned, 0, width, depth - 20, PLINTH, top, 1, "top")
+    ];
+  }
   return [
     frame.polygon("dark", layout.behind(PLINTH_RECESS), 0, PLINTH),
     ...layout.roundBowl(20, 2).map((points) => frame.polygon("lacquer", points, PLINTH, top)),
@@ -994,6 +1003,56 @@ function cornerBath(item: ResolvedFurniture, floor: number, H: number): Part[] {
     frame.polygon("sanitary", bowl, 0, 170),
     frame.ellipse("metal", at, D * 0.42, 35, 35, 170, 174, ROUND, 16),
     ...tap(frame, at, rim / 2, H, rim / 2 + 90)
+  ];
+}
+
+/**
+ * A corner basin, hung in the corner: a ceramic rim round an oval bowl, its underside rising toward the front, the tap on
+ * the rim in the corner, and the bottle trap under it, its pipe back to the walls.
+ */
+function wallCornerBasin(item: ResolvedFurniture, floor: number, H: number): Part[] {
+  const layout = cornerBasinLayout(item.width, item.depth, item.corner!.shape, item.corner!.at);
+  const frame = LocalFrame.of(item, floor, layout.mirrored);
+  const { corners, width, depth } = layout.turned;
+  const turned = new LocalFrame(corners.map(({ a, d }) => frame.at(a, d)) as [Point, Point, Point, Point], width, depth, floor);
+  const { outline, bowl, middle, tap: foot } = layout;
+  const rim = H - 90;
+  // Half an oval across, as deep as 90 mm at the corner and nothing at the front.
+  const under = Array.from({ length: 13 }, (_, k) => {
+    const share = 0.02 + 0.97 * Math.sin((Math.PI / 2) * k / 12);
+    const [a0, a1] = layout.span(depth * share);
+    const deep = 90 * Math.sqrt(1 - share * share);
+    return {
+      d: depth * share,
+      ring: Array.from({ length: 13 }, (_, step) => {
+        const angle = Math.PI * step / 12;
+        return { a: (a0 + a1) / 2 - (a1 - a0) / 2 * Math.cos(angle), z: rim - deep * Math.sqrt(Math.sin(angle)) };
+      })
+    };
+  });
+  return [
+    ...outline.map((point, index) => {
+      const next = (index + 1) % outline.length;
+      return frame.polygon("sanitary", [point, outline[next]!, bowl[next]!, bowl[index]!], rim, H);
+    }),
+    frame.polygon("sanitary", bowl, rim - 10, rim + 6),
+    // In two pieces, the box round each of which keeps near the basin.
+    turned.loft("sanitary", under.slice(0, 4)),
+    turned.loft("sanitary", under.slice(3)),
+    ...smallTap(turned, foot.a, foot.d, H, layout.reach + depth * 0.13),
+    turned.ellipse("metal", middle.a, middle.d, 18, 18, rim + 6, rim + 9, ROUND, 16),
+    turned.ellipse("metal", middle.a, middle.d, 16, 16, H - 260, rim - 60, ROUND, 12),
+    turned.ellipse("metal", middle.a, middle.d, 32, 32, H - 330, H - 230, ROUND, 16),
+    turned.box("metal", middle.a - 14, 24, middle.a + 14, middle.d, H - 280, H - 252, rounded(10)),
+  ];
+}
+
+/** The tap of a small basin: a short column and a spout over the bowl. */
+function smallTap(frame: LocalFrame, a: number, d: number, z: number, reach: number): Part[] {
+  return [
+    frame.ellipse("metal", a, d, 17, 17, z, z + 130, ROUND, 16),
+    frame.box("metal", a - 10, d, a + 10, d + reach, z + 95, z + 115, rounded(8)),
+    frame.box("metal", a - 7, d - 10, a + 7, d + 45, z + 132, z + 142, rounded(4))
   ];
 }
 
@@ -1960,10 +2019,10 @@ export function furnitureParts(item: ResolvedFurniture, floor: number, ceiling =
       const seed = Math.round(item.width + 3 * item.depth + 7 * item.offset);
       return main([...desk(frame, H), ...deskThings(frame, H, seed, (point) => Math.min(ceiling, over?.(point) ?? Infinity))]);
     }
-    case "CABINET": return main(cabinet(item, frame, H));
+    case "CABINET": return main(item.unitCorner ? cornerUnit(item, floor, H) : cabinet(item, frame, H));
     case "WALL_CABINET": return main(wallCabinet(frame, Math.min(H, ceiling)));
     case "HOOD": return main(hood(frame, Math.min(H, ceiling), Number.isFinite(ceiling) ? ceiling : H));
-    case "SINK": return main(item.sinkCorner ? cornerSink(item, floor, H) : sink(used, H, item.setInto !== undefined));
+    case "SINK": return main(item.unitCorner ? cornerUnit(item, floor, H) : item.corner ? wallCornerBasin(item, floor, H) : sink(used, H, item.setInto !== undefined));
     case "COOKTOP": return main(cooktop(used, H, item.setInto !== undefined));
     case "OVEN": return main(oven(frame, H, item.hob !== false));
     case "ISLAND": return main(island(item, frame, H));

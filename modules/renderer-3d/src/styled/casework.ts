@@ -1,6 +1,6 @@
 // Draws kitchen cupboards, islands, fridges and dishwashers in each style: carcasses with shelves and what stands on
 // them, behind fronts that open (furniture-motion.ts).
-import { cornerSinkLayout } from "../corner-sink.js";
+import { cornerUnitLayout } from "../corner-unit.js";
 import { StyledFrame, distance, rounded } from "./frame.js";
 import type { CabinetDoor, Furnished, Point, StyledForm, StyledMaterial, StyledPart, StyleName } from "./types.js";
 
@@ -103,9 +103,20 @@ function pantryJars(f: StyledFrame, style: StyleName, x: number, y: number, r: n
   }).flat();
 }
 
-/** The base unit of a sink across a corner: its plinth and worktop as the scene has them, and one door across its front. */
-export function cornerSinkBase(s: Furnished, style: StyleName): StyledPart[] {
-  const layout = cornerSinkLayout(s.footprint);
+/** A stack of glazed dishes with rolled lips, round (x, y). */
+function dishes(f: StyledFrame, style: StyleName, x: number, y: number, radius: number, base: number, plates: number): StyledPart[] {
+  return Array.from({ length: plates }, (_, j) => {
+    const z = base + 17 * j;
+    return [
+      f.ellipse("sanitary", x, y, radius * 0.72, radius * 0.72, z, z + 12, { shape: "round", taper: 1.34 }, 20),
+      f.ellipse(j === plates - 1 ? "sanitary" : carcass(style), x, y, radius, radius, z + 12, z + 17, undefined, 20)
+    ];
+  }).flat();
+}
+
+/** The base unit across a corner: its plinth and worktop as the scene has them, and one door across its front. */
+export function cornerUnitBase(s: Furnished, style: StyleName): StyledPart[] {
+  const layout = cornerUnitLayout(s.footprint);
   const { width: w, depth: d } = layout;
   const f = new StyledFrame(layout.footprint, w, d, s.bottom);
   const front = new StyledFrame(layout.front.footprint, layout.front.width, layout.front.depth, s.bottom);
@@ -125,6 +136,19 @@ export function cornerSinkBase(s: Furnished, style: StyleName): StyledPart[] {
     f.box(material, 13, d - 19, farEnd!.a, d - 2, bottom + 17, top),
     ...pantryJars(front, style, middle, face - 170, Math.min(50, front.width / 7.2), bottom + 17, 3),
     ...panel(front, style, { x0: 2, x1: front.width - 2, z0: bottom + 3, z1: top - 3, face, left: true, hinged: true, high: false })
+  ];
+}
+
+/** A cabinet across a corner: that unit, with a shelf and dishes in it. */
+export function cornerCabinet(s: Furnished, style: StyleName): StyledPart[] {
+  const layout = cornerUnitLayout(s.footprint);
+  const f = new StyledFrame(layout.footprint, layout.width, layout.depth, s.bottom);
+  const front = new StyledFrame(layout.front.footprint, layout.front.width, layout.front.depth, s.bottom);
+  const shelf = 100 + (s.top - s.bottom - 140) * 0.48;
+  return [
+    ...cornerUnitBase(s, style),
+    f.polygon(carcass(style), layout.behind(50, 19), shelf - 17, shelf),
+    ...dishes(front, style, front.width / 2, front.depth - 200, Math.min(107, front.width * 0.3), shelf, 5)
   ];
 }
 
@@ -170,15 +194,7 @@ export function cabinetParts(s: Furnished, style: StyleName): StyledPart[] {
     if (radius < 35) continue;
     const y = (d - 20) / 2;
     if (!s.underSink) {
-      // A stack of glazed dishes with rolled lips.
-      const plates = Math.min(5, Math.floor((top - shelf - 30) / 17));
-      for (let j = 0; j < plates; j++) {
-        const z = shelf + 17 * j;
-        parts.push(
-          f.ellipse("sanitary", mid, y, radius * 0.72, radius * 0.72, z, z + 12, { shape: "round", taper: 1.34 }, 20),
-          f.ellipse(j === plates - 1 ? "sanitary" : material, mid, y, radius, radius, z + 12, z + 17, undefined, 20)
-        );
-      }
+      parts.push(...dishes(f, style, mid, y, radius, shelf, Math.min(5, Math.floor((top - shelf - 30) / 17))));
     }
     if (shelf - bottom > 183) {
       // Pantry jars on the floor of it. The shelf under a basin stays clear for the pipes.

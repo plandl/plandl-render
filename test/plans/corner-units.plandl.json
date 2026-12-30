@@ -1,0 +1,41 @@
+{
+  "version":"1.0",
+  "plan:House":{
+    "note":"A kitchen with a cabinet across each of its corners, one with a side longer than the other, and a small basin in a corner of a WC and of a bathroom.",
+    "grid":{"lines_x":[3600,4950,7600],"lines_y":[1200,3600]},
+    "room:Kitchen":{
+      "type":"kitchen",
+      "x":[0,1],
+      "y":[0,2],
+      "window":{"wall":"top","offset":1000,"width":1500},
+      "cabinet:1":{"wall":"top","offset":0,"width":900,"corner":"start"},
+      "cabinet:2":{"wall":"top","offset":900,"width":1700},
+      "sink":{"wall":"top","offset":1300,"width":800},
+      "cabinet:3":{"wall":"top","offset":2600,"width":900,"depth":1000,"corner":"end"},
+      "cabinet:4":{"wall":"left","offset":1400,"width":1200},
+      "cooktop":{"wall":"left","offset":1700,"width":600},
+      "fridge":{"wall":"right","offset":1800,"width":700}
+    },
+    "room:Hall":{"type":"circulation","x":[1,3],"y":[0,1]},
+    "room:WC":{
+      "type":"wc",
+      "x":[1,2],
+      "y":[1,2],
+      "toilet":{"wall":"top","offset":435,"width":380},
+      "sink":{"wall":"left","offset":0,"width":400,"shape":"quadrant","corner":"start"}
+    },
+    "room:Bath":{
+      "type":"bathroom",
+      "x":[2,3],
+      "y":[1,2],
+      "window":{"wall":"right","offset":900,"width":800},
+      "sink":{"wall":"left","offset":1800,"width":500,"depth":450,"shape":"pentagon","corner":"end"},
+      "toilet":{"wall":"top","offset":900,"width":380},
+      "shower":{"wall":"top","offset":1600,"width":900}
+    },
+    "door:outside-Hall":{"between":["outside","Hall"],"side":"right","width":900,"at":"center"},
+    "door:Hall-Kitchen":{"between":["Hall","Kitchen"],"width":800,"at":"start"},
+    "door:WC-Hall":{"between":["WC","Hall"],"width":700,"at":"end"},
+    "door:Hall-Bath":{"between":["Hall","Bath"],"width":800,"at":"end"}
+  }
+}

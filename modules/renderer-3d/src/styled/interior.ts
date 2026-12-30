@@ -168,7 +168,7 @@ export function interior(plan: SitePlan, model: StyledModel, style: StyleName, l
   const tops: Array<{ storey: number; top: number; footprint: Point[] }> = [];
   for (const s of model.solids) {
     if (s.kind !== "furniture") continue;
-    if (s.cornerSink) {
+    if (s.cornerUnit) {
       // Whole: its pieces meet at a slant, and cut one by one would leave slivers of a sill between them.
       tops.push({ storey: s.storey, top: s.top, footprint: s.footprint });
       continue;

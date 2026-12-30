@@ -1,7 +1,7 @@
 import { cooktopGlass, cooktopZones, sinkBowl } from "@plandl/core/geometry";
 import type { LocalBox } from "@plandl/core/geometry";
-import { cornerSinkLayout } from "../corner-sink.js";
-import { cornerSinkBase } from "./casework.js";
+import { cornerUnitLayout } from "../corner-unit.js";
+import { cornerUnitBase } from "./casework.js";
 import { StyledFrame, distance, rounded } from "./frame.js";
 import type { Furnished, Point, StyledForm, StyledMaterial, StyledPart, StyleName } from "./types.js";
 
@@ -14,10 +14,10 @@ const SINK_PARTS = 7;
 // A set-in sink and a freestanding one have different solid bottoms. Use the worktop (hood underside for a hood) as the
 // common local datum.
 export function kitchenParts(s: Furnished, style: StyleName): StyledPart[] {
-  if (s.cornerSink) {
-    const { front } = cornerSinkLayout(s.footprint);
+  if (s.cornerUnit) {
+    const { front } = cornerUnitLayout(s.footprint);
     const turned = new StyledFrame(front.footprint, front.width, front.depth, s.top);
-    return [...cornerSinkBase(s, style), ...sink(turned, style, s.top, front.bowl, front.tap.d)];
+    return [...cornerUnitBase(s, style), ...sink(turned, style, s.top, front.bowl, front.tap.d)];
   }
   const [a, b, c, d] = s.footprint as [Point, Point, Point, Point];
   const f = new StyledFrame(s.reversed ? [c, d, a, b] : s.footprint, distance(a, b), distance(a, d), s.kitchen === "HOOD" ? s.bottom : s.top);

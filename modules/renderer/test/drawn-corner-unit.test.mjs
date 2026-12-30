@@ -1,4 +1,4 @@
-// How the drawings show what plandl/plandl checks in modules/core/test/corner-sink.test.mjs.
+// How the drawings show what plandl/plandl checks in modules/core/test/corner-unit.test.mjs.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseLines, resolvePlan } from "@plandl/core/internal";
@@ -49,4 +49,28 @@ test("alone it has a line at each end; between two runs the worktop goes on with
 test("a deeper cabinet beside it shows the end that stands out", () => {
   const cabinet = draw(START, "CABINET WALL=K_TOP OFFSET=900mm WIDTH=1.2m DEPTH=700mm")("CABINET");
   assert.ok(has(cabinet, 0, 600, 0, 700));
+});
+
+test("a corner cabinet is that worktop without a bowl, and runs on into the units beside it", () => {
+  for (const corner of [START, END]) {
+    const cabinet = corner.replace("SINK", "CABINET");
+    const body = draw(cabinet)("CABINET");
+    assert.match(body, /data-shape="CORNER"/);
+    assert.match(body, /M 0 0 L 900 0 L 900 600 L 600 900 L 0 900 Z/);
+    assert.deepEqual(edges(body), edges(draw(corner)("SINK")).filter(([x1]) => x1 >= 0 && x1 <= 900).slice(0, 5));
+    assert.doesNotMatch(body, /<rect|<ellipse/);
+  }
+  const beside = draw("CABINET WALL=K_TOP OFFSET=0 WIDTH=900mm CORNER=START", "SINK WALL=K_TOP OFFSET=900mm WIDTH=800mm", "OVEN WALL=K_LEFT OFFSET=2m WIDTH=600mm");
+  assert.deepEqual(edges(beside("CABINET")).filter(([x1, y1, x2, y2]) => (x1 === 900 && x2 === 900) || (y1 === 900 && y2 === 900)), []);
+  assert.deepEqual(edges(beside("SINK")).filter(([x1, , x2]) => x1 === x2).map(([x1]) => x1).filter((x) => x === 0), []);
+});
+
+test("a corner basin has a curved or a cut front, its oval bowl turned to it, at either end", () => {
+  const basin = (rest) => draw(`SINK WALL=K_TOP ${rest}`)("SINK");
+  const curved = basin("OFFSET=0 WIDTH=400mm SHAPE=QUADRANT CORNER=START");
+  assert.match(curved, /data-shape="QUADRANT"/);
+  assert.match(curved, /M 0 0 H 400 V 120 A 280 280 0 0 1 120 400 H 0 Z/);
+  assert.match(curved, /<g transform="matrix\(0\.70711 -0\.70711 0\.70711 0\.70711 [\d.]+ [\d.]+\)"><ellipse/);
+  assert.match(basin("OFFSET=0 WIDTH=400mm SHAPE=PENTAGON CORNER=START"), /M 0 0 H 400 V 180 L 180 400 H 0 Z/);
+  assert.match(basin("OFFSET=3m WIDTH=500mm DEPTH=400mm SHAPE=PENTAGON CORNER=END"), /<g transform="matrix\(-1 0 0 1 500 0\)"><path d="M 0 0 H 500 V 180 L 180 400 H 0 Z"/);
 });

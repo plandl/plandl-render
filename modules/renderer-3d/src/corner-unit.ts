@@ -1,12 +1,12 @@
-import { cornerSink } from "@plandl/core/geometry";
+import { cornerUnit } from "@plandl/core/geometry";
 import type { LocalBox, LocalPoint } from "@plandl/core/geometry";
 import type { Point } from "@plandl/core";
 
-// How a corner sink is laid out for the plain look and for the styles: a base unit across a corner, between the units on
+// How a corner cabinet or sink is laid out for the plain look and for the styles: a base unit across a corner, between the units on
 // the corner's two walls.
 
-/** A corner sink in two frames: its own, along its walls, and one turned to its front, for its door, its bowl and its tap. */
-export interface CornerSinkLayout {
+/** A corner unit in two frames: its own, along its walls, and one turned to its front, for its door and a sink's bowl and tap. */
+export interface CornerUnitLayout {
   /** The square its two walls span: from the corner along its own wall, and along the corner's other wall. */
   footprint: [Point, Point, Point, Point];
   width: number;
@@ -22,12 +22,12 @@ export interface CornerSinkLayout {
   roundBowl(back: number, gap?: number): LocalPoint[][];
 }
 
-/** From a corner sink's outline as core has it: the corner, its end on its wall, its front, and its end on the other wall. */
-export function cornerSinkLayout(outline: readonly Point[]): CornerSinkLayout {
+/** From a corner unit's outline as core has it: the corner, its end on its wall, its front, and its end on the other wall. */
+export function cornerUnitLayout(outline: readonly Point[]): CornerUnitLayout {
   const [corner, end, , , far] = outline as [Point, Point, Point, Point, Point];
   const width = Math.hypot(end.x - corner.x, end.y - corner.y);
   const depth = Math.hypot(far.x - corner.x, far.y - corner.y);
-  const { front: [p, q], facing, bowl, tap } = cornerSink(width, depth, "START");
+  const { front: [p, q], facing, bowl, tap } = cornerUnit(width, depth, "START");
   const plan = (a: number, d: number): Point => ({
     x: corner.x + (end.x - corner.x) * a / width + (far.x - corner.x) * d / depth,
     y: corner.y + (end.y - corner.y) * a / width + (far.y - corner.y) * d / depth
