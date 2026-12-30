@@ -1,6 +1,6 @@
 // The model as the styles draw it: PlanDL's scene (scene.ts) with notes on it for the furniture and finishes to go by.
 // The scene itself is never changed; each pass that adds notes copies the solids it marks.
-import type { Point, ResolvedFurniture, ResolvedOpening, ResolvedPlan, ResolvedRoom, ResolvedWall } from "@plandl/core";
+import type { CutEnds, Point, ResolvedFurniture, ResolvedOpening, ResolvedPlan, ResolvedRoom, ResolvedWall } from "@plandl/core";
 import type { treeType } from "@plandl/core/geometry";
 import type { Form, LoftSection, Material, Part, Scene3D, Solid, Surface } from "../scene.js";
 import type { StyleName } from "../styles.js";
@@ -111,6 +111,8 @@ export interface StyledSolid extends Omit<Solid, "parts" | "open" | "surfaces" |
   reversed?: boolean;
   /** A cabinet or a sink across a corner, a base unit of its own: its footprint is that unit's outline. */
   cornerUnit?: boolean;
+  /** A wardrobe or a cabinet with an end cut: which, and how. Its footprint is its outline. */
+  cutEnds?: CutEnds;
   table?: boolean;
   desk?: boolean;
   bench?: boolean;

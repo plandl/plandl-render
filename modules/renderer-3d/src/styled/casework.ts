@@ -1,6 +1,7 @@
 // Draws kitchen cupboards, islands, fridges and dishwashers in each style: carcasses with shelves and what stands on
 // them, behind fronts that open (furniture-motion.ts).
 import { cornerUnitLayout } from "../corner-unit.js";
+import { cutEndsLayout } from "../cut-ends.js";
 import { StyledFrame, distance, rounded } from "./frame.js";
 import type { CabinetDoor, Furnished, Point, StyledForm, StyledMaterial, StyledPart, StyleName } from "./types.js";
 
@@ -201,6 +202,74 @@ export function cabinetParts(s: Furnished, style: StyleName): StyledPart[] {
       const jars = bay > 340 ? 3 : 2;
       parts.push(...pantryJars(f, style, mid, y, Math.min(radius * 0.55, (bay - 54) / (jars * 2.4)), bottom + 17, jars));
     }
+  }
+  return parts;
+}
+
+/**
+ * A cabinet with an end cut: a cupboard in its straight part, and at each cut end a unit of its own, with a door on an angled cut.
+ * A rounded end's open shelves stay as the scene has them, of the style's wood.
+ */
+export function cutCabinetParts(s: Furnished, style: StyleName): StyledPart[] {
+  const layout = cutEndsLayout(s.footprint, s.cutEnds!);
+  const f = new StyledFrame(layout.footprint, layout.width, layout.depth, s.bottom);
+  const { a0, a1 } = layout.geometry.front;
+  const material = carcass(style);
+  const top = s.top - s.bottom - 40,
+    bottom = 100;
+  // Too narrow for doors of the styles' own.
+  if (a1 - a0 < 130 || layout.depth < 200 || top - bottom < 210) return s.parts;
+  const kept = s.parts.filter((p) => p.material === "stone" || p.bottom === s.bottom);
+  const parts = cabinetParts({ ...s, footprint: [f.at(a0, 0), f.at(a1, 0), f.at(a1, layout.depth), f.at(a0, layout.depth)], parts: kept }, style);
+  for (const unit of layout.units) {
+    const atEnd = unit.at === "END";
+    const [outer, inner] = atEnd ? [unit.a1 - 2, unit.a0] : [unit.a0 + 2, unit.a1];
+    if (unit.shape === "ROUNDED") {
+      // The scene's shelves and what stands on them: all it has in this stretch above the plinth and under the worktop, but its doors.
+      const within = ({ x, y }: Point): boolean => {
+        const a = (x - f.start.x) * f.along.x + (y - f.start.y) * f.along.y;
+        return a >= unit.a0 - 1 && a <= unit.a1 + 1;
+      };
+      parts.push(
+        ...s.parts
+          .filter((p) => p.material !== "stone" && p.bottom !== s.bottom && p.footprint.every(within))
+          .map((p): StyledPart => (p.material === "lacquer" ? { ...p, material: style === "modern" ? "wood" : material } : p))
+      );
+      continue;
+    }
+    const front = new StyledFrame(unit.front.footprint, unit.front.width, unit.front.depth, s.bottom);
+    const shell = unit.behind(22, 2);
+    const deep = Math.max(...shell.filter(({ a }) => Math.abs(a - outer) < 1).map(({ d }) => d));
+    const side = atEnd ? -17 : 17;
+    const shelf = bottom + (top - bottom) * 0.48;
+    const board = (x0: number, x1: number, d0: number, d1: number, z0: number, z1: number): void => {
+      parts.push(f.box(material, Math.min(x0, x1), d0, Math.max(x0, x1), d1, z0, z1));
+    };
+    parts.push(f.polygon(material, shell, bottom, bottom + 17), f.polygon(material, unit.behind(50, 19), shelf - 17, shelf));
+    board(outer, inner, 1, 13, bottom, top);
+    board(outer, outer + side, 13, deep, bottom + 17, top);
+    board(inner, inner - side, 13, layout.depth - 22, bottom + 17, top);
+    // Dishes and a jar where it is deepest.
+    const wide = Math.abs(inner - outer) - 34;
+    const middle = { a: (inner + outer) / 2, d: 13 + (deep - 13) * 0.62 };
+    const radius = Math.min(107, wide / 2 - 8, deep / 2 - 20);
+    if (radius >= 35) {
+      parts.push(...dishes(f, style, middle.a, middle.d, radius, shelf, 5), ...pantryJars(f, style, middle.a, middle.d, Math.min(radius * 0.6, 50), bottom + 17, 1));
+    }
+    // Its door keeps clear of the one beside it, whose back it would run into at the turn.
+    const turn = 8;
+    parts.push(
+      ...panel(front, style, {
+        x0: atEnd ? turn : 2,
+        x1: front.width - (atEnd ? 2 : turn),
+        z0: bottom + 3,
+        z1: top - 3,
+        face: front.depth - 1,
+        left: atEnd,
+        hinged: true,
+        high: false
+      })
+    );
   }
   return parts;
 }
