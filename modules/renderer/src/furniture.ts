@@ -1,5 +1,5 @@
 import type { BushType, FurnitureEnd, FurnitureFace, Point, PottedPlantType, ResolvedFurniture, ResolvedPartition, ResolvedPlan, RoomType, TableShape, TreeType } from "@plandl/core";
-import { cornerFireplace, cornerBasin, cornerUnit, edgeWithoutPartitions, HEARTH_DEPTH, HEARTH_SIDE, bathGeometry, benchTierLayout, bidetFrame, bidetGeometry, cooktopGlass, cooktopZones, islandStools, sinkBowl, NIGHTSTAND_DEPTH, NIGHTSTAND_WIDTH, POOL_STEP, POOL_STEPS, SQUAT_TOILET, STOOL_SIZE, TREE_TRUNK, showerGeometry, tableChairs, tableGeometry, treeType, vanityMirror, pottedPlantType, tableFlowers } from "@plandl/core/geometry";
+import { cornerFireplace, cornerBasin, cornerUnit, edgeWithoutPartitions, HEARTH_DEPTH, HEARTH_SIDE, bathGeometry, benchTierLayout, bidetFrame, bidetGeometry, cooktopGlass, cooktopZones, deskGeometry, islandStools, sinkBowl, NIGHTSTAND_DEPTH, NIGHTSTAND_WIDTH, POOL_STEP, POOL_STEPS, SQUAT_TOILET, STOOL_SIZE, TREE_TRUNK, showerGeometry, tableChairs, tableGeometry, treeType, vanityMirror, pottedPlantType, tableFlowers } from "@plandl/core/geometry";
 import { project } from "./frame.js";
 import type { Frame } from "./frame.js";
 
@@ -304,6 +304,22 @@ function island(furniture: ResolvedFurniture): string {
 /** WIDTH x DEPTH is the desktop; one real-size desk chair sits in front of it, tucked slightly under. */
 function desk(width: number, depth: number): string {
   return deskChair(width / 2 - DESK_CHAIR / 2, depth - DESK_CHAIR_TUCK) + rect(0, 0, width, depth, FILLED_DETAIL, 20);
+}
+
+/** An L-shaped, a corner or a curved desk: its chair at the edge the core says one sits at, facing it, and its true outline over it. */
+function shapedDesk({ width, depth, desktop, deskType }: ResolvedFurniture): string {
+  const { outline, chair: { at, out }, mirrored: turned } = deskGeometry(width, depth, desktop);
+  const vanity = deskType === "VANITY";
+  // Drawn with its back at the bottom (+y), then turned so +y points out from the desk.
+  const chair = vanity ? chairSymbol(-CHAIR / 2, -CHAIR_TUCK, "bottom") : deskChair(-DESK_CHAIR / 2, -DESK_CHAIR_TUCK);
+  const angle = -Math.atan2(out.a, out.d) * 180 / Math.PI;
+  const { a0, a1, d } = vanityMirror(width);
+  const body = [
+    `<g transform="translate(${format(at.a)} ${format(at.d)})${angle ? ` rotate(${format(angle)})` : ""}">${chair}</g>`,
+    path(`M ${outline.map((point) => `${format(point.a)} ${format(point.d)}`).join(" L ")} Z`, FILLED_DETAIL),
+    ...(vanity ? [`<g transform="translate(${format(a0)} 0)">${mirror(a1 - a0, d, true)}</g>`] : [])
+  ].join("");
+  return turned ? mirrored(width, body) : body;
 }
 
 /**
@@ -1217,7 +1233,7 @@ function symbol(furniture: ResolvedFurniture, joins: Joins, room: RoomType | und
     case "OVEN": return oven(width, depth, furniture.hob !== false, joins);
     case "COOKTOP": return furniture.setInto ? facing(furniture, cooktop(width, depth)) : worktop(width, depth, joins) + cooktop(width, depth);
     case "SHOWER": return furniture.enclosure ? shapedShower(furniture, partitions) : shower(width, depth);
-    case "DESK": return furniture.deskType === "VANITY" ? vanityDesk(width, depth) : desk(width, depth);
+    case "DESK": return furniture.desktop ? shapedDesk(furniture) : furniture.deskType === "VANITY" ? vanityDesk(width, depth) : desk(width, depth);
     case "CAR": return car(width, depth);
     case "ISLAND": return island(furniture);
     case "BENCH": return bench(width, depth, furniture.tiers);
@@ -1247,9 +1263,12 @@ function transform(furniture: ResolvedFurniture, frame: Frame): string {
   return `matrix(${format(along.x)} ${format(-along.y)} ${format(inward.x)} ${format(-inward.y)} ${format(projected.x)} ${format(projected.y)})`;
 }
 
+/** What `data-shape` says of a desk that is more than a rectangle. */
+const deskShape = ({ desktop }: ResolvedFurniture): string | undefined => desktop && (desktop.reach !== undefined ? "L" : desktop.at ? "CORNER" : "CURVED");
+
 /** A piece's symbol. `plan` holds the units beside it, which its worktop runs on into, and its room, whose sinks are basins in a bathroom. */
 export function renderFurniture(furniture: ResolvedFurniture, frame: Frame, plan: Pick<ResolvedPlan, "furniture" | "rooms" | "partitions">): string {
-  const shaped = furniture.wing?.shape ?? furniture.enclosure?.shape ?? furniture.corner?.shape ?? furniture.shape ?? furniture.fireplace?.type ?? (furniture.unitCorner && "CORNER");
+  const shaped = furniture.wing?.shape ?? furniture.enclosure?.shape ?? furniture.corner?.shape ?? furniture.shape ?? furniture.fireplace?.type ?? (furniture.unitCorner && "CORNER") ?? deskShape(furniture);
   const shape = shaped ? ` data-shape="${shaped}"` : furniture.tall ? ' data-shape="TALL"' : "";
   const type = furniture.plantType ?? furniture.toiletType ?? furniture.bidetType ?? furniture.tableType ?? furniture.deskType;
   const kind = type ? ` data-type="${type}"` : "";

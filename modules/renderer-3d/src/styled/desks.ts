@@ -33,6 +33,15 @@ function desktop(top: StyledPart, style: StyleName): StyledPart[] {
   return [f.box("dark", 8, 8, w - 8, d - 8, 0, 5), f.box("wood", 0, 0, w, d, 5, h, rounded(5))];
 }
 
+/** The top of an L-shaped, a corner or a curved desk: the same layers, each of the top's own outline. */
+function shapedDesktop(top: StyledPart, style: StyleName): StyledPart[] {
+  const h = top.top - top.bottom;
+  const layer = (material: StyledMaterial, z0: number, z1: number): StyledPart => ({ material, footprint: top.footprint, bottom: top.bottom + z0, top: top.bottom + z1 });
+  if (style === "country") return [layer("wood", 0, h - 8), layer("wood", h - 8, h)];
+  if (style === "art-deco") return [layer("lacquer", 0, 6), layer("metal", 6, 11), layer("wood", 11, h)];
+  return [layer("dark", 0, 5), layer("wood", 5, h)];
+}
+
 function supports(legs: readonly StyledPart[], style: StyleName): StyledPart[] {
   const parts: StyledPart[] = [];
   for (const [i, leg] of legs.entries()) {
@@ -236,11 +245,11 @@ function styleLamp(items: readonly StyledPart[], style: StyleName): readonly Sty
 
 export function deskParts(s: Furnished, style: StyleName): StyledPart[] {
   const [top, ...rest] = s.parts;
-  if (!top || top.footprint.length !== 4) return s.parts;
+  if (!top) return s.parts;
   const things = rest.filter((p) => p.bottom >= top.top);
   const legs = rest.filter((p) => p.bottom === s.bottom && (p.material === "metal" || p.material === "wood"));
-  if (legs.length !== 4) return s.parts;
-  const parts = [...desktop(top, style), ...supports(legs, style)];
+  if (legs.length < 4 || legs.length % 2) return s.parts;
+  const parts = [...(top.footprint.length === 4 ? desktop : shapedDesktop)(top, style), ...supports(legs, style)];
   const [cabinet, ...fronts] = rest.filter((p) => p.material === "lacquer" && p.bottom < top.bottom);
   if (cabinet) {
     if (fronts.length) {
