@@ -35,6 +35,12 @@ export class StyledFrame {
     return this.frame.at(a, d);
   }
 
+  /** A point of the plan in the frame. */
+  local({ x, y }: Point): LocalPoint {
+    const [dx, dy] = [x - this.start.x, y - this.start.y];
+    return { a: dx * this.along.x + dy * this.along.y, d: dx * this.inward.x + dy * this.inward.y };
+  }
+
   /** A box from (a0, d0) to (a1, d1), z0 to z1 above the floor. A roller lies along a; `alongD` turns it to lie along d. */
   box(
     material: StyledMaterial,
@@ -58,6 +64,20 @@ export class StyledFrame {
   /** A loft through cross-sections across the piece, each a ring at its `d`. */
   loft(material: StyledMaterial, sections: ReadonlyArray<{ d: number; ring: LocalRing }>): StyledPart {
     return { ...this.frame.loft("floor", sections), material };
+  }
+
+  /** A skin through outlines of points across, into and above the piece (skin.ts), each anticlockwise in its own axes. */
+  skin(material: StyledMaterial, rings: ReadonlyArray<ReadonlyArray<LocalPoint & { z: number }>>): StyledPart {
+    // In a mirrored piece they run the other way round in the plan.
+    const mirrored = this.along.x * this.inward.y < this.along.y * this.inward.x;
+    const placed = rings.map((ring) => {
+      const points = ring.map(({ a, d, z }) => ({ ...this.at(a, d), z: this.floor + z }));
+      return mirrored ? points.reverse() : points;
+    });
+    const all = rings.flat();
+    const [a0, d0, z0] = [Math.min(...all.map((p) => p.a)), Math.min(...all.map((p) => p.d)), Math.min(...all.map((p) => p.z))];
+    const [a1, d1, z1] = [Math.max(...all.map((p) => p.a)), Math.max(...all.map((p) => p.d)), Math.max(...all.map((p) => p.z))];
+    return { ...this.box(material, a0, d0, a1, d1, z0, z1), form: { shape: "skin", rings: placed } };
   }
 
   /** An ellipse round (a, d), in `segments` straight pieces. */

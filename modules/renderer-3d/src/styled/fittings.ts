@@ -7,11 +7,53 @@ import type { Furnished, Point, StyledForm, StyledMaterial, StyledPart, StyleNam
 
 const ROLLER: StyledForm = { shape: "roller", segments: 16 };
 
-// The trim goes on the frame alone, never over the glass, which shows the room behind the viewer.
+/**
+ * The frame of a mirror over a vanity, painted as the vanity is: broad and moulded, mitred at its corners, within the
+ * depth the plan has. It laps over the edge of the glass, just clear of it.
+ */
+function paintedFrame(s: Furnished, edges: readonly StyledPart[]): StyledPart {
+  const f = frameOf(s),
+    { width: w, depth: d } = f;
+  const z0 = Math.min(...edges.map((p) => p.bottom)) - s.bottom,
+    z1 = Math.max(...edges.map((p) => p.top)) - s.bottom;
+  const k = Math.min(1, w / 400);
+  const profile = [
+    [0, 0],
+    [0, d - 14],
+    [2, d - 11],
+    [7, d - 10],
+    [10, d - 6],
+    [13, d - 1],
+    [16, d],
+    [21, d],
+    [24, d - 2],
+    [38, d - 2],
+    [39.5, d - 0.4],
+    [43, d - 0.4],
+    [44, d - 4]
+  ] as const;
+  const rings = profile.map(([inset, out]) => {
+    const by = inset * k;
+    return [
+      { a: w - by, d: out, z: z0 + by },
+      { a: by, d: out, z: z0 + by },
+      { a: by, d: out, z: z1 - by },
+      { a: w - by, d: out, z: z1 - by }
+    ];
+  });
+  return f.skin("lacquer", rings);
+}
+
+// The trim goes on the frame alone, never over the glass, which shows the room behind the viewer; only a painted frame
+// laps over its edge.
 export function mirrorParts(s: Furnished, style: StyleName): StyledPart[] {
   const deco = style === "art-deco",
     country = style === "country";
   const material: StyledMaterial = country ? "wood" : deco ? "metal" : "dark";
+  const edges = s.parts.filter((p) => p.material === "metal");
+  if (country && s.vanity && edges.length === 4 && edges.every((p) => p.footprint.length === 4 && !p.form)) {
+    return [...s.parts.filter((p) => !edges.includes(p)), paintedFrame(s, edges)];
+  }
   const parts: StyledPart[] = [];
   for (const p of s.parts) {
     if (p.material !== "metal" || p.footprint.length !== 4) {

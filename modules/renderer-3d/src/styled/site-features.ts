@@ -8,6 +8,7 @@ import { neighbourhoodLayout } from "./neighbourhood/layout.js";
 import type { Zone } from "./neighbourhood/layout.js";
 import { treeSpecs } from "./trees.js";
 import type { PlacedRoom, Point, SitePlan, StyledModel, StyledSolid } from "./types.js";
+import { vanities } from "./vanity.js";
 import { vaultedRooms } from "./vaults.js";
 
 interface Kitchen {
@@ -126,6 +127,7 @@ export function siteFeatures(scene: StyledModel, plan: SitePlan): StyledModel {
   ]);
   const kitchens = kitchenFloors(kitchenRooms, levelOf);
   const furniture = new Map<string, ResolvedFurniture>(plan.furniture.map((f) => [`${f.prefix ?? ""}furniture@${f.location.line}`, f]));
+  const vanity = vanities(model, plan, (item) => kitchenIds.has(roomKey(item)));
   const land = landBeyond(plan);
   const lining = doorLinings(model);
   // The scene lays the paving round the buildings before the paths. Only paths and steps are swept of snow.
@@ -164,6 +166,8 @@ export function siteFeatures(scene: StyledModel, plan: SitePlan): StyledModel {
     const item = furniture.get(s.id.split(":door:")[0]!);
     const square = s.footprint.length === 4;
     if (item && s.kind === "furniture") s = fitted(s, item);
+    const drawnAs = s.kind === "furniture" ? vanity.get(s.id) : undefined;
+    if (drawnAs) return { ...s, vanity: drawnAs, ...(item?.unitCorner ? { cornerUnit: true } : {}) };
     if (item?.type === "WARDROBE") return { ...s, wardrobe: true };
     if (item?.type === "BENCH" && !item.tiers && square) return { ...s, bench: true };
     if (item?.type === "DESK") return { ...s, desk: true };

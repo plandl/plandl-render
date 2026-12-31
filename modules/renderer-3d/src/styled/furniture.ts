@@ -8,6 +8,7 @@ import { vehicleParts } from "./vehicles.js";
 import { houseplantParts } from "./houseplants.js";
 import { entryMatParts } from "./entry-mat.js";
 import { loungerParts } from "./lounger.js";
+import { vanityParts } from "./vanity.js";
 import { bathroomParts } from "./bathroom.js";
 import { applianceParts, cabinetParts, cornerCabinet, cutCabinetParts } from "./casework.js";
 import { accessories, fixtureTrim, mediaParts, mirrorParts } from "./fittings.js";
@@ -150,6 +151,8 @@ export function furnitureParts(s: StyledSolid, style: StyleName): StyledPart[] {
   if (s.fire) return fireplaceParts(s, style);
   if (s.desk) return deskParts(s, style);
   if (s.washer) return washerParts(s, style);
+  const vanity = s.vanity && vanityParts(s, style);
+  if (vanity) return vanity;
   if (s.kitchen) return kitchenParts(s, style);
   if (s.cornerUnit) return cornerCabinet(s, style);
   if (s.cutEnds && s.fitting === "CABINET") return cutCabinetParts(s, style);
