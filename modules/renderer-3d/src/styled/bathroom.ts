@@ -1,3 +1,4 @@
+import { LocalFrame, toilet, TOILET_PARTS, type ToiletLook } from "../furniture.js";
 import { distance, rounded } from "./frame.js";
 import { showerLayout, showerParts } from "./shower.js";
 import type { Furnished, Point, SitePlan, StyledMaterial, StyledModel, StyledPart, StyledSolid, StyleName } from "./types.js";
@@ -8,7 +9,14 @@ import type { Furnished, Point, SitePlan, StyledMaterial, StyledModel, StyledPar
 /** The outline of a fixture: an oval, an octagon, or a rectangle with its corners rounded off. */
 type Outline = "oval" | "facet" | "squared";
 /** The parts of the fixtures drawn anew here. One with any other number has a shape of its own, which it keeps. */
-const PART_COUNTS: Readonly<Record<string, number>> = { BATHTUB: 7, TOILET: 4, SINK: 17 };
+const PART_COUNTS: Readonly<Record<string, number>> = { BATHTUB: 7, TOILET: TOILET_PARTS, SINK: 17 };
+
+/** A toilet in each style: hung on a panel in modern, with straight sides in art deco, and soft corners in country. */
+const TOILETS: Readonly<Record<StyleName, ToiletLook>> = {
+  modern: { radius: 8, hung: true },
+  "art-deco": { radius: 10, facets: true },
+  country: { radius: 45 }
+};
 
 // PlanDL assigns a furniture solid the line of its item in the plan. Annotate a copy so other uses of the same fixture
 // (e.g. kitchen sinks) and the scene itself remain unchanged.
@@ -164,21 +172,8 @@ export function bathroomParts(s: Furnished, style: StyleName): StyledPart[] {
       );
       return result;
     }
-    case "TOILET": {
-      const tank: StyledPart = { ...p[0]!, form: rounded(country ? 60 : deco ? 24 : 8) };
-      const bowl = p
-        .slice(2)
-        .map(
-          (a, i): StyledPart => ({
-            ...a,
-            footprint: contour(boxAround(a), shape),
-            bottom: i === 0 && !country && !deco ? z + 145 : a.bottom,
-            form: { shape: "round", taper: i === 0 ? 1.15 : 1 }
-          })
-        );
-      if (!country && !deco) bowl.push(block(rect, 0.32, 0.18, 0.36, 0.29, z + 172, z + 352, "sanitary"));
-      return [tank, p[1]!, ...bowl];
-    }
+    case "TOILET":
+      return toilet(new LocalFrame(rect, distance(rect[0]!, rect[1]!), distance(rect[0]!, rect[3]!), z), s.top - z, TOILETS[style]);
     default:
       return p;
   }

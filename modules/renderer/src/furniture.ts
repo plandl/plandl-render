@@ -486,10 +486,12 @@ function toilet(width: number, depth: number): string {
     return path(`M ${at(-0.62, 0)} L ${at(0.62, 0)} C ${at(0.86, 0.1)} ${at(1, 0.28)} ${at(1, 0.48)} C ${at(1, 0.8)} ${at(0.6, 1)} ${at(0, 1)} C ${at(-0.6, 1)} ${at(-1, 0.8)} ${at(-1, 0.48)} C ${at(-1, 0.28)} ${at(-0.86, 0.1)} ${at(-0.62, 0)} Z`, attributes);
   };
   const cistern = depth * 0.25;
+  // A wider toilet has a wider cistern, not a wider seat.
+  const half = Math.min(width, 400) / 2;
   return [
-    egg(width * 0.38, cistern - 10, depth, OUTLINE),
-    egg(width * 0.25, depth * 0.38, depth * 0.91, LIGHT),
-    rect(width * 0.1, 0, width * 0.8, cistern, FILLED_DETAIL, 40),
+    egg(half, cistern - 10, depth, OUTLINE),
+    egg(half * 0.66, depth * 0.38, depth * 0.91, LIGHT),
+    rect(0, 0, width, cistern, FILLED_DETAIL, 40),
     line(middle - width * 0.07, cistern / 2, middle + width * 0.07, cistern / 2)
   ].join("");
 }
