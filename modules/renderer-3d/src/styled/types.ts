@@ -61,13 +61,15 @@ export interface StyledPart extends Omit<Part, "material" | "form"> {
   hinge?: Recline;
   /** On a cupboard's front that opens; one object for all the parts of a front. */
   cabinetDoor?: CabinetDoor;
+  /** While a shower is drawn: a piece of its curve, to join to the next. */
+  facet?: boolean;
   /** A shower's pane that is its door. */
   door?: boolean;
   /** Triangles drawn as they are in place of the footprint, mm, three values a corner: a leaf, a petal, a twig. */
   faces?: number[];
 }
 
-/** A shower's tray, the walls behind it that can be tiled, as spans along its back and its two sides, and its glass. */
+/** A shower's tray, the walls behind it that can be tiled, as spans along its back and its two sides, and its glass that does not move. */
 export interface ShowerLayout {
   w: number;
   d: number;
@@ -75,6 +77,10 @@ export interface ShowerLayout {
   back: [number, number][];
   sides: [number, number][][];
   panes: StyledPart[];
+  /** The rails its sliding doors hang from. */
+  tracks: StyledPart[];
+  /** Whether its doors are solids of their own. */
+  doored: boolean;
 }
 
 /** Triangles of a surface; `vault` marks the lining under a pitched roof over a room open to it. */
@@ -123,6 +129,8 @@ export interface StyledSolid extends Omit<Solid, "parts" | "open" | "surfaces" |
   bench?: boolean;
   washer?: boolean;
   wardrobe?: boolean;
+  /** A shower's door. */
+  showerDoor?: boolean;
   lounger?: boolean;
 }
 

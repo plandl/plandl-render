@@ -48,8 +48,8 @@ test("showers of every shape keep their fittings over the tray", () => {
       assert.ok(parts.some((part) => part.form?.shape === "hose"));
       assert.equal(parts.filter((part) => part.material === "shower-tile").length, 2, "tiles on the two walls of its corner");
       if (shower.shower.shape === "QUADRANT") {
-        assert.equal(glass(parts).length, 3);
-        assert.ok(glass(parts)[1].footprint.length > 4, "one bent pane");
+        assert.equal(glass(parts).length, 4, "its sides, and the curve's two ends");
+        assert.ok(glass(parts).slice(1, 3).every(({ footprint }) => footprint.length > 4), "each one bent pane");
       }
       shapes.add(shape(parts));
       overTray(shower, style);
@@ -95,8 +95,8 @@ test("a shower in a house on a plot is drawn over its tray too", () => {
 
 test("a plain shower has no glass along a partition beside it", () => {
   const [shower] = showers(example("partitions"));
-  assert.equal(shower.shower.panes.length, 1);
-  assert.ok(shower.shower.panes[0].door);
+  assert.equal(shower.shower.panes.length, 0, "its front is its door, a solid of its own");
+  assert.ok(shower.shower.doored);
   for (const style of STYLES) overTray(shower, style);
 });
 

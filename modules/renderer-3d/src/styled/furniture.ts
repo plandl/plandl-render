@@ -1,4 +1,5 @@
 import { fireplaceParts } from "./fireplace.js";
+import { showerDoorParts } from "./shower.js";
 import { wardrobeParts } from "./wardrobe.js";
 import { benchParts } from "./bench.js";
 import { deskParts } from "./desks.js";
@@ -158,6 +159,7 @@ export function furnitureParts(s: StyledSolid, style: StyleName): StyledPart[] {
   if (s.cutEnds && s.fitting === "CABINET") return cutCabinetParts(s, style);
   if (s.bench) return benchParts(s, style);
   if (s.wardrobe) return wardrobeParts(s, style);
+  if (s.showerDoor) return showerDoorParts(s, style);
   if (s.lounger) return loungerParts(s, style);
   if (s.footprint.length === 4 && parts.length) {
     // The chairs, nightstands and benches that belong to another piece are named after it.
