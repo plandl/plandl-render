@@ -19,8 +19,9 @@ interface WallBack extends WallArea {
   front: number;
 }
 
-/** How far from the wall a part's back may be and still be on it, mm: a cupboard's carcass is drawn 1 mm off it, and its door 4. */
-const TOUCHING = 4.5;
+/** How far from the wall a part's back may be and still be on it, mm: a cupboard's carcass is drawn 1 mm off it, and the side of its door 4. */
+const TOUCHING = 2;
+const DOOR_TOUCHING = 4.5;
 /** A piece with a part thinner than this can have the trim in front of it, which stands up to 41 mm out below a door's head. */
 const THIN = 41;
 
@@ -49,7 +50,7 @@ function onWall(run: WallRun, part: Pick<StyledPart, "footprint" | "bottom" | "t
     b = Math.max(...u),
     back = Math.min(...d),
     front = Math.max(...d);
-  if (Math.abs(back) > TOUCHING || front < 1 || b <= run.start || a >= run.end) return undefined;
+  if (Math.abs(back) > (front > 2 * THIN ? DOOR_TOUCHING : TOUCHING) || front < 1 || b <= run.start || a >= run.end) return undefined;
   // The lip of a shower's tray is mitred at its corners.
   const square = part.footprint.every((_, i) => (Math.min(u[i]! - a, b - u[i]!) < 0.1 || (front < THIN && front - d[i]! < 0.1)) && Math.min(d[i]! - back, front - d[i]!) < 0.1);
   return square ? { a, b, low: part.bottom - run.floor, high: part.top - run.floor, front } : undefined;

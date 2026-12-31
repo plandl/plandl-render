@@ -761,7 +761,7 @@ export function diningDecor(style: StyleName, lighting: LightingUniforms, decor:
     frame.userData["storey"] = storey;
     group.add(frame);
     const h = bed ? w / 2 : w * 1.375;
-    put(frame, new BoxGeometry(w + 0.06, 0.038, h + 0.06), trim, 0, -0.0205, 0);
+    put(frame, new BoxGeometry(w + 0.06, 0.0435, h + 0.06), trim, 0, -0.02275, 0);
     put(frame, new BoxGeometry(w + 0.018, 0.01, h + 0.018), mount, 0, -0.046, 0);
     const picture = put(
       frame,

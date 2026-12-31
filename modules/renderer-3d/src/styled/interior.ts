@@ -245,7 +245,7 @@ export function interior(plan: SitePlan, model: StyledModel, style: StyleName, l
     }
     function panels(a: number, b: number, cap = 840): void {
       if (b - a < 1) return;
-      const skirting = deco ? 130 : country ? 115 : 76;
+      const skirting = deco ? 130 : country ? 112 : 76;
       strip("base", a, b, 1, skirting, 28);
       strip(deco ? "edge" : country ? "frame" : "base", a, b, skirting - 10, skirting + 3, 32, { past: 1 });
       if (!paneled || cap < skirting + 100) return;
@@ -260,7 +260,7 @@ export function interior(plan: SitePlan, model: StyledModel, style: StyleName, l
           const l = x + 48,
             r = x + span - 48,
             lo = skirting + 58,
-            hi = cap - 88;
+            hi = cap - 84;
           for (const z of [lo, hi]) strip("edge", l, r, z, z + 8, 17);
           for (const p of [l, r - 8]) strip("edge", p, p + 8, lo + 8, hi, 17);
         } else if (i) strip("edge", x - 2, x + 2, skirting + 4, cap - 38, 16, { whole: true });
