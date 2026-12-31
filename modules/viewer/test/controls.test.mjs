@@ -10,13 +10,19 @@ import { heldNorth, keyedNorth } from "../dist/compass-pull.js";
 import { seasonSpans, seasonTrack } from "../dist/season-track.js";
 
 test("the bar holds its controls in one order, whatever a page leaves out", () => {
-  const order = ["plandl-mode-2d", "plandl-mode-3d", "plandl-mode-outside", "plandl-mode-walk", "plandl-sun-toggle", "plandl-storey-button", "plandl-grid-toggle", "plandl-label-toggle", "plandl-clearance-toggle", "plandl-more"];
+  const order = ["plandl-mode-2d", "plandl-mode-3d", "plandl-mode-outside", "plandl-mode-walk", "plandl-storey-button", "plandl-options-button", "plandl-sun-toggle", "plandl-grid-toggle", "plandl-label-toggle", "plandl-clearance-toggle", "plandl-more"];
   for (const choice of [{}, { issues: true }, { rotate: false, source: "panel", editorLink: "https://example.com/" }, { sun: false, units: false }]) {
     const markup = controlsMarkup(choice);
     const places = order.map((name) => markup.search(new RegExp(`[ "]${name}[ "]`)));
     assert.ok(places.every((place) => place >= 0), JSON.stringify(choice));
     assert.deepEqual(places, [...places].sort((a, b) => a - b), JSON.stringify(choice));
   }
+});
+
+test("the storeys are chosen beside the views, on their row of a phone too, and Sun is with the icons", () => {
+  const [, views, tools] = controlsMarkup().split(/<div class="plandl-bar-(?:views|tools)">/);
+  for (const name of ["plandl-mode-walk", "plandl-storey-button", "plandl-storey-menu", "plandl-options-button"]) assert.ok(views.includes(name) && !tools.includes(name), name);
+  for (const name of ["plandl-sun-toggle", "plandl-grid-toggle", "plandl-more"]) assert.ok(tools.includes(name) && !views.includes(name), name);
 });
 
 test("More has Rotate and Mirror, Open in editor and Source only where a page asks for them, escaped", () => {

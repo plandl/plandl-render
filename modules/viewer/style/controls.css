@@ -51,8 +51,9 @@
   min-width: 0;
 }
 
-.plandl-bar-views { flex: none; }
-.plandl-bar-tools { flex: 1 1 0; }
+.plandl-bar-views { flex: 0 1 auto; }
+.plandl-bar-views > .plandl-mode { flex: none; }
+.plandl-bar-tools { flex: 1 0 auto; }
 .plandl-tools { flex: none; gap: 4px; margin-left: auto; }
 .plandl-show { display: contents; }
 
@@ -161,7 +162,8 @@
 
 /* Storey gives way when space runs short: its name is cut, the menu has the whole. */
 .plandl-view-bar .plandl-storey-button { flex: 0 1 auto; min-width: 0; color: var(--plandl-color-ink); }
-.plandl-storey-name { overflow: hidden; line-height: 1.3; text-overflow: ellipsis; }
+/* As wide on one line as the longest name it can have (stage.ts). */
+.plandl-storey-name { width: var(--plandl-storey-room, auto); overflow: hidden; line-height: 1.3; text-overflow: ellipsis; }
 .plandl-caret { width: 12px; height: 12px; }
 .plandl-storey-button:disabled .plandl-caret,
 .plandl-controls:not([data-layout="rail"]) .plandl-storey-icon { display: none; }
@@ -330,13 +332,17 @@
 .plandl-source-toggle > span[aria-hidden="true"],
 details.plandl-source-panel > summary span { font: 500 0.85em/1 var(--plandl-font-outlier); }
 
-/* Two rows: the views and Sun over the rest, each as wide as the bar. */
+/* Two rows: the views and Storey over Sun and the rest, each as wide as the bar. The icons give way to Sun's words. */
 [data-layout="rows"] > .plandl-view-bar { flex-direction: column; align-items: stretch; }
 [data-layout="rows"] .plandl-bar-tools { flex: none; gap: 4px; }
-[data-layout="rows"] .plandl-tools { gap: 3px; }
-[data-layout="rows"] .plandl-mode { flex: 1; }
+[data-layout="rows"] .plandl-tools { flex: 0 1 auto; gap: 3px; }
+[data-layout="rows"] .plandl-bar-tools :is(.plandl-chip, .plandl-more, .plandl-fullscreen) { flex: 0 1 44px; min-width: 32px; }
+[data-layout="rows"] .plandl-more > summary { width: 100%; }
+[data-layout="rows"] .plandl-bar-views > .plandl-mode { flex: 1 1 auto; min-width: 0; }
 [data-layout="rows"] .plandl-mode button { flex: 1 1 auto; min-width: 0; gap: 4px; padding: 0 4px; }
-[data-layout="rows"] .plandl-storey-button { flex: 1 1 0; justify-content: space-between; gap: 2px; padding: 0 7px; font-size: 13px; }
+[data-layout="rows"] .plandl-storey-button { flex: 0 0 clamp(78px, 26%, 140px); justify-content: space-between; gap: 2px; padding: 0 7px; font-size: 13px; }
+/* Beside Options, only its first word, so that the views keep their room. */
+[data-layout="rows"] .plandl-storey-button:has(~ .plandl-options-button:not([hidden])) { flex-basis: 66px; }
 [data-layout="rows"] .plandl-storey-button:disabled { justify-content: center; padding: 0 3px; }
 
 /* Outside and Walk without their icons, where a language's words leave no room for them (stage.ts). */
@@ -927,14 +933,14 @@ html.plandl-stage-overlay-open :has(.plandl-stage-overlaid) {
 
 [data-layout="rail"] :is(.plandl-bar-views, .plandl-bar-tools, .plandl-tools) { flex-direction: column; align-items: stretch; gap: 6px; min-height: 0; }
 [data-layout="rail"] .plandl-bar-views { width: 66px; }
-[data-layout="rail"] .plandl-bar-tools { flex: none; width: 50px; }
-[data-layout="rail"] .plandl-mode { flex: 1; flex-direction: column; }
+[data-layout="rail"] .plandl-bar-tools { flex: none; width: 54px; }
+[data-layout="rail"] .plandl-bar-views > .plandl-mode { flex: 1; flex-direction: column; }
 [data-layout="rail"] .plandl-mode button { flex: 1; flex-direction: column; gap: 3px; height: auto; min-height: 0; padding: 0; font-size: 13px; line-height: 1.05; white-space: normal; word-break: keep-all; }
 [data-layout="rail"] .plandl-mode button + button { border-top: 1px solid var(--plandl-color-rule-2); border-left: 0; }
-[data-layout="rail"] .plandl-sun-toggle { display: inline-flex; flex-direction: column; gap: 3px; height: 50px; padding: 0; font-size: 13px; }
+[data-layout="rail"] .plandl-sun-toggle { display: inline-flex; flex-direction: column; gap: 3px; height: 50px; padding: 0; font-size: 11px; }
 [data-layout="rail"] .plandl-sun-toggle > * { align-self: center; justify-self: auto; text-align: center; }
 [data-layout="rail"] .plandl-sun-toggle::after { display: none; }
-[data-layout="rail"] .plandl-storey-button { flex: none; flex-direction: column; gap: 3px; height: 50px; padding: 0 2px; font-size: 11px; }
+[data-layout="rail"] .plandl-storey-button { flex: none; flex-direction: column; gap: 3px; height: 50px; padding: 0 2px; font-size: 12px; }
 [data-layout="rail"] .plandl-storey-button .plandl-caret { display: none; }
 [data-layout="rail"] .plandl-storey-name { max-width: 100%; line-height: 1.1; }
 [data-layout="rail"] .plandl-tools { flex: 1; margin: 0; }
