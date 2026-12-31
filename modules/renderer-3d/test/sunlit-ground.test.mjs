@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { orientPlan, parsePlan, resolvePlan } from "@plandl/core";
-import { buildScene, hasOpenGround, openGround, plotGrade, plotShadows, sunlitGround, sunVector } from "@plandl/3d";
+import { buildScene, openGround, plotGrade, plotShadows, sunlitGround, sunVector } from "@plandl/3d";
 
 const planOf = (json) => {
   const { document, diagnostics } = parsePlan(typeof json === "string" ? json : JSON.stringify({ version: "1.0", ...json }));
@@ -54,8 +54,6 @@ test("a terrace south of its house is all in the sun at noon, and none is with t
   assert.ok(share(sunOn(plan, 180, 50)) > 0.99);
   assert.deepEqual(sunlitGround(plan, buildScene(plan), { azimuth: 180, altitude: 0 }), []);
   assert.deepEqual(sunlitGround(plan, buildScene(plan), { azimuth: 180, altitude: -10 }), []);
-  assert.equal(hasOpenGround(plan), true);
-  assert.equal(hasOpenGround(planOf(example("first-plan"))), false);
 });
 
 test("a terrace north of its house lies in the house's shade as far as the roof throws it", () => {

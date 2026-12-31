@@ -11,7 +11,7 @@ const ring = (points: readonly Point[]): string => `M${points.map((point) => `${
  * floors at another `height` with it: a raised terrace's.
  */
 export function plotShadows(model: Scene3D, sun: { x: number; y: number; z: number }, height = plotGrade(model)): string {
-  return thrownShadows(model, sun, height).map(ring).join("");
+  return thrownShadows(model, sun, height).map((shadow) => ring(shadow.ring)).join("");
 }
 
 /** How high a plot's land lies in its model, mm. */

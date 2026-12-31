@@ -1,5 +1,7 @@
 import type { Point } from "@plandl/core";
+import { convexPieces } from "@plandl/core/geometry";
 import { signedArea } from "./geometry.js";
+import { hash, shaped } from "./mesh.js";
 import type { Material, Scene3D, Solid } from "./scene.js";
 import { fenceParts } from "./styled/garden.js";
 import type { StyledSolid } from "./styled/types.js";
@@ -9,18 +11,37 @@ import type { StyledSolid } from "./styled/types.js";
 
 /** What lets the light through, as in the 3D view: glass, and a balcony's open guard, one see-through sheet in the model. */
 const CLEAR: ReadonlySet<Material> = new Set(["glass", "pane", "railing", "water", "flame"]);
+const WALLS: ReadonlySet<Material> = new Set(["outer-wall", "inner-wall", "wall-top"]);
 /** Furniture, and what hangs and lies by a window and a door. */
 const INDOORS: ReadonlySet<Solid["kind"]> = new Set(["furniture", "curtain", "mat"]);
 
-/** Something that casts a shadow: a footprint raised between two heights, its top smaller by `narrowing`, or flat pieces in space. */
-interface Caster {
+/** What a solid is part of, where the light in a room asks (insolation.ts). */
+interface Part {
+  /** The window or door it is the frame or the leaf of, as openingKey names it. */
+  opening?: string;
+  /** The stair, by its name, its placed plan's before it. */
+  stair?: string;
+}
+
+/** A convex shadow on the ground, and what throws it. */
+export interface Shadow extends Part {
+  ring: Point[];
+}
+
+/** A window, door or opening by its line, on a site in the placed plan of this name. */
+export const openingKey = (line: number, plan?: string): string => `${plan === undefined ? "" : `${plan}/`}@${line}`;
+
+/** Something that casts a shadow: a convex footprint raised between two heights; flat pieces in space; or a body by its corners. */
+interface Caster extends Part {
   footprint?: readonly Point[];
-  convex?: boolean;
+  /** The box round it, seen from above. */
+  box: Box;
   bottom: number;
   top: number;
-  narrowing?: number;
   /** Triangles, three values a corner. */
   faces?: readonly number[];
+  /** The corners of a body with no hollows, three values each: a clump of leaves, a branch. */
+  corners?: readonly number[];
 }
 
 export interface Box {
@@ -41,6 +62,9 @@ export function boxOf(points: readonly Point[]): Box {
   return box;
 }
 
+/** The box round corners of three values each, seen from above. */
+const boxAround = (corners: readonly number[]): Box => boxOf(Array.from({ length: corners.length / 3 }, (_, i) => ({ x: corners[3 * i]!, y: corners[3 * i + 1]! })));
+
 const casters = new WeakMap<Scene3D, Caster[]>();
 
 /** What of a model casts a shadow, found once: only the sun moves while the time slides. */
@@ -48,14 +72,25 @@ function castersOf(model: Scene3D): Caster[] {
   const known = casters.get(model);
   if (known) return known;
   const found: Caster[] = [];
-  const prism = ({ footprint, bottom, top }: { footprint: readonly Point[]; bottom: number; top: number }, narrowing?: number): void => {
-    found.push({ footprint, convex: isConvex(footprint), bottom, top, ...(narrowing ? { narrowing } : {}) });
+  let of: Part = {};
+  const prism = ({ footprint, bottom, top }: { footprint: readonly Point[]; bottom: number; top: number }): void => {
+    for (const piece of isConvex(footprint) ? [footprint] : convexPieces(footprint)) found.push({ ...of, footprint: piece, box: boxOf(piece), bottom, top });
   };
-  for (const solid of model.solids) {
-    if (solid.material === "foliage") {
-      // A crown narrows to its top, and lets light in under it.
-      prism({ footprint: solid.footprint, bottom: (solid.top + solid.bottom) / 2, top: solid.top }, 0.46);
-    } else if (solid.id.endsWith(":trunk")) prism(solid);
+  for (const [index, solid] of model.solids.entries()) {
+    of = partOf(solid.id);
+    if (solid.material === "foliage" || solid.id.endsWith(":trunk")) {
+      const parts = solid.parts ?? [];
+      // A bed of flowers is too low and too fine to draw leaf by leaf.
+      if (parts.length === 0 || parts.some(({ material }) => material === "soil")) prism(solid);
+      // A plant's clumps of leaves and branches in the shapes the 3D view gives them, in leaf all year.
+      else parts.forEach((part, place) => {
+        if (part.material === "litter" || part.material === "blossom") return;
+        const sink = { positions: [] as number[], normals: [] as number[] };
+        shaped(part.footprint, part.bottom, part.top, part.form, sink, Math.floor(hash(index, place) * 1e5));
+        const corners = distinct(sink.positions);
+        found.push({ ...of, corners, box: boxAround(corners), bottom: part.bottom, top: part.top });
+      });
+    }
     else if (INDOORS.has(solid.kind)) continue;
     // Outside steps go down from the floor they are at: low, and drawn over the light on the ground round them.
     else if (/(^|\/)steps@/.test(solid.id)) continue;
@@ -64,15 +99,31 @@ function castersOf(model: Scene3D): Caster[] {
       fenceParts(solid as StyledSolid, "modern").forEach((rail) => prism(rail));
     } else if (solid.surfaces?.length) {
       for (const { material, positions } of solid.surfaces) {
-        if (!CLEAR.has(material)) found.push({ faces: positions, bottom: solid.bottom, top: solid.top });
+        // Over a window cut to a gable the wall comes with it.
+        if (!CLEAR.has(material)) found.push({ ...(WALLS.has(material) ? {} : of), faces: positions, box: boxAround(positions), bottom: solid.bottom, top: solid.top });
       }
-    } else if (solid.kind === "railing" ? solid.parts : solid.parts?.some((part) => CLEAR.has(part.material))) {
-      // A window's frame, a glass door's, a railing's slats: the light comes by between them.
-      for (const part of solid.parts!) if (!CLEAR.has(part.material)) prism(part);
+    } else if (solid.parts && (solid.kind !== "door" || solid.parts.some((part) => CLEAR.has(part.material)))) {
+      // A window's frame, a glass door's, the slats of a railing or a partition: the light comes by between them.
+      for (const part of solid.parts) if (!CLEAR.has(part.material)) prism(part);
     } else if (!CLEAR.has(solid.material)) prism(solid);
   }
   casters.set(model, found);
   return found;
+}
+
+/** The corners of some triangles in metres, each once, in millimetres. */
+function distinct(positions: readonly number[]): number[] {
+  const corners = new Map<string, number[]>();
+  for (let i = 0; i < positions.length; i += 3) {
+    const corner = [0, 1, 2].map((k) => Math.round(positions[i + k]! * 1000));
+    corners.set(corner.join(), corner);
+  }
+  return [...corners.values()].flat();
+}
+
+function partOf(id: string): Part {
+  const [, plan = "", kind, name] = /^(.*\/)?(window|door|opening|stair)[@:]([^:~]+)/.exec(id) ?? [];
+  return kind === "stair" ? { stair: `${plan}${name}` } : kind ? { opening: `${plan}@${name}` } : {};
 }
 
 function isConvex(points: readonly Point[]): boolean {
@@ -87,57 +138,60 @@ function isConvex(points: readonly Point[]): boolean {
   });
 }
 
+/** Whether two boxes overlap. */
+export const meet = (a: Box, b: Box): boolean => a.minX < b.maxX && a.maxX > b.minX && a.minY < b.maxY && a.maxY > b.minY;
+
 /**
- * The shadows of a model on level ground at `height`, lit from `sun`, a unit vector towards it: polygons in plan
- * millimetres that overlap, all wound the same way, so that they fill as one. With `within`, only those that reach one
- * of its boxes. None with the sun down.
+ * The shadows of a model on level ground at `height`, lit from `sun`, a unit vector towards it: convex polygons in plan
+ * millimetres that overlap, all anticlockwise, so that they fill as one. With `within`, only those that reach one of its
+ * boxes. None with the sun down.
  */
-export function thrownShadows(model: Scene3D, sun: { x: number; y: number; z: number }, height: number, within?: readonly Box[]): Point[][] {
+export function thrownShadows(model: Scene3D, sun: { x: number; y: number; z: number }, height: number, within?: readonly Box[]): Shadow[] {
   if (sun.z <= 0) return [];
   const slope = 1 / Math.max(0.001, sun.z);
   const across = -sun.x * slope;
   const along = -sun.y * slope;
-  const shadows: Point[][] = [];
-  const reaches = (points: readonly Point[]): boolean => {
-    if (!within) return true;
-    const box = boxOf(points);
-    return within.some((ground) => box.minX < ground.maxX && box.maxX > ground.minX && box.minY < ground.maxY && box.maxY > ground.minY);
+  const shadows: Shadow[] = [];
+  const lands = (box: Box): boolean => !within || within.some((ground) => meet(box, ground));
+  // Most of a model shades none of the boxes: told by the box round a caster, thrown from its foot and from its top.
+  const reaches = ({ box, bottom, top }: Caster): boolean => {
+    const from = Math.max(0, bottom - height);
+    const to = top - height;
+    return lands({
+      minX: box.minX + Math.min(across * from, across * to), maxX: box.maxX + Math.max(across * from, across * to),
+      minY: box.minY + Math.min(along * from, along * to), maxY: box.maxY + Math.max(along * from, along * to)
+    });
   };
-  const add = (points: Point[]): void => {
+  const add = (points: Point[], { opening, stair }: Part): void => {
     const size = signedArea(points);
-    if (Math.abs(size) < 1 || !reaches(points)) return;
-    shadows.push(size > 0 ? points : points.reverse());
+    if (Math.abs(size) < 1 || !lands(boxOf(points))) return;
+    shadows.push({ ring: size > 0 ? points : points.reverse(), ...(opening ? { opening } : {}), ...(stair ? { stair } : {}) });
   };
-  for (const { footprint, convex, bottom, top, narrowing, faces } of castersOf(model)) {
+  for (const caster of castersOf(model)) {
+    const { footprint, bottom, top, faces, corners } = caster;
     // What stands no higher than the ground throws nothing on it, and only what is over it of what does.
-    if (top <= height + 1) continue;
+    if (top <= height + 1 || !reaches(caster)) continue;
     if (faces) {
       for (let i = 0; i + 8 < faces.length; i += 9) {
         const over = above([0, 3, 6].map((k) => ({ x: faces[i + k]!, y: faces[i + k + 1]!, z: faces[i + k + 2]! - height })));
-        if (over.length >= 3) add(over.map(({ x, y, z }) => ({ x: x + across * z, y: y + along * z })));
+        if (over.length >= 3) add(over.map(({ x, y, z }) => ({ x: x + across * z, y: y + along * z })), caster);
       }
+      continue;
+    }
+    if (corners) {
+      const thrown: Point[] = [];
+      for (let i = 0; i < corners.length; i += 3) {
+        const z = Math.max(0, corners[i + 2]! - height);
+        thrown.push({ x: corners[i]! + across * z, y: corners[i + 1]! + along * z });
+      }
+      add(convexHull(thrown), caster);
       continue;
     }
     const from = Math.max(0, bottom - height);
     const to = top - height;
     const low = footprint!.map(({ x, y }) => ({ x: x + across * from, y: y + along * from }));
-    let high = footprint!.map(({ x, y }) => ({ x: x + across * to, y: y + along * to }));
-    if (!reaches([...low, ...high])) continue;
-    if (narrowing) {
-      const x = high.reduce((sum, point) => sum + point.x, 0) / high.length;
-      const y = high.reduce((sum, point) => sum + point.y, 0) / high.length;
-      high = high.map((point) => ({ x: x + (point.x - x) * narrowing, y: y + (point.y - y) * narrowing }));
-    }
-    if (convex) {
-      add(convexHull([...low, ...high]));
-      continue;
-    }
-    add([...low]);
-    add([...high]);
-    low.forEach((point, index) => {
-      const next = (index + 1) % low.length;
-      add([point, low[next]!, high[next]!, high[index]!]);
-    });
+    const high = footprint!.map(({ x, y }) => ({ x: x + across * to, y: y + along * to }));
+    add(convexHull([...low, ...high]), caster);
   }
   return shadows;
 }
