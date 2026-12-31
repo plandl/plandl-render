@@ -1828,10 +1828,10 @@ function pool(item: ResolvedFurniture, frame: LocalFrame): Part[] {
   const coping = 150;
   const parts: Part[] = [{ material: "water", footprint: (item.outline ?? item.footprint).map((point) => ({ ...point })), bottom: floor - SLAB_THICKNESS, top: floor - POOL_WATER_DROP }];
   // Coping stones round the edge, on the deck.
-  parts.push(frame.box("stone", -coping, -coping, W + coping, 0, -20, 20));
-  parts.push(frame.box("stone", -coping, D, W + coping, D + coping, -20, 20));
-  parts.push(frame.box("stone", -coping, 0, 0, D, -20, 20));
-  parts.push(frame.box("stone", W, 0, W + coping, D, -20, 20));
+  parts.push(frame.box("stone", -coping, -coping, W + coping, 0, 0, 20));
+  parts.push(frame.box("stone", -coping, D, W + coping, D + coping, 0, 20));
+  parts.push(frame.box("stone", -coping, 0, 0, D, 0, 20));
+  parts.push(frame.box("stone", W, 0, W + coping, D, 0, 20));
   if (item.steps) {
     // Entry steps across the named end, as the plan draws them: POOL_STEPS treads POOL_STEP wide (all of them in a
     // third of a short pool), the whole depth of the water, each POOL_STEP_RISE below the last, from the deck down.

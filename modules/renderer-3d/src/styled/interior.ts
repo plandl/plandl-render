@@ -126,6 +126,9 @@ export function wallRuns(plan: SitePlan, model: StyledModel): WallRun[] {
 /** The furthest the trim round a window with curtains stands out from the wall, mm: the cloth hangs just clear of it (inhabited). */
 export const BEHIND_CURTAINS = 51;
 
+/** The furthest one strip of trim runs on past the end of the one it lies on, mm. */
+const MOST_PAST = 2;
+
 type Finish = "panel" | "base" | "edge" | "frame" | "crown";
 
 const FINISHES: Record<StyleName, Record<Finish, string>> = {
@@ -202,12 +205,16 @@ export function interior(plan: SitePlan, model: StyledModel, style: StyleName, l
     const paneled = wallPanels(style, room.roomType);
     const width = deco ? 78 : country ? 74 : 48;
     // A strip on the wall from `a` to `b` along it, `low` to `high` above the floor, `depth` out from its face. It ends
-    // at the sides of a mirror and of what else is flat on the wall.
-    function strip(key: Finish, a: number, b: number, low: number, high: number, depth: number, ceiling = false): void {
+    // at the sides of a mirror and of what else is flat on the wall. Of strips laid on one another, each runs on `past`
+    // the end of the one under it, so that at a corner where the wall stops their ends do not lie in one plane.
+    function strip(key: Finish, a: number, b: number, low: number, high: number, depth: number, { ceiling = false, past = 0 } = {}): void {
       const across = face + (sign * depth) / 2;
-      for (const piece of uncovered({ a, b, low, high }, covered)) {
-        const along = (piece.a + piece.b) / 2,
-          length = piece.b - piece.a;
+      for (const piece of uncovered({ a: a - past, b: b + past, low, high }, covered)) {
+        // At a mirror the ones under it stop short instead.
+        const from = piece.a === a - past ? piece.a : piece.a + MOST_PAST - past,
+          to = piece.b === b + past ? piece.b : piece.b - MOST_PAST + past;
+        const along = (from + to) / 2,
+          length = to - from;
         box(
           storey,
           ceiling,
@@ -225,18 +232,18 @@ export function interior(plan: SitePlan, model: StyledModel, style: StyleName, l
     const vaulted = model.vaults?.some((v) => v.room === room.name) ?? false;
     function cornice(a: number, b: number): void {
       if (vaulted || b <= a) return;
-      for (const [drop, depth] of CORNICES[style]) strip("crown", a, b, height - drop, height, depth, true);
-      if (deco) strip("edge", a, b, height - 95, height - 86, 45, true);
+      for (const [drop, depth] of CORNICES[style]) strip("crown", a, b, height - drop, height, depth, { ceiling: true });
+      if (deco) strip("edge", a, b, height - 95, height - 86, 45, { ceiling: true, past: 1 });
     }
     function panels(a: number, b: number, cap = 840): void {
       if (b - a < 1) return;
       const skirting = deco ? 132 : country ? 115 : 76;
       strip("base", a, b, 1, skirting, 28);
-      strip(deco ? "edge" : country ? "frame" : "base", a, b, skirting - 10, skirting + 3, 32);
+      strip(deco ? "edge" : country ? "frame" : "base", a, b, skirting - 10, skirting + 3, 32, { past: 1 });
       if (!paneled || cap < skirting + 100) return;
       strip("panel", a, b, skirting, cap, 13);
-      strip("base", a, b, cap - 38, cap, 26);
-      strip(deco ? "edge" : "frame", a, b, cap - 10, cap + 6, 34);
+      strip("base", a, b, cap - 38, cap, 26, { past: 1 });
+      strip(deco ? "edge" : "frame", a, b, cap - 10, cap + 6, 34, { past: MOST_PAST });
       const count = Math.max(1, Math.round((b - a) / (country ? 114 : deco ? 800 : 590)));
       const span = (b - a) / count;
       for (let i = 0; i < count; i += 1) {
@@ -273,9 +280,10 @@ export function interior(plan: SitePlan, model: StyledModel, style: StyleName, l
       const low = sill ? Math.max(0, sill - 65) : 0;
       // The modern door casings are the leaves' lacquer.
       const casing = style === "modern" && !sill ? "base" : "frame";
-      strip(casing, left, a, low, head, 35);
-      strip(casing, b, right, low, head, 35);
-      strip(casing, left, right, head, head + width, 36);
+      // It stands a little over the opening's edge, in no plane of a cupboard that ends there.
+      strip(casing, left, a + 2, low, head, 35);
+      strip(casing, b - 2, right, low, head, 35);
+      strip(casing, left, right, head - 2, head + width, 36);
       if (sill) {
         // Where a worktop is level with the sill, the two would lie in one plane, so the sill is cut away over it.
         const depth = curtained ? BEHIND_CURTAINS : 68;

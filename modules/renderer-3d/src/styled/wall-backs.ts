@@ -92,6 +92,9 @@ export function wallBacks(model: StyledModel, style: StyleName): (run: WallRun) 
   };
 }
 
+/** How far under a covered area what is below it stops, mm: level with it, its top would lie in one plane with the top of a shower's tray or a plinth. */
+const UNDER = 3;
+
 /** What is left of an area of a wall without the `covered` ones: the pieces beside each first, whole, then those below and above it. */
 export function uncovered(area: WallArea, covered: readonly WallArea[]): WallArea[] {
   let pieces = [area];
@@ -103,7 +106,7 @@ export function uncovered(area: WallArea, covered: readonly WallArea[]): WallAre
       return [
         { ...p, b: a },
         { ...p, a: b },
-        { ...p, a, b, high: c.low },
+        { ...p, a, b, high: c.low - UNDER },
         { ...p, a, b, low: c.high }
       ].filter((q) => q.b > q.a && q.high > q.low);
     });

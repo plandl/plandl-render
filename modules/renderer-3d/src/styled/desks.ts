@@ -20,14 +20,20 @@ function desktop(top: StyledPart, style: StyleName): StyledPart[] {
     ];
   }
   if (style === "art-deco") {
-    // Build up a walnut edge, a slim brass fillet and a writing panel.
+    // Build up a walnut edge, a slim brass fillet and a writing panel. The fillet is a rim round the panel: a plate as
+    // large as the panel, 1 mm under it, showed through it from far off.
     const border = Math.min(35, w / 8, d / 8);
+    const [x0, x1, y0, y1] = [border + 4, w - border - 4, border + 4, d - border - 4];
+    const fillet = (a0: number, b0: number, a1: number, b1: number): StyledPart => f.box("metal", a0, b0, a1, b1, h - 2, h - 1);
     return [
       f.box("lacquer", 3, 3, w - 3, d - 3, 0, 6),
       f.box("metal", 0, 0, w, d, 6, 11, rounded(2)),
       f.box("wood", 0, 0, w, d, 11, h - 2, rounded(4)),
-      f.box("metal", border, border, w - border, d - border, h - 2, h - 1),
-      f.box("lacquer", border + 4, border + 4, w - border - 4, d - border - 4, h - 1, h)
+      fillet(border, border, w - border, y0),
+      fillet(border, y1, w - border, d - border),
+      fillet(border, y0, x0, y1),
+      fillet(x1, y0, w - border, y1),
+      f.box("lacquer", x0, y0, x1, y1, h - 2, h)
     ];
   }
   return [f.box("dark", 8, 8, w - 8, d - 8, 0, 5), f.box("wood", 0, 0, w, d, 5, h, rounded(5))];

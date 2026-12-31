@@ -47,36 +47,38 @@ export function vehicleParts(car: Furnished, style: StyleName): StyledPart[] {
     // The original lamp wraps and plates stop short of the wheel arches.
     if (to < 0.04 || from > 0.96) continue;
     const high = part.top - car.bottom > 0.88 * H;
+    // Straighten the floating roof and bring the rear window closer to vertical. Lift the glass, its posts and the cap as
+    // one at the D pillar. `most`: how high a part may reach, the glass in the roof a little over it.
+    const lifted = (most: number): StyledPart => {
+      const sections = profile.map(({ v, ring }) => {
+        const t = from + v * (to - from);
+        const raise = Math.max(0, Math.min(1, (t - 0.58) / 0.36));
+        return {
+          v,
+          ring: ring.map(([x, z]): Pair => {
+            const height = (part.bottom - car.bottom + z * (part.top - part.bottom)) / H;
+            const gain = Math.min(most - height, 0.044 * raise * Math.max(0, Math.min(1, (height - 0.65) / 0.25)));
+            return [x, z + (gain * H) / (part.top - part.bottom)];
+          })
+        };
+      });
+      // Recompute the section envelope after raising the tail.
+      const top = Math.max(...sections.flatMap((s) => s.ring.map((p) => p[1])));
+      for (const section of sections) {
+        for (const p of section.ring) p[1] /= top;
+      }
+      return { ...part, top: part.bottom + top * (part.top - part.bottom), form: { shape: "loft", sections } };
+    };
     if (shape === "loft" && high && part.material === "tint" && profile[0]!.ring.length === 8) {
       // The scene already cuts each post to the curvature of the glazing.
-      parts.push({ ...part, material: pickup ? "car" : "dark" });
+      const post = deco ? lifted(0.997) : part;
+      // The rear post covers both the glass lifted behind it and the door's, which stays: it stands out from either.
+      const middle = (post.footprint[0]!.x + post.footprint[2]!.x) / 2 - origin.x, along = (post.footprint[0]!.y + post.footprint[2]!.y) / 2 - origin.y;
+      const out = deco && from > 0.58 ? 8 * Math.sign(middle * frame.along.x + along * frame.along.y - W / 2) : 0;
+      parts.push({ ...post, footprint: post.footprint.map((p) => ({ x: p.x + out * frame.along.x, y: p.y + out * frame.along.y })), material: pickup ? "car" : "dark" });
     } else if (shape === "loft" && high) {
       if (deco) {
-        // Straighten the floating roof and bring the rear window closer to vertical. Lift the glass and the cap as one
-        // at the D pillar.
-        const sections = profile.map(({ v, ring }) => {
-          const t = from + v * (to - from);
-          const raise = Math.max(0, Math.min(1, (t - 0.58) / 0.36));
-          return {
-            v,
-            ring: ring.map(([x, z]): Pair => {
-              const height = (part.bottom - car.bottom + z * (part.top - part.bottom)) / H;
-              const gain = Math.min(0.997 - height, 0.044 * raise * Math.max(0, Math.min(1, (height - 0.65) / 0.25)));
-              return [x, z + (gain * H) / (part.top - part.bottom)];
-            })
-          };
-        });
-        // Recompute the section envelope after raising the tail.
-        const top = Math.max(...sections.flatMap((s) => s.ring.map((p) => p[1])));
-        for (const section of sections) {
-          for (const p of section.ring) p[1] /= top;
-        }
-        parts.push({
-          ...part,
-          top: part.bottom + top * (part.top - part.bottom),
-          material: part.material === "car" ? "dark" : part.material,
-          form: { shape: "loft", sections }
-        });
+        parts.push(part.material === "car" ? { ...lifted(0.995), material: "dark" } : lifted(0.997));
       } else if (pickup) {
         // Leave the glass and pillars at the hinged doors in place.
         const end = part.material === "car" ? 0.757 : 0.746;
@@ -155,7 +157,7 @@ export function vehicleParts(car: Furnished, style: StyleName): StyledPart[] {
     wrap(
       "lens",
       [
-        [6 / L, 0.424],
+        [4 / L, 0.424],
         [12 / L, 0.432],
         [0.012, 0.471],
         [0.026, 0.487],
@@ -171,7 +173,7 @@ export function vehicleParts(car: Furnished, style: StyleName): StyledPart[] {
       [pickup ? 0.954 : 0.933, 0.5],
       [0.985, 0.493],
       [1 - 13 / L, 0.439],
-      [1 - 7 / L, 0.431]
+      [1 - (pickup ? 4 : 1) / L, 0.431]
     ];
     wrap("brake", rear, pickup ? 0.364 : 0.519, pickup ? 0.577 : 0.566);
   }
@@ -350,34 +352,34 @@ function truck(box: Box, nose: Plate, tail: Plate): void {
   box("car", -0.403, 0.403, 0.739, 0.752, 0.638, 0.954);
   box("tint", -0.363, 0.363, 0.75, 0.753, 0.69, 0.925);
   for (const s of [-1, 1]) {
-    box("dark", s * 0.112 - 0.009, s * 0.112 + 0.009, 0.752, 0.754, 0.69, 0.925);
-    box("dark", s * 0.42 - 0.04, s * 0.42 + 0.04, 0.757, 0.968, 0.639, 0.661);
+    box("dark", s * 0.112 - 0.009, s * 0.112 + 0.009, 0.752, 0.754, 0.688, 0.927);
+    box("dark", s * 0.4185 - 0.0415, s * 0.4185 + 0.0415, 0.757, 0.968, 0.639, 0.661);
     box("trim", s * 0.47 - 0.03, s * 0.47 + 0.03, 0.26, 0.685, 0.128, 0.165);
   }
   box("brake", -0.095, 0.095, 0.752, 0.758, 0.935, 0.958);
   box("dark", -0.38, 0.38, 0.754, 0.757, 0.46, 0.65);
   box("dark", -0.38, 0.38, 0.755, 0.964, 0.459, 0.465);
   for (let i = -6; i <= 6; i++) box("dark", i * 0.056 - 0.012, i * 0.056 + 0.012, 0.76, 0.96, 0.464, 0.475);
-  nose("trim", 2, -0.294, 0.294, 0.304, 0.547, 0.026);
-  nose("dark", 5, -0.275, 0.275, 0.322, 0.529, 0.015);
+  nose("trim", 3, -0.294, 0.294, 0.304, 0.547, 0.026);
+  nose("dark", 6, -0.275, 0.275, 0.322, 0.529, 0.015);
   for (const z of [0.37, 0.42, 0.47]) nose("trim", 9, -0.272, 0.272, z, z + 0.015);
   nose("trim", 5, -0.405, 0.405, 0.222, 0.286, 0.018);
   for (const s of [-1, 1]) {
     const x = s * 0.36;
-    nose("dark", 2, x - 0.06, x + 0.06, 0.354, 0.54, 0.012);
+    nose("dark", 3, x - 0.06, x + 0.06, 0.354, 0.54, 0.012);
     for (const z of [0.37, 0.455]) nose("lens", 8, x - 0.049, x + 0.049, z, z + 0.067, 0.01);
-    tail("brake", 5, x - 0.008, x + 0.008, 0.34, 0.61);
-    tail("brake", 5, s * 0.401 - 0.03, s * 0.401 + 0.03, 0.34, 0.61, 0.012);
-    tail("lens", 8, s * 0.401 - 0.025, s * 0.401 + 0.025, 0.386, 0.429);
+    tail("brake", 6, x - 0.008, x + 0.008, 0.34, 0.61);
+    tail("brake", 6, s * 0.401 - 0.03, s * 0.401 + 0.03, 0.34, 0.61, 0.012);
+    tail("lens", 9, s * 0.401 - 0.025, s * 0.401 + 0.025, 0.386, 0.429);
   }
   tail("dark", 5, -0.09, 0.09, 0.537, 0.582);
   tail("trim", 3, -0.425, 0.425, 0.26, 0.316, 0.015);
 }
 
 function wagon(nose: Plate, tail: Plate): void {
-  nose("dark", 2, -0.26, 0.26, 0.438, 0.538, 0.013);
-  for (let i = -6; i <= 6; i++) nose("trim", 5, i * 0.037 - 0.003, i * 0.037 + 0.003, 0.445, 0.531, 0.001);
-  for (const z of [0.453, 0.481, 0.509]) nose("trim", 8, -0.255, 0.255, z, z + 0.005, 0.001);
+  nose("dark", 3, -0.26, 0.26, 0.438, 0.538, 0.013);
+  for (let i = -6; i <= 6; i++) nose("trim", 6, i * 0.037 - 0.003, i * 0.037 + 0.003, 0.445, 0.531, 0.001);
+  for (const z of [0.453, 0.481, 0.509]) nose("trim", 9, -0.255, 0.255, z, z + 0.005, 0.001);
   nose("dark", 3, -0.371, 0.371, 0.236, 0.341, 0.018);
   nose("trim", 6, -0.355, 0.355, 0.239, 0.251);
   tail("tint", 3, -0.425, 0.425, 0.525, 0.607);
@@ -412,8 +414,8 @@ function estate(box: Box, nose: Plate, tail: Plate, panel: Panel): void {
     ];
     if (s < 0) grille.reverse();
     for (const [mat, reveal, scale] of [
-      ["trim", 2, 1],
-      ["dark", 5, 0.88]
+      ["trim", 3, 1],
+      ["dark", 6, 0.88]
     ] as const) {
       panel(
         false,
@@ -434,8 +436,8 @@ function estate(box: Box, nose: Plate, tail: Plate, panel: Panel): void {
       nose("lens", 8, x + offset - 0.031, x + offset + 0.031, 0.505, 0.531);
       nose("lens", 8, x + offset - 0.029, x + offset + 0.029, 0.38, 0.421, 0.012);
     }
-    tail("tint", 4, s * 0.29 - 0.144, s * 0.29 + 0.144, 0.474, 0.576, 0.022);
-    for (const z of [0.495, 0.543]) tail("brake", 8, s * 0.29 - 0.131, s * 0.29 + 0.131, z, z + 0.019);
+    tail("tint", 6, s * 0.29 - 0.144, s * 0.29 + 0.144, 0.474, 0.576, 0.022);
+    for (const z of [0.495, 0.543]) tail("brake", 9, s * 0.29 - 0.131, s * 0.29 + 0.131, z, z + 0.019);
     tail("trim", 7, x - 0.046, x + 0.046, 0.266, 0.303, 0.01);
     const rail = s * 0.355;
     box("trim", rail - 0.011, rail + 0.011, 0.455, 0.83, 0.966, 0.999);
