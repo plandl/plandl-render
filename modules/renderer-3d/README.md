@@ -10,7 +10,7 @@ npm install @plandl/3d three
 
 | Import | What it has | three.js |
 | --- | --- | --- |
-| `@plandl/3d` | `buildScene(plan)` (the model as plain solids, `Scene3D`), `sunPosition`, `daylight`, `sunPatches`, `seasonAt`, `CITIES` and `cityList`, `modelSpeech` (names in a language), the walking world, door keys, the `STYLES` | no |
+| `@plandl/3d` | `buildScene(plan)` (the model as plain solids, `Scene3D`), `sunPosition`, `daylight`, `sunPatches` (the sun on the rooms' floors), `sunlitGround` (and on terraces, balconies and courtyards, less the shade on them), `seasonAt`, `CITIES` and `cityList`, `modelSpeech` (names in a language), the walking world, door keys, the `STYLES` | no |
 | `@plandl/3d/viewer` | `PlanViewer3D`: the model on a canvas it adds to an element of yours, with a camera to turn, the sky, shadows, walking and doors | yes |
 
 ```js

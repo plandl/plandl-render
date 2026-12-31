@@ -14,7 +14,7 @@ const { plan } = resolveSource(source);
 const svg = renderSvg(plan, { units: "us", clearances: true });
 ```
 
-Options: `grid`, `gridLabels` (`"dimensions"` or `"numbers"`), `labels`, `clearances`, `storey`, `units` (`"metric"` or `"us"`), `keepGridSpace`, `sunlight`, `north` (a compass, its needle this many degrees clockwise from the top of the drawing), `issues` (diagnostics to mark in red on the plan, numbered by their position in the list; `orientDiagnostic` in `@plandl/core` turns a warning's place for a turned plan), `language` and `words` (below).
+Options: `grid`, `gridLabels` (`"dimensions"` or `"numbers"`), `labels`, `clearances`, `storey`, `units` (`"metric"` or `"us"`), `keepGridSpace`, `sunlight` and `sunlitGround` (`sunPatches` and `sunlitGround` in `@plandl/3d` work them out), `north` (a compass, its needle this many degrees clockwise from the top of the drawing), `issues` (diagnostics to mark in red on the plan, numbered by their position in the list; `orientDiagnostic` in `@plandl/core` turns a warning's place for a turned plan), `language` and `words` (below).
 
 ## Languages
 
