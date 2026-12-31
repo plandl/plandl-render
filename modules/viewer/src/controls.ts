@@ -3,12 +3,12 @@ import type { Units } from "@plandl/core";
 import { parseStyle } from "@plandl/3d";
 import type { Style } from "@plandl/3d";
 import { setStylePreference } from "./style-preference.js";
-import { animationPreference, reducedMotion, setAnimationPreference } from "./animation-preference.js";
+import { transitionPreference, reducedMotion, setTransitionPreference } from "./transition-preference.js";
 import { placeMenu } from "./menu.js";
 import { setUnitsPreference, unitsPreference } from "./units-preference.js";
 
 // The controls under a plan (controls-template.ts builds them), shared by the plan viewers and the playground. stage.ts
-// drives the views, Sun, Storey's menu, Zoom, Style, Animations and full screen; the hosts drive the rest.
+// drives the views, Sun, Storey's menu, Zoom, Style, Transitions and full screen; the hosts drive the rest.
 
 export interface PlanControls {
   /** The whole block: its data-mode is "2d" or "3d", and its data-layout "line", "rows" or "rail" (stage.ts). */
@@ -45,7 +45,7 @@ export interface PlanControls {
   /** The switch for the 3D view's style, a button for each. */
   style: HTMLButtonElement[];
   /** The On / Off switch for the movement from one view to the next. */
-  animations: HTMLButtonElement[];
+  transitions: HTMLButtonElement[];
   source?: HTMLButtonElement;
   editorLink?: HTMLAnchorElement;
 }
@@ -99,7 +99,7 @@ export function planControls(container: ParentNode | null | undefined): PlanCont
     issues: find<HTMLInputElement>(root, ".plandl-issues-toggle"),
     units: [...root.querySelectorAll<HTMLButtonElement>(".plandl-units [data-units]")],
     style: [...root.querySelectorAll<HTMLButtonElement>(".plandl-style [data-style]")],
-    animations: [...root.querySelectorAll<HTMLButtonElement>(".plandl-animations [data-animations]")],
+    transitions: [...root.querySelectorAll<HTMLButtonElement>(".plandl-transitions [data-transitions]")],
     source: find<HTMLButtonElement>(root, ".plandl-source-toggle"),
     editorLink: find<HTMLAnchorElement>(root, ".plandl-editor-link")
   };
@@ -154,17 +154,17 @@ export function connectStyleButtons(buttons: HTMLButtonElement[]): void {
   }
 }
 
-/** Shows which button of an Animations switch is pressed; greyed at Off where the reader's system asks for reduced motion. */
-export function showAnimations(buttons: HTMLButtonElement[], on: boolean): void {
+/** Shows which button of an Transitions switch is pressed; greyed at Off where the reader's system asks for reduced motion. */
+export function showTransitions(buttons: HTMLButtonElement[], on: boolean): void {
   const still = reducedMotion();
   for (const button of buttons) {
-    button.setAttribute("aria-pressed", String((button.dataset.animations === "on") === (on && !still)));
+    button.setAttribute("aria-pressed", String((button.dataset.transitions === "on") === (on && !still)));
     button.disabled = still;
   }
 }
 
-/** Sets an Animations switch to the remembered choice and connects it: choosing remembers it and tells every viewer. */
-export function connectAnimationButtons(buttons: HTMLButtonElement[]): void {
-  showAnimations(buttons, animationPreference());
-  for (const button of buttons) button.addEventListener("click", () => setAnimationPreference(button.dataset.animations === "on"));
+/** Sets an Transitions switch to the remembered choice and connects it: choosing remembers it and tells every viewer. */
+export function connectTransitionButtons(buttons: HTMLButtonElement[]): void {
+  showTransitions(buttons, transitionPreference());
+  for (const button of buttons) button.addEventListener("click", () => setTransitionPreference(button.dataset.transitions === "on"));
 }

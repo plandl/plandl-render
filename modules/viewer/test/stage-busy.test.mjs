@@ -26,7 +26,7 @@ class View {
   isWalking = false;
   atRest = true;
   constructor() { made.push(this); }
-  setAnimations() {}
+  setTransitions() {}
   render() { setImmediate(() => this.onRender?.()); }
   async setStyle(style) { this.log.push(`style ${style}`); this.style = style; this.render(); }
   show(scene) { this.log.push(`show ${scene}`); this.render(); }

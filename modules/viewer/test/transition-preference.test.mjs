@@ -1,9 +1,9 @@
-// node --test modules/viewer/test/*.test.mjs (after npm run build) — the Animations choice remembered on the site.
+// node --test modules/viewer/test/*.test.mjs (after npm run build) — the Transitions choice remembered on the site.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { controlsMarkup } from "../dist/controls-template.js";
-import { animationPreference, onAnimationChange, setAnimationPreference } from "../dist/animation-preference.js";
-import { showAnimations } from "../dist/controls.js";
+import { transitionPreference, onTransitionChange, setTransitionPreference } from "../dist/transition-preference.js";
+import { showTransitions } from "../dist/controls.js";
 
 /** A page's localStorage and window, enough for the preference: a Map, and an EventTarget for its events. */
 function page() {
@@ -20,31 +20,31 @@ function page() {
 
 test("On until the reader turns them off, and On is not stored", () => {
   const items = page();
-  assert.equal(animationPreference(), true);
-  setAnimationPreference(false);
-  assert.equal(items.get("plandl-animations"), "off");
-  assert.equal(animationPreference(), false);
-  setAnimationPreference(true);
-  assert.equal(items.has("plandl-animations"), false);
-  assert.equal(animationPreference(), true);
+  assert.equal(transitionPreference(), true);
+  setTransitionPreference(false);
+  assert.equal(items.get("plandl-transitions"), "off");
+  assert.equal(transitionPreference(), false);
+  setTransitionPreference(true);
+  assert.equal(items.has("plandl-transitions"), false);
+  assert.equal(transitionPreference(), true);
 });
 
 test("what the Walking switch stored is cleared away", () => {
   const items = page();
   items.set("plandl-walking", "solid");
-  animationPreference();
+  transitionPreference();
   assert.equal(items.has("plandl-walking"), false);
 });
 
 test("every viewer on the page hears the choice, and other tabs' changes", () => {
   page();
   const heard = [];
-  onAnimationChange((on) => heard.push(on));
-  setAnimationPreference(false);
+  onTransitionChange((on) => heard.push(on));
+  setTransitionPreference(false);
   const storage = (key, newValue) => Object.assign(new Event("storage"), { key, newValue });
-  window.dispatchEvent(storage("plandl-animations", null));
+  window.dispatchEvent(storage("plandl-transitions", null));
   window.dispatchEvent(storage("plandl-style", "off"));
-  window.dispatchEvent(storage("plandl-animations", "off"));
+  window.dispatchEvent(storage("plandl-transitions", "off"));
   assert.deepEqual(heard, [false, true, false]);
 });
 
@@ -57,31 +57,32 @@ test("without storage the switch still works for the page", () => {
   });
   globalThis.window = new EventTarget();
   const heard = [];
-  onAnimationChange((on) => heard.push(on));
-  assert.equal(animationPreference(), true);
-  setAnimationPreference(false);
+  onTransitionChange((on) => heard.push(on));
+  assert.equal(transitionPreference(), true);
+  setTransitionPreference(false);
   assert.deepEqual(heard, [false]);
 });
 
-test("More has Animations, On and Off, and no Walking", () => {
+test("More has Transitions, On and Off, and no Walking", () => {
   const markup = controlsMarkup();
-  const buttons = [...markup.matchAll(/data-animations="(\w+)"[^>]*>([^<]+)</g)].map(([, value, name]) => [value, name]);
+  const buttons = [...markup.matchAll(/data-transitions="(\w+)"[^>]*>([^<]+)</g)].map(([, value, name]) => [value, name]);
   assert.deepEqual(buttons, [["on", "On"], ["off", "Off"]]);
+  assert.match(markup, /plandl-menu-transitions"><span>Transitions</);
   assert.doesNotMatch(markup, /data-walking|>Walking</);
-  assert.match(controlsMarkup({ animations: false }), /plandl-menu-animations" hidden/);
+  assert.match(controlsMarkup({ transitions: false }), /plandl-menu-transitions" hidden/);
 });
 
 test("where the system asks for reduced motion the switch stands greyed at Off", () => {
-  const button = (value) => ({ dataset: { animations: value }, disabled: false, pressed: "", setAttribute(_, pressed) { this.pressed = pressed; } });
+  const button = (value) => ({ dataset: { transitions: value }, disabled: false, pressed: "", setAttribute(_, pressed) { this.pressed = pressed; } });
   const buttons = [button("on"), button("off")];
   const shown = () => buttons.map(({ pressed, disabled }) => [pressed, disabled]);
-  showAnimations(buttons, true);
+  showTransitions(buttons, true);
   assert.deepEqual(shown(), [["true", false], ["false", false]]);
-  showAnimations(buttons, false);
+  showTransitions(buttons, false);
   assert.deepEqual(shown(), [["false", false], ["true", false]]);
   globalThis.matchMedia = () => ({ matches: true });
   try {
-    showAnimations(buttons, true);
+    showTransitions(buttons, true);
     assert.deepEqual(shown(), [["false", true], ["true", true]]);
   } finally {
     delete globalThis.matchMedia;

@@ -86,12 +86,12 @@ export interface ControlWords {
   styleModernTitle: string;
   styleArtDecoTitle: string;
   styleCountryTitle: string;
-  animations: string;
-  animationsTitle: string;
-  animationsOn: string;
-  animationsOnTitle: string;
-  animationsOff: string;
-  animationsOffTitle: string;
+  transitions: string;
+  transitionsTitle: string;
+  transitionsOn: string;
+  transitionsOnTitle: string;
+  transitionsOff: string;
+  transitionsOffTitle: string;
   editor: string;
   editorTitle: string;
   editorTurnedTitle: string;
@@ -219,7 +219,7 @@ export const ENGLISH: ControlWords = {
   more: "More",
   moreTitle: "More: {things}",
   moreTurn: "rotate, mirror",
-  moreChoices: "units, style, animations",
+  moreChoices: "units, style, transitions",
   moreEditor: "open in the editor",
   rotate: "Rotate 90°",
   rotateTitle: "Rotate the plan 90° clockwise",
@@ -237,12 +237,12 @@ export const ENGLISH: ControlWords = {
   styleModernTitle: "Modern: pale oak, white walls and simple lines",
   styleArtDecoTitle: "Art Deco: walnut, brass and deep colours",
   styleCountryTitle: "Country: painted wood, brick and patterned cloth",
-  animations: "Animations",
-  animationsTitle: "Animations: whether one view moves into the next",
-  animationsOn: "On",
-  animationsOnTitle: "On: the drawing stands up into the model, and the camera flies from view to view",
-  animationsOff: "Off",
-  animationsOffTitle: "Off: another view, storey or style shows at once",
+  transitions: "Transitions",
+  transitionsTitle: "Transitions: whether one view moves into the next",
+  transitionsOn: "On",
+  transitionsOnTitle: "On: the drawing stands up into the model, and the camera flies from view to view",
+  transitionsOff: "Off",
+  transitionsOffTitle: "Off: another view, storey or style shows at once",
   editor: "Open in editor",
   editorTitle: "Open this plan in the plandl.com editor, in a new tab; it replaces the plan open there",
   editorTurnedTitle: "Opens the plan as written, not rotated or mirrored, in the plandl.com editor, in a new tab",
