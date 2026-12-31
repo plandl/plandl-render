@@ -8,6 +8,7 @@ import { layoutLights, lightMaterials } from "./lighting.js";
 import type { LightingUniforms } from "./lighting.js";
 import { designs } from "./styles.js";
 import type { DisposableGroup, PlacedRoom, Point, SitePlan, StyledModel, StyleName } from "./types.js";
+import { uncovered, wallBacks } from "./wall-backs.js";
 
 /** An opening in a wall run, from `a` to `b` along it, `sill` to `head` above the room's floor, mm. */
 export interface WallHole {
@@ -187,25 +188,32 @@ export function interior(plan: SitePlan, model: StyledModel, style: StyleName, l
     pose.updateMatrix();
     batch.instances.push(pose.matrix.clone());
   }
-  for (const { room, storey, floor, vertical, sign, face, start, end, holes } of wallRuns(plan, model)) {
+  const backsOn = wallBacks(model, style);
+  for (const run of wallRuns(plan, model)) {
+    const { room, storey, floor, vertical, sign, face, start, end, holes } = run;
+    const { covered, boards } = backsOn(run);
     const height = (room.roomHeight ?? model.storeys[storey]!.height) - SLAB_THICKNESS;
     const paneled = wallPanels(style, room.roomType);
     const width = deco ? 78 : country ? 74 : 48;
-    // A strip on the wall from `a` to `b` along it, `low` to `high` above the floor, `depth` out from its face.
+    // A strip on the wall from `a` to `b` along it, `low` to `high` above the floor, `depth` out from its face. It ends
+    // at the sides of a mirror and of what else is flat on the wall.
     function strip(key: Finish, a: number, b: number, low: number, high: number, depth: number, ceiling = false): void {
-      const along = (a + b) / 2,
-        across = face + (sign * depth) / 2;
-      box(
-        storey,
-        ceiling,
-        key,
-        vertical ? across : along,
-        vertical ? along : across,
-        floor + (low + high) / 2,
-        vertical ? depth : b - a,
-        vertical ? b - a : depth,
-        high - low
-      );
+      const across = face + (sign * depth) / 2;
+      for (const piece of uncovered({ a, b, low, high }, covered)) {
+        const along = (piece.a + piece.b) / 2,
+          length = piece.b - piece.a;
+        box(
+          storey,
+          ceiling,
+          key,
+          vertical ? across : along,
+          vertical ? along : across,
+          floor + (piece.low + piece.high) / 2,
+          vertical ? depth : length,
+          vertical ? length : depth,
+          piece.high - piece.low
+        );
+      }
     }
     // The cornice, with a thin gilt line in Art Deco. A room open to the roof has no flat ceiling to carry one.
     const vaulted = model.vaults?.some((v) => v.room === room.name) ?? false;
@@ -272,6 +280,17 @@ export function interior(plan: SitePlan, model: StyledModel, style: StyleName, l
           pieces = pieces.flatMap((p) => subtractConvex(p, top.footprint));
           if (!pieces.length) break;
         }
+        // It ends at what is flat on the wall, as the rest of the trim does, and stays behind a headboard that it would
+        // stand a little out of.
+        const cutBack = (a: number, b: number, from: number): void => {
+          const near = face + sign * from,
+            far = face + sign * depth;
+          const [low, high] = [Math.min(near, far), Math.max(near, far)];
+          const cut = vertical ? rectangle(low, a, high, b) : rectangle(a, low, b, high);
+          pieces = pieces.flatMap((p) => subtractConvex(p, cut));
+        };
+        for (const c of covered) if (c.low < sill && c.high > low) cutBack(c.a, c.b, 0);
+        for (const c of boards) if (c.low < sill && c.high >= sill && c.front > 35 && c.front < depth) cutBack(c.a, c.b, 35);
         for (const piece of pieces) {
           const xs = piece.map((p) => p.x),
             ys = piece.map((p) => p.y);
