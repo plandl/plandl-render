@@ -1601,7 +1601,8 @@ function drawPart(
     // A space's LABEL is drawn in place of its NAME; a merged member's is not drawn, only its compound's.
     // A stairwell and a void are holes in this floor: they have no floor area of their own here.
     const note = room.type === "VOID" ? say.word("openBelow") : room.stair?.part === "TOP" ? undefined : say.area(room.area);
-    const shapes = members.flatMap((member) => takenCells(member).length > 0 || member.stacked ? drawnFloor(plan, member, inset) : [spaceOutline(member)]);
+    // A carport's floor is its ground, out to its posts, past its grid lines: its name fits before the car's nose.
+    const shapes = members.flatMap((member) => takenCells(member).length > 0 || member.stacked ? drawnFloor(plan, member, inset) : (member.terraceType === "CARPORT" && member.outline?.polygons) || [spaceOutline(member)]);
     const label = placeLabel({ value: room.label ?? room.name, note, centre: center, members, shapes, inset, walls, obstacles, nameSize: fullName, areaSize: fullArea });
     const { at, lines, nameSize, areaSize } = label;
     const lineHeight = nameSize * 1.15;
