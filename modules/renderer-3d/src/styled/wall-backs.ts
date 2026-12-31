@@ -12,6 +12,8 @@ export interface WallArea {
   b: number;
   low: number;
   high: number;
+  /** Of what covers it: a mirror, which hangs with nothing of its own below it. */
+  hangs?: boolean;
 }
 
 /** A part of a piece with its back on the wall, and its face `front` out from it. */
@@ -89,7 +91,7 @@ export function wallBacks(model: StyledModel, style: StyleName): (run: WallRun) 
       });
       boards.push(...backs.map(({ back }) => back));
       // The thick parts beside a thin one count too, so that the trim ends outside the piece and not inside it.
-      const whole = backs.filter(({ share }) => share > 0).map(({ back, share }) => ({ ...back, high: back.low + (back.high - back.low) * share }));
+      const whole = backs.filter(({ share }) => share > 0).map(({ back, share }) => ({ ...back, high: back.low + (back.high - back.low) * share, hangs: solid.material === "mirror" }));
       if (whole.some((back) => back.front < THIN)) covered.push(...whole);
     }
     // The trim runs on a little way into a chimney's breast, and has nothing of its own inside it.
@@ -115,7 +117,7 @@ export function uncovered(area: WallArea, covered: readonly WallArea[]): WallAre
       return [
         { ...p, b: a },
         { ...p, a: b },
-        { ...p, a, b, high: c.low - UNDER },
+        { ...p, a, b, high: c.low - (c.hangs ? 0 : UNDER) },
         { ...p, a, b, low: c.high }
       ].filter((q) => q.b > q.a && q.high > q.low);
     });

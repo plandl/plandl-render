@@ -8,7 +8,7 @@ import { layoutLights, lightMaterials } from "./lighting.js";
 import type { LightingUniforms } from "./lighting.js";
 import { designs } from "./styles.js";
 import type { DisposableGroup, PlacedRoom, Point, SitePlan, StyledModel, StyleName } from "./types.js";
-import { uncovered, wallBacks } from "./wall-backs.js";
+import { uncovered, wallBacks, type WallArea } from "./wall-backs.js";
 
 /** An opening in a wall run, from `a` to `b` along it, `sill` to `head` above the room's floor, mm. */
 export interface WallHole {
@@ -127,9 +127,9 @@ export function wallRuns(plan: SitePlan, model: StyledModel): WallRun[] {
 export const BEHIND_CURTAINS = 51;
 
 /** The furthest one strip of trim runs on past the end of the one it lies on, mm. */
-const MOST_PAST = 2;
-/** How far short of what is flat on the wall the lowest strip ends, mm. */
-const SHORT = 3;
+const MOST_PAST = 3;
+/** How far short of what is flat on the wall the lowest strip ends, mm: the one that runs on the most meets it. */
+const SHORT = MOST_PAST;
 
 type Finish = "panel" | "base" | "edge" | "frame" | "crown";
 
@@ -215,11 +215,18 @@ export function interior(plan: SitePlan, model: StyledModel, style: StyleName, l
       const across = face + (sign * (depth - back)) / 2;
       // One that is drawn `whole` or not at all keeps clear of them too.
       const clear = whole ? SHORT + 1 : past;
-      for (const piece of uncovered({ a: a - clear, b: b + clear, low, high }, covered)) {
+      const pieces = uncovered({ a: a - clear, b: b + clear, low, high }, covered);
+      // How much farther a piece goes at its end `at`, up to the piece of the strip beyond it: at a mirror the higher one,
+      // beside it, stops short, and the one below it goes on to that. Two as high as each other meet.
+      const further = (piece: WallArea, at: number, beyond: "a" | "b"): number => {
+        const next = pieces.filter((other) => other[beyond] === at && other.low < piece.high && other.high > piece.low);
+        const most = Math.max(0, ...next.map((other) => other.high - other.low));
+        return Math.sign(most - (piece.high - piece.low)) * (SHORT - past);
+      };
+      for (const piece of pieces) {
         if (whole && (piece.a > a - clear || piece.b < b + clear)) continue;
-        // At a mirror the ones under it stop short instead.
-        const from = whole ? a : piece.a === a - past ? piece.a : piece.a + SHORT - past,
-          to = whole ? b : piece.b === b + past ? piece.b : piece.b - SHORT + past;
+        const from = whole ? a : piece.a === a - past ? piece.a : piece.a - further(piece, piece.a, "b"),
+          to = whole ? b : piece.b === b + past ? piece.b : piece.b + further(piece, piece.b, "a");
         if (to - from < 1) continue;
         const along = (from + to) / 2,
           length = to - from;
@@ -344,7 +351,7 @@ export function interior(plan: SitePlan, model: StyledModel, style: StyleName, l
         const geometry = new CylinderGeometry(radius * fraction, radius * fraction, 0.009, deco ? 8 : 48);
         geometry.rotateX(Math.PI / 2);
         const mesh = new Mesh(geometry, materials.get(deco && i === 1 ? "edge" : "crown")!);
-        mesh.position.set(lamp.point.x, lamp.point.y, lamp.ceiling - 0.004 - i * 0.008);
+        mesh.position.set(lamp.point.x, lamp.point.y, lamp.ceiling - 0.004 - i * 0.0075);
         mesh.userData = { storey: lamp.storey, ceiling: true, fixture: true };
         mesh.receiveShadow = true;
         group.add(mesh);

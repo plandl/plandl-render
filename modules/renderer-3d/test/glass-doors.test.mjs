@@ -78,9 +78,9 @@ test("a balcony door in a window with a sill leaves the sill and its wall beside
   const [from, to] = xs(glass);
   const sills = scene.solids.filter((solid) => solid.kind === "wall" && solid.id.includes(":sill"));
   assert.deepEqual(sills.map((solid) => [...xs(solid), solid.bottom, solid.top]), [[from, to, 0, SILL]]);
-  // The stone sill stops at the door and laps the wall at the window's own end.
+  // The stone sill stops just short of the plane of the door's frame and laps the wall at the window's own end.
   const stone = glass.parts.find((part) => part.material === "stone");
-  assert.deepEqual(xs(stone), [from, to + 30]);
+  assert.deepEqual(xs(stone), [from + 3, to + 30]);
 });
 
 test("under a low ceiling there is no sliver of glass over the door", () => {

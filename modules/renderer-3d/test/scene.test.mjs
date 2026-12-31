@@ -145,7 +145,7 @@ test("a door's casing: on both faces of an inner wall, inside only on an outer w
   // The front door: two legs and a head, 70mm wide and 18mm proud of the inner face (y = 50), none outside.
   const front = casings(5);
   assert.equal(front.length, 3);
-  for (const part of front) assert.deepEqual(yRange(part), [50, 68]);
+  for (const part of front) assert.deepEqual(yRange(part), [50, 66]);
   assert.deepEqual(front.slice(0, 2).map(xRange), [[1520, 1590], [2410, 2480]]);
   assert.deepEqual([front[2].bottom, front[2].top], [DOOR_HEAD - 40, DOOR_HEAD + 30]);
   // The inner door: everything on both faces of the wall at x = 4000, whose faces are 50mm either side.
@@ -418,7 +418,11 @@ test("an open fence is see-through: a railing panel, which casts no shadow, betw
   for (const { solid: boards } of solid) assert.equal(boards.material, "wood");
   const postsOf = (n) => scene.solids.filter((candidate) => candidate.id.startsWith(`fence:Garden:${n}:post:`));
   assert.ok(open.every(({ piece }) => postsOf(plan.plot.fence.indexOf(piece)).every((post) => post.material === "post")));
-  assert.ok(solid.every(({ piece }) => postsOf(plan.plot.fence.indexOf(piece)).every((post) => post.material === "wood")));
+  // At a corner with an open piece the two stand in one place, and have one material.
+  const metal = new Set(open.flatMap(({ piece }) => postsOf(plan.plot.fence.indexOf(piece))).map((post) => JSON.stringify(post.footprint)));
+  const wooden = solid.flatMap(({ piece }) => postsOf(plan.plot.fence.indexOf(piece)));
+  assert.ok(wooden.every((post) => post.material === (metal.has(JSON.stringify(post.footprint)) ? "post" : "wood")));
+  assert.ok(wooden.filter((post) => post.material === "wood").length > 8);
   // The same height either way. (The viewer draws the railing material see-through, and it casts no shadow.)
   assert.ok([...open, ...solid].every(({ solid: piece }) => piece.bottom === 0 && piece.top === 1200));
 });

@@ -209,7 +209,7 @@ export function furnitureParts(s: StyledSolid, style: StyleName): StyledPart[] {
   if (s.table) return parts.map((p) => (p.bottom >= s.top - 32 ? p : { ...p, material: deco ? "metal" : country ? "wood" : "dark" }));
   const drawn = parts.flatMap((p): StyledPart | StyledPart[] => {
     if (bed && p.material === "wood" && p.top - p.bottom > 600) {
-      if (deco) return flutes({ ...inset(p, 3), material: "soft" }, 9, 65);
+      if (deco) return flutes({ ...inset(p, 1.5), material: "soft" }, 9, 65);
       if (country) {
         const planks = Array.from({ length: 8 }, (_, j) => round(slice(p, j / 8, (j + 1) / 8), 6));
         return [...planks, { ...p, bottom: p.top, top: p.top + 65 }];
