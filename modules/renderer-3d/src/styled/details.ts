@@ -137,6 +137,9 @@ export function reveals(windows: readonly ExteriorWindow[], material: Material):
   return detail;
 }
 
+/** The most an inner wall takes of an outer wall between the parts of it that two rooms have, mm. */
+const WALL_JOINT = 400;
+
 /** Each building's front door, plot gates left out, and the bands along its outer walls. */
 export function elevations(plan: SitePlan, model: StyledModel): Elevations {
   const entries = new Map<string | undefined, FrontDoor>();
@@ -155,6 +158,18 @@ export function elevations(plan: SitePlan, model: StyledModel): Elevations {
   }
   const bands: FacadeBand[] = [];
   const attics = model.solids.filter((s) => s.attic);
+  /** The straight outer wall `w` is part of, where several rooms stand along it: how far it runs along `w`, from its start. */
+  const straight = (w: SitePlan["walls"][number], dx: number, dy: number): [number, number] => {
+    const at = (p: Point): [along: number, off: number] => [(p.x - w.start.x) * dx + (p.y - w.start.y) * dy, (p.y - w.start.y) * dx - (p.x - w.start.x) * dy];
+    const run: [number, number] = [0, at(w.end)[0]];
+    const parts = plan.walls
+      .filter((v) => v !== w && v.type === "OUTER" && v.prefix === w.prefix && v.storey === w.storey && [v.start, v.end].every((p) => Math.abs(at(p)[1]) < 1))
+      .map((v) => [at(v.start)[0], at(v.end)[0]].sort((a, b) => a - b) as [number, number])
+      .sort((a, b) => a[0] - b[0]);
+    for (const [from, to] of parts) if (from <= run[1] + WALL_JOINT && to > run[1]) run[1] = to;
+    for (const [from, to] of parts.reverse()) if (to >= run[0] - WALL_JOINT && from < run[0]) run[0] = from;
+    return run;
+  };
   for (const w of plan.walls) {
     if (w.type !== "OUTER") continue;
     const index = w.levelIndex ?? model.storeys.findIndex((s) => s.name === w.storey);
@@ -170,13 +185,14 @@ export function elevations(plan: SitePlan, model: StyledModel): Elevations {
       ny = (-sign * dx) / length;
     const room = plan.rooms.find((r) => r.name === w.rooms[0] && r.storey === w.storey);
     const z = (room?.floor ?? level.elevation) + (room?.roomHeight ?? level.height) - 180;
-    // No band where a high window or door would cross it.
+    // No band where a high window or door would cross it, nor on the rest of that straight wall, where it would stop short.
+    const [from, to] = straight(w, dx / length, dy / length);
     const crosses = (o: PlacedOpening): boolean => {
       if (o.prefix !== w.prefix || o.storey !== w.storey) return false;
       const dist = (p: Point): number => (p.x - w.start.x) * nx + (p.y - w.start.y) * ny;
       if (Math.abs(dist(o.start)) > 1 || Math.abs(dist(o.end)) > 1) return false;
       const u = (p: Point): number => ((p.x - w.start.x) * dx + (p.y - w.start.y) * dy) / length;
-      if (Math.max(u(o.start), u(o.end)) <= 0 || Math.min(u(o.start), u(o.end)) >= length) return false;
+      if (Math.max(u(o.start), u(o.end)) <= from || Math.min(u(o.start), u(o.end)) >= to) return false;
       const id = `${o.prefix ?? ""}${o.type.toLowerCase()}@${o.location.line}`;
       return model.solids.some((s) => s.id === id && s.top > z - 120);
     };
