@@ -24,6 +24,18 @@ npm run try -- ../plandl   # draw with the @plandl/core built in a checkout of p
 
 Keep output deterministic: the same plan gives the same SVG, byte for byte. When the drawing or the viewer changes how it looks, plandl.org's clips and pictures may need making again.
 
+## After a release
+
+A release of the drawing is not out until what draws with it has the new version. In order:
+
+1. Tag the version commit `v<version>` on `main`.
+2. plandl.org: the packages in `package.json` **and** in `modules/playground/package.json`, the front page's live editor. Its `scripts/packages.test.mjs` fails when one is left behind. Take its clips and pictures again if the drawing, the viewer or its controls look different.
+3. plandl.com: the editor and viewer, and every backend that bundles the packages, the MCP server included.
+4. [SkyPlanDL](https://github.com/plandl/skyplandl): `package.json`.
+5. The `plandl` command, in plandl/plandl, pins the exact `@plandl/svg` it was released with, so `npx plandl png` keeps the old drawing until `plandl` is released again.
+
+The maintainers' full checklist, with the deployments, is `AGENTS.md` in the private plandl.com repository.
+
 ## Contributing
 
 - Report bugs as [GitHub issues](https://github.com/plandl/plandl-render/issues). Changes to the language are discussed in [plandl/plandl](https://github.com/plandl/plandl/issues).
