@@ -488,12 +488,46 @@ function clearanceOverlay(plan: ResolvedPlan, frame: Frame): string {
 }
 
 /** Sunlit floor: warm translucent patches, so the floor and anything drawn on it still show through. */
-function sunlightOverlay(plan: ResolvedPlan, patches: NonNullable<RenderOptions["sunlight"]>, frame: Frame): string {
+function sunlightOverlay(plan: ResolvedPlan, options: Pick<RenderOptions, "sunlight" | "sunlitGround">, frame: Frame): string {
   const storey = plan.storeys?.[0]?.name;
-  const shapes = patches
+  const shapes = (options.sunlight ?? [])
     .filter((patch) => patch.storey === storey)
-    .map((patch) => polygon(patch.polygon, frame, 'fill="#f6ad55" fill-opacity="0.5" stroke="#dd6b20" stroke-width="10" stroke-opacity="0.6"'));
-  return ['<g class="plandl-sunlight">', ...shapes, "</g>"].join("");
+    .map((patch) => polygon(patch.polygon, frame, `${SUNLIT} stroke="#dd6b20" stroke-width="10" stroke-opacity="0.6"`));
+  const open = (options.sunlitGround ?? []).filter((floor) => floor.storey === storey).map((floor) => openSunlight(floor, frame));
+  return ['<g class="plandl-sunlight">', ...open, ...shapes, "</g>"].join("");
+}
+
+const SUNLIT = 'fill="#f6ad55" fill-opacity="0.5"';
+
+/** The sun on floors in the open: their ground, masked by the shadows on it, which overlap and fill as one. */
+function openSunlight({ ground, shade }: NonNullable<RenderOptions["sunlitGround"]>[number], frame: Frame): string {
+  const path = (polygons: readonly Point[][]): string => polygons.map((points) => `M${points.map((point) => {
+    const at = project(point, frame);
+    return `${Math.round(at.x)},${Math.round(at.y)}`;
+  }).join(" ")}Z`).join("");
+  const floor = path(ground);
+  if (shade.length === 0) return `<path d="${floor}" ${SUNLIT}/>`;
+  const shadows = path(shade);
+  const xs = ground.flat().map((point) => project(point, frame).x);
+  const ys = ground.flat().map((point) => project(point, frame).y);
+  const [x, y] = [Math.floor(Math.min(...xs)), Math.floor(Math.min(...ys))];
+  const box = `x="${x}" y="${y}" width="${Math.ceil(Math.max(...xs)) - x}" height="${Math.ceil(Math.max(...ys)) - y}"`;
+  // Named by what is in it: several drawings share a page, and two masks of one name are then the same mask.
+  const id = `plandl-shade-${fingerprint(floor + shadows)}`;
+  return `<mask id="${id}" maskUnits="userSpaceOnUse" ${box}><path fill="white" d="${floor}"/><path fill="black" d="${shadows}"/></mask>`
+    + `<path d="${floor}" ${SUNLIT} mask="url(#${id})"/>`;
+}
+
+/** A short name for a text, the same for the same text (FNV-1a, twice over). */
+function fingerprint(text: string): string {
+  let a = 0x811c9dc5;
+  let b = 0x01000193;
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    a = Math.imul(a ^ code, 0x01000193);
+    b = Math.imul(b ^ code, 0x5bd1e995);
+  }
+  return `${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}`;
 }
 
 /**
@@ -558,6 +592,12 @@ export interface RenderOptions {
    * named storey (or on the plan without storeys). @plandl/renderer-3d's sunPatches computes them. None by default.
    */
   sunlight?: ReadonlyArray<{ storey?: string; plan?: string; polygon: Point[] }>;
+  /**
+   * Floors in the open to draw as sunlit, terraces, balconies and courtyards, in the same colour: the `ground` of those
+   * on a storey, less the `shade` on it, polygons in plan millimetres that may overlap and reach past the ground, all
+   * wound the same way. @plandl/3d's sunlitGround computes them. None by default.
+   */
+  sunlitGround?: ReadonlyArray<{ storey?: string; plan?: string; ground: Point[][]; shade: Point[][] }>;
   /**
    * Draw a compass in the sheet's bottom-right corner, clear of the plan and the grid's labels, its needle pointing
    * this many degrees clockwise from the top of the drawing. The plan itself is not turned. No compass by default.
@@ -1355,14 +1395,17 @@ export function renderSvg(plan: ResolvedPlan, options: RenderOptions = {}): stri
       output.push(label.replace('text-anchor="middle"', 'text-anchor="start"'));
     }
     // On a site, each placed plan draws its own sunlit patches, which are in its own coordinates.
-    const own = placed.length > 0 && options.sunlight ? { ...options, sunlight: options.sunlight.filter((patch) => patch.plan === undefined) } : options;
+    const lightOf = (name: string | undefined): Pick<RenderOptions, "sunlight" | "sunlitGround"> => ({
+      ...(options.sunlight ? { sunlight: options.sunlight.filter((patch) => patch.plan === name) } : {}),
+      ...(options.sunlitGround ? { sunlitGround: options.sunlitGround.filter((floor) => floor.plan === name) } : {})
+    });
+    const own = placed.length > 0 ? { ...options, ...lightOf(undefined) } : options;
     output.push(drawPart(part, joins[index]!, frame, own, planBounds, style, nameSize, areaSize, placed.length > 0, labels));
     for (const drawing of placed) {
       // Drawn in its own coordinates, moved by its offset: the sheet's Y runs down, so the offset's Y is negated.
       const { offset, name } = drawing.placement;
       output.push(`<g class="plandl-plan" data-plan="${escapeXml(name)}" transform="translate(${format(offset.x)} ${format(-offset.y)})">`);
-      const sunlight = options.sunlight?.filter((patch) => patch.plan === name);
-      output.push(drawPart(drawing.part, drawing.joins, frame, { ...options, grid: false, ...(sunlight ? { sunlight } : {}) }, planBounds, style, NAME_SIZE, AREA_SIZE));
+      output.push(drawPart(drawing.part, drawing.joins, frame, { ...options, grid: false, ...lightOf(name) }, planBounds, style, NAME_SIZE, AREA_SIZE));
       output.push("</g>");
     }
     if (options.labels !== false) {
@@ -1438,7 +1481,7 @@ function drawPart(
     for (const [from, to] of attic.lines) output.push(line(from, to, frame, ""));
     output.push("</g>");
   }
-  if (options.sunlight) output.push(sunlightOverlay(plan, options.sunlight, frame));
+  if (options.sunlight || options.sunlitGround) output.push(sunlightOverlay(plan, options, frame));
   for (const stair of plan.stairs) if (stair.under) output.push(stairOverhead(plan, stair, inset, frame));
   // A basement window's well, outside its wall: the pit, and its retaining walls round it.
   const wells = plan.openings.filter((opening) => opening.well);

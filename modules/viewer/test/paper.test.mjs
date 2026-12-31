@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { orientPlan, parsePlan, resolvePlan } from "@plandl/core";
-import { buildScene, plotShadows, sunPatches } from "@plandl/3d";
+import { buildScene, plotShadows, sunlitGround, sunPatches } from "@plandl/3d";
 import { renderSvg } from "@plandl/svg";
 import { landLight, sunlitFloors } from "../dist/drawing-sun.js";
 import { paperLayout } from "../dist/paper.js";
@@ -98,6 +98,41 @@ test("a drawing's sunlit floors are found storey by storey, as they are drawn", 
     );
     assert.equal(index, plain.length);
   }
+});
+
+test("floors in the open are drawn sunlit less their shade, storey by storey, and move with the time", () => {
+  const evening = { azimuth: 250, altitude: 15 };
+  const morning = { azimuth: 120, altitude: 30 };
+  for (const [name, floors] of [
+    ["three-storey-house", 2],
+    ["steps-and-railings", 2],
+    ["sauna-pool-garage", 2]
+  ]) {
+    const plan = planOf(written(name));
+    const model = buildScene(plan);
+    const draw = (sun, labels = true) =>
+      renderSvg(plan, { grid: true, keepGridSpace: true, labels, sunlight: sunPatches(plan, sun), sunlitGround: sunlitGround(plan, model, sun) });
+    const markup = draw(evening);
+    assert.equal(markup, draw(evening), `${name}: the same each time`);
+    const masks = [...markup.matchAll(/<mask id="(plandl-shade-\w+)"/g)].map((match) => match[1]);
+    assert.equal(markup.match(/<path d="[^"]+" fill="#f6ad55" fill-opacity="0.5"/g).length, floors, name);
+    assert.ok(masks.length > 0, name);
+    assert.equal(new Set(masks).size, masks.length, "a name each");
+    for (const id of masks) assert.ok(markup.includes(`fill="#f6ad55" fill-opacity="0.5" mask="url(#${id})"`), "the rooms' orange");
+    // Taken from a plain drawing into another time's, as moveSunlight does, they are that time's drawing.
+    let index = 0;
+    const plain = sunlitFloors(draw(evening, false));
+    assert.equal(
+      draw(morning).replace(/(<g class="plandl-sunlight">).*?(<\/g>)/gs, (_, open, shut) => open + plain[index++] + shut),
+      markup,
+      name
+    );
+    assert.ok(sunlitFloors(draw({ azimuth: 250, altitude: -5 })).every((floor) => floor === ""), "none by night");
+  }
+  // Without them the drawing is as it was.
+  const plan = planOf(written("steps-and-railings"));
+  assert.ok(!renderSvg(plan, { sunlight: sunPatches(plan, evening) }).includes("<mask"));
+  assert.ok(!renderSvg(plan).includes("plandl-sunlight"));
 });
 
 test("a plot's land is warm by day and dark by night, with shadows away from the sun", () => {
