@@ -1,5 +1,6 @@
 // Draws mirrors, television stands, heaters and planters in each style, and dresses the taps and cisterns of bathroom
 // fixtures whose shapes the styles keep.
+import { TOILET_PARTS } from "../furniture.js";
 import { frameOf } from "./casework.js";
 import { coatRack, shoeBench } from "./entryway.js";
 import { rounded } from "./frame.js";
@@ -202,7 +203,7 @@ export function fixtureTrim(s: Furnished, style: StyleName): StyledPart[] {
   const deco = style === "art-deco",
     country = style === "country";
   const parts = [...s.parts];
-  if (s.fitting === "TOILET" && s.parts.length > 4) {
+  if (s.fitting === "TOILET" && s.parts.length > TOILET_PARTS) {
     // A squat toilet's cistern, high on the wall.
     const tank = s.parts[7];
     if (tank?.footprint.length !== 4) return parts;

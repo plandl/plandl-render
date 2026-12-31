@@ -1090,15 +1090,88 @@ function tvStand(frame: LocalFrame, H: number): Part[] {
   ];
 }
 
-function toilet(frame: LocalFrame, H: number): Part[] {
+/** How wide a toilet's seat gets, mm: a wider toilet has a wider cistern. A seat is about 1.2 times as long as it is wide. */
+const TOILET_SEAT = { width: 400, length: 1.2 };
+/** How many parts toilet() draws. A squat pan has more. */
+export const TOILET_PARTS = 7;
+
+/** How a style draws a toilet: its corners, its seat with straight sides, or a panel to the floor with the bowl hung on it. */
+export interface ToiletLook {
+  radius: number;
+  facets?: boolean;
+  hung?: boolean;
+}
+
+/**
+ * A toilet: the bowl on its foot, its rim, the seat and the lid over it, and the cistern on the back of the bowl, as wide
+ * as the toilet. The seat is nearly straight at its hinge and round at the front. A hung bowl is clear of the floor.
+ */
+export function toilet(frame: LocalFrame, H: number, { radius, facets = false, hung = false }: ToiletLook = { radius: 30 }): Part[] {
   const { width: W, depth: D } = frame;
-  const cistern = D * 0.25;
+  const middle = W / 2;
+  const half = Math.min(W, TOILET_SEAT.width) / 2;
+  const cistern = Math.min(D * 0.26, 185);
+  const hinge = Math.max(cistern + 20, D - 2 * half * TOILET_SEAT.length);
+  const widest = hinge + (D - hinge) * 0.48;
+  // The seat's half width from its hinge to its front.
+  const side: LocalPoint[] = facets
+    ? [{ a: 0.76, d: hinge }, { a: 1, d: hinge + (D - hinge) * 0.24 }, { a: 1, d: hinge + (D - hinge) * 0.66 }, { a: 0.52, d: D }]
+    : [
+        ...[0, 0.25, 0.5, 0.75].map((share) => ({ a: 0.78 + 0.22 * Math.sin(Math.PI / 2 * share), d: hinge + (widest - hinge) * share })),
+        ...Array.from({ length: 11 }, (_, k) => ({ a: Math.cos(Math.PI / 2 * k / 10), d: widest + (D - widest) * Math.sin(Math.PI / 2 * k / 10) }))
+      ];
+  // Its outline, drawn in by `inset`.
+  const outline = (inset: number): LocalPoint[] => {
+    const scale = (half - inset) / half;
+    const at = (sign: 1 | -1) => (point: LocalPoint): LocalPoint => ({ a: middle + sign * half * scale * point.a, d: hinge + inset + (point.d - hinge) * (1 - 2 * inset / (D - hinge)) });
+    const other = facets ? side : side.slice(0, -1);
+    const points = [...side.map(at(1)), ...other.map(at(-1)).reverse()];
+    return facets ? points : crisp(points);
+  };
+  const form = facets ? undefined : ROUND;
+  const rim = H - 34;
+  // The bowl's cross-sections: flat on top, round below, its underside rising to the front.
+  const under = hung ? 95 : 130;
+  const section = (width: number, d: number): { d: number; ring: LocalRing } => {
+    const out = Math.max(0, (d / D - 0.5) / 0.5);
+    const deep = (rim - under) * (1 - 0.8 * out ** 2.2);
+    return {
+      d,
+      ring: Array.from({ length: 13 }, (_, k) => {
+        const angle = Math.PI * k / 12;
+        return { a: middle - width * Math.sign(Math.cos(angle)) * Math.abs(Math.cos(angle)) ** 0.6, z: rim - deep * Math.sin(angle) ** 0.6 };
+      })
+    };
+  };
+  const lip = 12;
+  const back = half * 0.74;
+  const bowl = [
+    section(back, hung ? cistern - 10 : 15),
+    ...side.map((point) => section(Math.max((half - lip) * point.a, 6), hinge + (point.d - hinge) * (1 - lip / (D - hinge))))
+  ];
+  // The foot, straight at the wall and round at the front, which stops short of the bowl's.
+  const narrow = half * 0.6;
+  const reach = D * 0.8;
+  const steps = Array.from({ length: 9 }, (_, k) => Math.PI / 2 * k / 8);
+  const foot = facets
+    ? [{ a: -1, d: 15 }, { a: 1, d: 15 }, { a: 1, d: reach - narrow * 0.6 }, { a: 0.5, d: reach }, { a: -0.5, d: reach }, { a: -1, d: reach - narrow * 0.6 }]
+    : [
+        { a: -1, d: 15 },
+        { a: 1, d: 15 },
+        ...steps.map((angle) => ({ a: Math.cos(angle), d: reach - narrow * (1 - Math.sin(angle)) })),
+        ...steps.slice(0, -1).reverse().map((angle) => ({ a: -Math.cos(angle), d: reach - narrow * (1 - Math.sin(angle)) }))
+      ];
+  const footing = foot.map((point) => ({ a: middle + narrow * point.a, d: point.d }));
   return [
-    frame.box("sanitary", W * 0.14, 0, W * 0.86, cistern, 0, 780, rounded(30)),
-    frame.box("metal", W * 0.44, cistern - 8, W * 0.56, cistern + 4, 735, 742),
-    // The bowl: a pedestal flaring to the rim, and the seat and lid over it.
-    frame.ellipse("sanitary", W / 2, D * 0.56, W * 0.22, D * 0.27, 0, H - 30, { shape: "round", taper: 1.55 }, 28),
-    frame.ellipse("sanitary", W / 2, D * 0.6, W * 0.37, D * 0.38, H - 30, H, ROUND, 28)
+    frame.box("sanitary", 6, 0, W - 6, cistern - 6, hung ? 0 : rim, 752, rounded(radius)),
+    frame.box("sanitary", 0, 0, W, cistern, 750, 780, rounded(Math.min(radius, 14))),
+    frame.ellipse("metal", middle, cistern / 2, 24, 24, 780, 785, ROUND, 20),
+    hung
+      ? frame.box("sanitary", middle - back, cistern - 10, middle + back, hinge + 40, under + 20, rim, rounded(20))
+      : frame.polygon("sanitary", facets ? footing : crisp(footing), 0, rim - 60, form),
+    frame.loft("sanitary", bowl),
+    frame.polygon("sanitary", outline(5), rim + 2, H - 17, form),
+    frame.polygon("sanitary", outline(0), H - 14, H, form)
   ];
 }
 
