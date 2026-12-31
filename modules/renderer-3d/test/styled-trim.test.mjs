@@ -244,6 +244,25 @@ test("each style has details of its own outside, over the front door too", () =>
   NAMES.forEach((style, i) => assert.ok(count(ornaments(windows, style, elevation)) > counts[i], style));
 });
 
+test("a band runs along the whole of a straight wall or none of it, whichever room its high window is in", () => {
+  const house = (high) => ({
+    version: "1.0",
+    "plan:House": {
+      grid: { lines_x: [4000, 7000], lines_y: [5000] },
+      "room:Living": { type: "living", x: [0, 1], y: [0, 1], window: { wall: "top", offset: 1000, width: 2000, ...(high ? { tall: "ceiling" } : {}) } },
+      "room:Study": { x: [1, 2], y: [0, 1] },
+      "door:outside-Living": { between: ["outside", "Living"], side: "bottom", width: 1000 },
+      "door:Living-Study": { between: ["Living", "Study"], width: 800 }
+    }
+  });
+  const back = (high) => {
+    const { plan, model } = styled(JSON.stringify(house(high)));
+    return elevations(plan, model).bands.filter((band) => band.y > 5 && Math.abs(Math.sin(band.angle)) < 0.01).length;
+  };
+  assert.equal(back(false), 2, "over both rooms");
+  assert.equal(back(true), 0, "over neither");
+});
+
 test("no trim runs over a mirror, in any style", () => {
   let checked = 0;
   for (const [file, { plan, model }] of [...examples(), ["mirrors", styled(JSON.stringify(mirrored))]]) {
