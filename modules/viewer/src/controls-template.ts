@@ -17,8 +17,8 @@ import { CARET_ICON, CLEARANCES_ICON, EDIT_ICON, GRID_ICON, ISSUES_ICON, MIRROR_
 // - Options opens a menu of the plan's options (OPTION= on its lines), each group as radio buttons or checkboxes
 //   (option-picker.ts). It shows only for a plan with options: they are the plan's, not the view's.
 // - More holds what is seldom needed, the same rows in every view: Zoom (on a touch screen, where there are no − + buttons
-//   on the plan), Rotate and Mirror (where `rotate` is on), Units, Style, Walking, and Open in editor. Units, Style and
-//   Walking are remembered on the site (storage.ts).
+//   on the plan), Rotate and Mirror (where `rotate` is on), Units, Style, Animations, and Open in editor. Units, Style
+//   and Animations are remembered on the site (storage.ts).
 // Full screen is added at the end by stage.ts, where the page allows it. Source, on plandl.org's examples, has a line of
 // its own under the bar, as it is about the page's source panel, not about the view.
 // The bar is one line where there is room, two rows on a phone, and in full screen on a phone held sideways two columns at
@@ -36,7 +36,9 @@ export interface ControlsChoice {
   units?: boolean;
   /** The Style switch in More: how the 3D view is furnished and lit. */
   style?: boolean;
-  /** The Walking switch in More. */
+  /** The Animations switch in More: whether one view moves into the next. */
+  animations?: boolean;
+  /** @deprecated Does nothing: walking is always free, and its switch is gone. */
   walking?: boolean;
   /** The Grid, Labels and Clearances icons. */
   drawing?: boolean;
@@ -96,7 +98,7 @@ export function controlsMarkup(choice: PlaygroundChoice = {}, gridLabels: "numbe
             <button type="button" class="plandl-menu-item plandl-mirror" aria-pressed="false" title="${t("mirrorTitle")}">${MIRROR_ICON} ${t("mirror")}</button>` : ""}
             <div class="plandl-menu-row plandl-menu-units"${hidden(choice.units)}><span>${t("units")}</span><span class="plandl-segmented plandl-units" role="group" aria-label="${t("units")}"><button type="button" data-units="metric" aria-pressed="true" title="${kept("unitMetricTitle")}">${t("unitMetric")}</button><button type="button" data-units="us" aria-pressed="false" title="${kept("unitUsTitle")}">${t("unitUs")}</button></span></div>
             <div class="plandl-menu-row plandl-menu-style"${hidden(choice.style)}><span>${t("style")}</span><span class="plandl-segmented plandl-style" role="group" aria-label="${t("styleTitle")}">${styleButtons}</span></div>
-            <div class="plandl-menu-row plandl-menu-walking"${hidden(choice.walking)}><span>${t("walking")}</span><span class="plandl-segmented plandl-walking" role="group" aria-label="${t("walkingTitle")}"><button type="button" data-walking="free" aria-pressed="true" title="${kept("walkingFreeTitle")}">${t("walkingFree")}</button><button type="button" data-walking="solid" aria-pressed="false" title="${kept("walkingSolidTitle")}">${t("walkingSolid")}</button></span></div>${editor ? `
+            <div class="plandl-menu-row plandl-menu-animations"${hidden(choice.animations)}><span>${t("animations")}</span><span class="plandl-segmented plandl-animations" role="group" aria-label="${t("animationsTitle")}"><button type="button" data-animations="on" aria-pressed="true" title="${kept("animationsOnTitle")}">${t("animationsOn")}</button><button type="button" data-animations="off" aria-pressed="false" title="${kept("animationsOffTitle")}">${t("animationsOff")}</button></span></div>${editor ? `
             <a class="plandl-menu-item plandl-editor-link" href="${editor}" target="_blank" rel="noopener" title="${t("editorTitle")}">${EDIT_ICON} ${t("editor")}</a>` : ""}
           </div>
         </details>

@@ -625,6 +625,8 @@ export class PlanViewer3D {
   private readonly raycaster = new Raycaster();
   /** How walking meets walls and furniture: free through all but the house's envelope, or solid (setWalking). */
   private walkingMode: Walking = "free";
+  /** Whether one view moves into the next (setAnimations). */
+  private animations = true;
   /** Whether the plain wheel zooms the model, as it does where there is no page to scroll; else only with Ctrl or ⌘. */
   wheelZooms = false;
   /** What the pointer says over a curtain, a cupboard or a chair (setLanguage). */
@@ -848,9 +850,9 @@ export class PlanViewer3D {
       walking.arriving = false;
       walking.switching = false;
       this.set(this.options);
-      if (entry && reducedMotion()) Object.assign(walker, world.move(walker, entry.x - walker.x, entry.y - walker.y));
+      if (entry && this.atOnce) Object.assign(walker, world.move(walker, entry.x - walker.x, entry.y - walker.y));
       this.place();
-      if (!entry || reducedMotion()) return;
+      if (!entry || this.atOnce) return;
       walking.target = entry;
       this.walkLoop();
     };
@@ -860,7 +862,7 @@ export class PlanViewer3D {
       // Between indoors and out, over the roofs too, rather than through a wall.
       const from = world.planAt(current.walker.x, current.walker.y) ?? current.plan;
       const over = from !== house || world.outdoors(current.walker.x, current.walker.y, current.walker.z) !== world.outdoors(walker.x, walker.y, walker.z);
-      if (reducedMotion()) {
+      if (this.atOnce) {
         this.cancelFlight();
         this.camera.fov = WALK_FOV;
         this.camera.updateProjectionMatrix();
@@ -918,7 +920,7 @@ export class PlanViewer3D {
   private fly(to: { position: Vector3; target: Vector3; fov: number }, duration: number, done?: () => void): void {
     const from = this.cameraPose();
     const turned = new Quaternion().setFromRotationMatrix(new Matrix4().lookAt(to.position, to.target, this.camera.up));
-    const instant = duration <= 0 || reducedMotion();
+    const instant = duration <= 0 || this.atOnce;
     const start = performance.now();
     const { min, max } = this.model!.bounds;
     const focus = new Vector3((min.x + max.x) / 2000, (min.y + max.y) / 2000, 0);
@@ -1366,6 +1368,23 @@ export class PlanViewer3D {
     if (!landing(this.walking)) this.walkLoop();
   }
 
+  /**
+   * Whether one view moves into the next: the camera's flights, the slow round of the house, and what fades, folds and turns
+   * between views, storeys and styles. Off, each shows at once, as for a reader who asks for reduced motion. What moves by
+   * itself or at a click (doors, a walk, the weather) is not touched.
+   */
+  setAnimations(on: boolean): void {
+    this.animations = on;
+    if (on) return;
+    this.endTransition();
+    this.stopSpin();
+  }
+
+  /** Whether views change at once: animations are off, or the reader's system asks for reduced motion. */
+  private get atOnce(): boolean {
+    return !this.animations || reducedMotion();
+  }
+
   /** How walking meets walls and furniture now. */
   get walkingThrough(): Walking {
     return this.walkingMode;
@@ -1728,7 +1747,7 @@ export class PlanViewer3D {
     const walking = this.walking !== undefined && !this.walking.arriving;
     const cut = cutStorey(model.storeys.length, options.storey, walking);
     const roof = options.roof === true;
-    if (walking || reducedMotion() || (this.roofChange && this.roofChange.on !== roof && !animated)) this.endRoofChange();
+    if (walking || this.atOnce || (this.roofChange && this.roofChange.on !== roof && !animated)) this.endRoofChange();
     else if (animated && roof !== (before.roof === true)) {
       const from = this.roofChange?.closed ?? Number(!roof);
       this.endRoofChange();
@@ -1736,13 +1755,13 @@ export class PlanViewer3D {
       this.roofChange = new RoofChange({ model, buckets: this.buckets, surface: (material) => this.surface(material) }, roof, roof ? cut : cutBefore, from, VIEW_FLIGHT);
     }
     // Another storey dissolves in over the one shown.
-    const seen = animated && !walking && !reducedMotion() && roof === (before.roof === true) && cut !== cutStorey(model.storeys.length, before.storey) ? this.stillHere() : undefined;
+    const seen = animated && !walking && !this.atOnce && roof === (before.roof === true) && cut !== cutStorey(model.storeys.length, before.storey) ? this.stillHere() : undefined;
     // Each door as the reader left it, else open while walking and shut from outside, swinging there from where it is.
     for (const door of this.doors) {
       door.shown = door.solid.storey <= cut;
       for (const mesh of door.meshes) mesh.material = door.shown ? this.surface(this.materialOf(mesh)) : this.ghost;
     }
-    this.aimDoors(walking, false);
+    this.aimDoors(walking, this.atOnce);
     for (const fire of this.fires) fire.shown = fire.solid.storey <= cut;
     this.showFires();
     if (this.look) this.look.set(options, cut, walking);
@@ -2000,7 +2019,7 @@ export class PlanViewer3D {
    */
   private spin(): void {
     this.stopSpin();
-    if (!this.model || this.walking || reducedMotion()) return;
+    if (!this.model || this.walking || this.atOnce) return;
     const target = this.controls.target.clone();
     const offset = this.camera.position.clone().sub(target);
     const distance = offset.length();
@@ -2255,7 +2274,7 @@ export class PlanViewer3D {
       styles = loaded;
     }
     if (this.closed || this.wantedStyle !== style || this.shownStyle === style) return;
-    const seen = reducedMotion() ? undefined : this.stillHere();
+    const seen = this.atOnce ? undefined : this.stillHere();
     this.takeDown();
     this.shownStyle = style;
     if (style === "off") this.dropLook();
@@ -2326,7 +2345,7 @@ export class PlanViewer3D {
    */
   async assemble(paper: PaperLayout, backwards = false, fade?: (opacity: number) => void): Promise<void> {
     const { model, look } = this;
-    if (!model || this.walking || reducedMotion()) return;
+    if (!model || this.walking || this.atOnce) return;
     // A flight still under way would leave the camera on its course.
     if (this.flight !== undefined) this.fly(this.restAt(this.rest?.view ?? "top"), 0);
     this.endTransition();
@@ -2367,7 +2386,7 @@ export class PlanViewer3D {
    */
   async liftToPaper(paper: PaperLayout, stage: HTMLElement): Promise<(() => Promise<void>) | undefined> {
     const { model, walking } = this;
-    if (!model || !walking || reducedMotion()) return undefined;
+    if (!model || !walking || this.atOnce) return undefined;
     const from = this.cameraPose();
     const storey = this.modelView.walk?.storey ?? model.groundStorey ?? 0;
     const { min, max } = model.bounds;
@@ -2401,7 +2420,7 @@ export class PlanViewer3D {
     if (!model || this.walking) return undefined;
     const { min, max } = model.bounds;
     const middle = { x: (min.x + max.x) / 2000, y: (min.y + max.y) / 2000 };
-    if (reducedMotion() || this.canvas.clientWidth === 0) {
+    if (this.atOnce || this.canvas.clientWidth === 0) {
       this.turnedFrom = middle;
       return undefined;
     }

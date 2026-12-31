@@ -11,7 +11,7 @@
 //                    of the page around the element. Changing it changes the viewer's
 //   cities           the cities the Sun panel lists, as JSON: [{ "name", "latitude", "longitude", "timeZone" }]
 //   city             the name of the one it shows until the reader chooses
-//   hide             controls to leave out, separated by spaces: sun rotate units style walking drawing fullscreen
+//   hide             controls to leave out, separated by spaces: sun rotate units style animations drawing fullscreen
 // The element's `viewer` is the ViewerHandle (state, apply, setSource). Changing `source` shows the new plan. A
 // "plandl-viewchange" event, with the view as its detail, says what the reader sees once they stop changing it.
 import { parseStyle } from "@plandl/3d";
@@ -20,7 +20,7 @@ import type { CityOption } from "@plandl/3d";
 import type { ViewerHandle } from "./mount.js";
 import { parseViewQuery } from "./link.js";
 
-const HIDEABLE = ["sun", "rotate", "units", "style", "walking", "drawing"] as const;
+const HIDEABLE = ["sun", "rotate", "units", "style", "animations", "drawing"] as const;
 
 export class PlanViewerElement extends HTMLElement {
   static observedAttributes = ["source", "lang"];

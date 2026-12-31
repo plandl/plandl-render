@@ -3,10 +3,10 @@ import { renderSvg } from "@plandl/svg";
 import { buildScene, seasonAt, sunPatches, WalkWorld } from "@plandl/3d";
 import type { Scene3D, Style, SunPatch, Weather } from "@plandl/3d";
 import type { ModelView, PaperLayout, PlanViewer3D, Turn, ViewOptions } from "@plandl/3d/viewer";
-import { connectStyleButtons, connectWalkingButtons, showStyle, showWalking } from "./controls.js";
+import { connectAnimationButtons, connectStyleButtons, showAnimations, showStyle } from "./controls.js";
 import type { PlanControls } from "./controls.js";
 import { onStyleChange, stylePreference } from "./style-preference.js";
-import { onWalkingChange, walkingPreference } from "./walking-preference.js";
+import { animationPreference, onAnimationChange, reducedMotion } from "./animation-preference.js";
 import { connectCompass } from "./compass-pull.js";
 import { COMPASS, MINUS_ICON, PLUS_ICON } from "./icons.js";
 import { afterPaint, Busy } from "./busy.js";
@@ -55,12 +55,12 @@ import type { Look, SunView } from "./view-state.js";
 // shadows, and a compass stands bottom right, over the drawing or the model, whose camera it turns with. Pulling an arrow
 // out of it sets north (compass-pull.ts). The drawing itself never turns.
 // The day, the time and the weather the reader chose there light the model with the strip shut too.
-// Style and Walking, in More, apply to every 3D view on the site and are remembered (style-preference.ts,
-// walking-preference.ts); they are greyed in 2D, where they mean nothing, as Units are in 3D.
+// Style, in More, applies to every 3D view on the site and is remembered (style-preference.ts); it is greyed in 2D, where it
+// means nothing, as Units are in 3D. So is Animations (animation-preference.ts), which applies in both.
 // Going from the drawing to 3D or Outside, the model stands up out of the drawing, and lies down into it on the way
 // back (paper.ts, PlanViewer3D.assemble); from a walk the camera rises to over the drawing. Rotate and Mirror turn what is
 // shown. A press on the plan or on a control ends the movement at once, where it was going, and does what it does. With
-// reduced motion asked for, nothing moves.
+// Animations off, or reduced motion asked for, nothing moves: each view is there at once.
 // three.js is not in this bundle: the 3D view (@plandl/3d/viewer) is loaded the first time a reader turns 3D on, from
 // where setThreeSource says (mountViewer's `three`), by default plandl-3d.js at the data-plandl-3d attribute of the
 // script tag that loaded this bundle.
@@ -175,8 +175,6 @@ interface Paper {
   layout: PaperLayout;
 }
 
-const reducedMotion = (): boolean => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-
 /** The widest the Storey button's name gets on one line, px; a longer one is cut. */
 const STOREY_ROOM = 150;
 
@@ -226,6 +224,8 @@ export class PlanStage {
   private pendingSpin = false;
   /** While this stage stops walking itself, flying back to its look: the viewer's onWalkChange has nothing to add. */
   private leaving = false;
+  /** The reader's Animations switch. */
+  private animations = animationPreference();
   /** While a link's view is applied: its camera stands, even after walking. */
   private applying = false;
   /** The house and storey walked into last; the house is undefined outside a site or after a link put the walker in. */
@@ -373,13 +373,19 @@ export class PlanStage {
       delete this.askedStyle;
       void this.dress();
     });
-    connectWalkingButtons(controls.walking);
-    onWalkingChange((walking) => {
-      showWalking(controls.walking, walking);
-      this.viewer?.setWalking(walking);
+    connectAnimationButtons(controls.animations);
+    onAnimationChange((on) => {
+      this.animations = on;
+      showAnimations(controls.animations, on);
+      this.viewer?.setAnimations(on);
     });
     this.arrange();
     this.layout();
+  }
+
+  /** Whether one view moves into the next: unless the reader turned that off, or their system asks for reduced motion. */
+  private get moves(): boolean {
+    return this.animations && !reducedMotion();
   }
 
   /** The style the model is shown in: a link's, else the reader's or the page's. Where the page hides Style, the page's. */
@@ -573,7 +579,7 @@ export class PlanStage {
     if (this.toggle.active) return;
     const box = this.box.getBoundingClientRect();
     if (box.top < 0 || box.bottom > window.innerHeight) {
-      const smooth = !reducedMotion();
+      const smooth = this.moves;
       this.box.scrollIntoView({ block: "nearest", behavior: smooth ? "smooth" : "auto" });
     }
   }
@@ -1068,7 +1074,7 @@ export class PlanStage {
     this.pendingStart = false;
     this.dropPaper();
     if (mode === "2d") this.stopWaiting();
-    if (animated && !reducedMotion() && !this.moving) {
+    if (animated && this.moves && !this.moving) {
       if (mode === "2d" && this.viewer && this.shownPlan) {
         void this.move(() => this.landOnPaper());
         return;
@@ -1175,7 +1181,7 @@ export class PlanStage {
     this.settle();
     await this.moving;
     const { viewer } = this;
-    if (this.mode === "2d") return this.move(() => turnDrawing(turn, change, () => this.drawnPlan()));
+    if (this.mode === "2d") return this.move(() => turnDrawing(turn, change, () => this.drawnPlan(), !this.moves));
     if (!viewer || !this.shownPlan || viewer.isWalking) {
       change();
       return;
@@ -1220,7 +1226,7 @@ export class PlanStage {
       if (control) control.disabled = three;
     }
     this.showTurns();
-    for (const button of [...controls.style, ...controls.walking]) button.disabled = !three;
+    for (const button of controls.style) button.disabled = !three;
     this.showWeather();
     this.showModes();
     this.turnCompass();
@@ -1397,7 +1403,7 @@ export class PlanStage {
         if (!this.viewer) {
           created = true;
           this.viewer = new module.PlanViewer3D(this.box, { language: this.speech.language, words: this.speech.words });
-          this.viewer.setWalking(walkingPreference());
+          this.viewer.setAnimations(this.animations);
           this.viewer.wheelZooms = this.toggle.active;
           this.viewer.onRender = () => this.rendered();
           this.viewer.onWalkChange = (walking) => this.walkChanged(walking);

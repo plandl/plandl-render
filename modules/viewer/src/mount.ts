@@ -28,7 +28,7 @@ import type { PlanViewHandle, PlanViewState } from "./view-state.js";
 
 // One plan viewer: a PlanDL plan drawn in an element, with the controls under it (controls-template.ts, controls.ts):
 // one bar with the views (2D, 3D, Outside, Walk), Sun, Storey and full screen (stage.ts), Grid, Labels and Clearances,
-// and More, with Rotate and Mirror, units, style, walking and Open in editor; Source (on plandl.org's examples) under
+// and More, with Rotate and Mirror, units, style, animations and Open in editor; Source (on plandl.org's examples) under
 // it. Rotate (a quarter turn clockwise) and Mirror (left to right) turn the plan's JSON (orientPlan), not the picture, so
 // the wall named top is always the one drawn at the top; under a tutorial step the Source tab shows the turned JSON too.
 // The Grid, Labels and Clearances toggles and the m / ft switch act on every viewer on the page, as one reader's

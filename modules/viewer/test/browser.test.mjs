@@ -260,6 +260,46 @@ describe("in Chrome", { timeout: 120_000, skip: chromePath ? false : "no Chrome 
     assert.deepEqual(page.errors, []);
   });
 
+  test("with Animations off every change of view is there at once, and walking is free", async () => {
+    const page = await openPage(1000, 800);
+    const press = (selector) => page.run(`document.querySelector("${selector}").click()`);
+    const model = () => page.until("document.querySelector('.plandl-3d canvas') && !document.querySelector('.plandl-busy-pill') && viewer.state().camera");
+    /** The camera right after a press, and once anything that moves has had time to. */
+    const cameras = (selector) => page.run(async (selector) => {
+      const settled = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const pose = () => JSON.stringify(viewer.state().walk ?? viewer.state().camera);
+      document.querySelector(selector).click();
+      await settled();
+      const soon = pose();
+      await new Promise((done) => setTimeout(done, 600));
+      return [soon, pose()];
+    }, selector);
+    await page.run(mount, plan("two-storey"), { style: "off" });
+    await press(".plandl-mode-outside");
+    await model();
+    await page.run("new Promise((done) => setTimeout(done, 4000))");
+    const [begun, later] = await cameras(".plandl-mode-3d");
+    assert.notEqual(begun, later, "with animations on the camera flies");
+
+    await press(".plandl-animations [data-animations=off]");
+    assert.equal(await page.run("document.querySelector('.plandl-animations [data-animations=off]').getAttribute('aria-pressed')"), "true");
+    for (const mode of ["outside", "3d", "walk", "3d", "outside"]) {
+      const [soon, still] = await cameras(`.plandl-mode-${mode}`);
+      assert.equal(soon, still, mode);
+      assert.equal(await page.run("Boolean(viewer.state().walk)"), mode === "walk");
+    }
+    // Down to the drawing and back up, with no picture of one over the other.
+    for (const mode of ["2d", "3d"]) {
+      const papers = await page.run(async (selector) => {
+        document.querySelector(selector).click();
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        return [viewer.state().mode, document.querySelectorAll(".plandl-paper").length];
+      }, `.plandl-mode-${mode}`);
+      assert.deepEqual(papers, [mode, 0]);
+    }
+    assert.deepEqual(page.errors, []);
+  });
+
   test("the Sun panel offers a page's cities, and still shows a place that is not among them", async () => {
     const page = await openPage(1000, 800);
     const vienna = { name: "Vienna", latitude: 48.21, longitude: 16.37, timeZone: "Europe/Vienna" };

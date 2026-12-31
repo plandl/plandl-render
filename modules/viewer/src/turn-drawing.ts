@@ -38,14 +38,14 @@ function stays(node: Element, group: Element): boolean {
 /** The drawings on the page now, and the middle of the plan they are of. */
 export type DrawnPlan = { sheets: readonly Sheet[]; middle: PlanPoint } | undefined;
 
-/** Shows the turned plan's drawing with `change`, turning to it from the one on the page; `drawn` measures each. */
-export async function turnDrawing(turn: Turn, change: () => void, drawn: () => DrawnPlan): Promise<void> {
+/** Shows the turned plan's drawing with `change`, turning to it from the one on the page; `drawn` measures each. Or `atOnce`. */
+export async function turnDrawing(turn: Turn, change: () => void, drawn: () => DrawnPlan, atOnce = false): Promise<void> {
   const before = drawn();
   const from = before ? middles(before.sheets, before.middle) : [];
   change();
   const after = drawn();
   const to = after ? middles(after.sheets, after.middle) : [];
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches || to.length === 0 || to.length !== from.length) return;
+  if (atOnce || to.length === 0 || to.length !== from.length) return;
   const duration = DURATION[turn];
   const moving = to.map(({ group, middle, scale }, index) => {
     const contents = document.createElementNS("http://www.w3.org/2000/svg", "g");

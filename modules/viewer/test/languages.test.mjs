@@ -81,7 +81,7 @@ test("no text is still the English one, but for names and words that are the sam
   const shared = {
     de: ["styleModern", "zoom", "winter", "pause", "sunset"],
     es: ["zoom", "tropical"],
-    fr: ["options", "source", "style", "zoom", "latitude", "longitude", "pause", "tropical", "walking"],
+    fr: ["options", "source", "style", "zoom", "latitude", "longitude", "pause", "tropical", "animations"],
     it: ["zoom", "styleCountry"],
     ja: ["stairUp", "stairDown"],
     pl: [],

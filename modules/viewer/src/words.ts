@@ -86,12 +86,12 @@ export interface ControlWords {
   styleModernTitle: string;
   styleArtDecoTitle: string;
   styleCountryTitle: string;
-  walking: string;
-  walkingTitle: string;
-  walkingFree: string;
-  walkingFreeTitle: string;
-  walkingSolid: string;
-  walkingSolidTitle: string;
+  animations: string;
+  animationsTitle: string;
+  animationsOn: string;
+  animationsOnTitle: string;
+  animationsOff: string;
+  animationsOffTitle: string;
   editor: string;
   editorTitle: string;
   editorTurnedTitle: string;
@@ -219,7 +219,7 @@ export const ENGLISH: ControlWords = {
   more: "More",
   moreTitle: "More: {things}",
   moreTurn: "rotate, mirror",
-  moreChoices: "units, style, walking",
+  moreChoices: "units, style, animations",
   moreEditor: "open in the editor",
   rotate: "Rotate 90°",
   rotateTitle: "Rotate the plan 90° clockwise",
@@ -237,12 +237,12 @@ export const ENGLISH: ControlWords = {
   styleModernTitle: "Modern: pale oak, white walls and simple lines",
   styleArtDecoTitle: "Art Deco: walnut, brass and deep colours",
   styleCountryTitle: "Country: painted wood, brick and patterned cloth",
-  walking: "Walking",
-  walkingTitle: "Walking in 3D: through walls and furniture, or stopped by them",
-  walkingFree: "Free",
-  walkingFreeTitle: "Free: walk through furniture, inner walls and shut doors; the outer walls, windows, railings and a plot's fence still stop you",
-  walkingSolid: "Solid",
-  walkingSolidTitle: "Solid: walls, furniture, the pool and shut doors stop you, and you slide along them",
+  animations: "Animations",
+  animationsTitle: "Animations: whether one view moves into the next",
+  animationsOn: "On",
+  animationsOnTitle: "On: the drawing stands up into the model, and the camera flies from view to view",
+  animationsOff: "Off",
+  animationsOffTitle: "Off: another view, storey or style shows at once",
   editor: "Open in editor",
   editorTitle: "Open this plan in the plandl.com editor, in a new tab; it replaces the plan open there",
   editorTurnedTitle: "Opens the plan as written, not rotated or mirrored, in the plandl.com editor, in a new tab",
