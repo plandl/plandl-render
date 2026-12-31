@@ -15,5 +15,5 @@ export * from "./cities.js";
 export { modelSpeech } from "./words.js";
 export type { ModelSpeech, ModelWords } from "./words.js";
 export { plotGrade, plotShadows } from "./plot-shadows.js";
-export { hasOpenGround, openGround, sunlitGround } from "./sunlit-ground.js";
+export { openGround, sunlitGround } from "./sunlit-ground.js";
 export type { OpenGround, SunlitGround } from "./sunlit-ground.js";

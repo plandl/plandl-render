@@ -492,30 +492,43 @@ function sunlightOverlay(plan: ResolvedPlan, options: Pick<RenderOptions, "sunli
   const storey = plan.storeys?.[0]?.name;
   const shapes = (options.sunlight ?? [])
     .filter((patch) => patch.storey === storey)
-    .map((patch) => polygon(patch.polygon, frame, `${SUNLIT} stroke="#dd6b20" stroke-width="10" stroke-opacity="0.6"`));
+    .map((patch) => {
+      const { mask, use } = shadeMask([patch.polygon], patch.shade ?? [], frame);
+      return mask + polygon(patch.polygon, frame, `${SUNLIT} stroke="#dd6b20" stroke-width="10" stroke-opacity="0.6"${use}`);
+    });
   const open = (options.sunlitGround ?? []).filter((floor) => floor.storey === storey).map((floor) => openSunlight(floor, frame));
   return ['<g class="plandl-sunlight">', ...open, ...shapes, "</g>"].join("");
 }
 
 const SUNLIT = 'fill="#f6ad55" fill-opacity="0.5"';
 
-/** The sun on floors in the open: their ground, masked by the shadows on it, which overlap and fill as one. */
-function openSunlight({ ground, shade }: NonNullable<RenderOptions["sunlitGround"]>[number], frame: Frame): string {
-  const path = (polygons: readonly Point[][]): string => polygons.map((points) => `M${points.map((point) => {
+/** Rings as one path on the sheet. */
+function pathOf(polygons: readonly Point[][], frame: Frame): string {
+  return polygons.map((points) => `M${points.map((point) => {
     const at = project(point, frame);
     return `${Math.round(at.x)},${Math.round(at.y)}`;
   }).join(" ")}Z`).join("");
-  const floor = path(ground);
-  if (shade.length === 0) return `<path d="${floor}" ${SUNLIT}/>`;
-  const shadows = path(shade);
-  const xs = ground.flat().map((point) => project(point, frame).x);
-  const ys = ground.flat().map((point) => project(point, frame).y);
-  const [x, y] = [Math.floor(Math.min(...xs)), Math.floor(Math.min(...ys))];
-  const box = `x="${x}" y="${y}" width="${Math.ceil(Math.max(...xs)) - x}" height="${Math.ceil(Math.max(...ys)) - y}"`;
+}
+
+/** The sun on floors in the open: their ground, less the shadows on it. */
+function openSunlight({ ground, shade }: NonNullable<RenderOptions["sunlitGround"]>[number], frame: Frame): string {
+  const { mask, use } = shadeMask(ground, shade, frame);
+  return `${mask}<path d="${pathOf(ground, frame)}" ${SUNLIT}${use}/>`;
+}
+
+/** A mask that takes the shadows on some lit floor off it, which overlap and fill as one, and the attribute that uses it. */
+function shadeMask(floor: readonly Point[][], shade: readonly Point[][], frame: Frame): { mask: string; use: string } {
+  if (shade.length === 0) return { mask: "", use: "" };
+  const shadows = pathOf(shade, frame);
+  const corners = floor.flat().map((point) => project(point, frame));
+  const xs = corners.map((point) => point.x);
+  const ys = corners.map((point) => point.y);
+  // As wide as the line round a patch.
+  const [x, y] = [Math.floor(Math.min(...xs)) - 5, Math.floor(Math.min(...ys)) - 5];
+  const box = `x="${x}" y="${y}" width="${Math.ceil(Math.max(...xs)) + 5 - x}" height="${Math.ceil(Math.max(...ys)) + 5 - y}"`;
   // Named by what is in it: several drawings share a page, and two masks of one name are then the same mask.
-  const id = `plandl-shade-${fingerprint(floor + shadows)}`;
-  return `<mask id="${id}" maskUnits="userSpaceOnUse" ${box}><path fill="white" d="${floor}"/><path fill="black" d="${shadows}"/></mask>`
-    + `<path d="${floor}" ${SUNLIT} mask="url(#${id})"/>`;
+  const id = `plandl-shade-${fingerprint(box + shadows)}`;
+  return { mask: `<mask id="${id}" maskUnits="userSpaceOnUse" ${box}><rect fill="white" ${box}/><path fill="black" d="${shadows}"/></mask>`, use: ` mask="url(#${id})"` };
 }
 
 /** A short name for a text, the same for the same text (FNV-1a, twice over). */
@@ -589,9 +602,10 @@ export interface RenderOptions {
   units?: Units;
   /**
    * Floor patches to draw as sunlit, over the floors and under the walls: each a polygon in plan millimetres, on the
-   * named storey (or on the plan without storeys). @plandl/renderer-3d's sunPatches computes them. None by default.
+   * named storey (or on the plan without storeys), less its `shade`, polygons that may overlap and reach past it, all
+   * wound the same way. @plandl/3d's sunPatches computes them. None by default.
    */
-  sunlight?: ReadonlyArray<{ storey?: string; plan?: string; polygon: Point[] }>;
+  sunlight?: ReadonlyArray<{ storey?: string; plan?: string; polygon: Point[]; shade?: Point[][] }>;
   /**
    * Floors in the open to draw as sunlit, terraces, balconies and courtyards, in the same colour: the `ground` of those
    * on a storey, less the `shade` on it, polygons in plan millimetres that may overlap and reach past the ground, all

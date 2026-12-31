@@ -1,6 +1,6 @@
 import type { ResolvedPlan } from "@plandl/core";
 import { renderSvg } from "@plandl/svg";
-import { buildScene, hasOpenGround, seasonAt, sunlitGround, sunPatches, WalkWorld } from "@plandl/3d";
+import { buildScene, seasonAt, sunlitGround, sunPatches, WalkWorld } from "@plandl/3d";
 import type { Scene3D, Style, SunlitGround, SunPatch, Weather } from "@plandl/3d";
 import type { ModelView, PaperLayout, PlanViewer3D, Turn, ViewOptions } from "@plandl/3d/viewer";
 import { connectTransitionButtons, connectStyleButtons, showTransitions, showStyle } from "./controls.js";
@@ -1236,10 +1236,10 @@ export class PlanStage {
   svgOptions(plan: ResolvedPlan): { sunlight?: SunPatch[]; sunlitGround?: SunlitGround[] } {
     if (!this.sun) return {};
     const { position, north } = this.panel.state();
-    const sunlight = sunPatches(plan, position, north);
-    // The shade in the open is the model's. A plan with errors, drawn to mark them, has none.
-    if (!hasOpenGround(plan) || plan.diagnostics.some(({ severity }) => severity === "error")) return { sunlight };
-    return { sunlight, sunlitGround: sunlitGround(plan, this.sceneOf(plan), position, north) };
+    // The shade is the model's. A plan with errors, drawn to mark them, has none.
+    if (plan.diagnostics.some(({ severity }) => severity === "error")) return { sunlight: sunPatches(plan, position, north) };
+    const model = this.sceneOf(plan);
+    return { sunlight: sunPatches(plan, position, north, model), sunlitGround: sunlitGround(plan, model, position, north) };
   }
 
   /** Whether the Sun strip lights what is shown: while it is open, and the model by what the reader chose there. */
