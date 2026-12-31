@@ -20,6 +20,8 @@ export interface WallHole {
   fullHeight?: true;
   /** An attic's gable window, whose head slopes with the roof. */
   raked?: true;
+  /** A window with curtains, which hang close in front of its trim. */
+  curtained?: true;
 }
 
 /** A straight piece of a room's wall, mm: its face at `face`, the room on the `sign` side, from `start` to `end`. */
@@ -109,7 +111,8 @@ export function wallRuns(plan: SitePlan, model: StyledModel): WallRun[] {
             sill: pane && !o.doors ? pane.bottom - floor : 0,
             head: upperPane ? upperPane.top - floor : head,
             ...(upperPane?.surfaces ? { raked: true } : {}),
-            ...(fullHeight ? { fullHeight } : {})
+            ...(fullHeight ? { fullHeight } : {}),
+            ...(o.curtains ? { curtained: true } : {})
           });
         }
         const holes = [...openings.values()].sort((a, b) => a.a - b.a);
@@ -119,6 +122,9 @@ export function wallRuns(plan: SitePlan, model: StyledModel): WallRun[] {
   }
   return runs;
 }
+
+/** The furthest the trim round a window with curtains stands out from the wall, mm: the cloth hangs just clear of it (inhabited). */
+export const BEHIND_CURTAINS = 51;
 
 type Finish = "panel" | "base" | "edge" | "frame" | "crown";
 
@@ -247,7 +253,7 @@ export function interior(plan: SitePlan, model: StyledModel, style: StyleName, l
     }
     let cursor = start,
       crownStart = start;
-    for (const { a, b, sill, head, fullHeight, raked } of holes) {
+    for (const { a, b, sill, head, fullHeight, raked, curtained } of holes) {
       if (raked) {
         panels(cursor, a);
         if (sill > 0) panels(a, b, Math.min(840, sill - 85));
@@ -272,7 +278,7 @@ export function interior(plan: SitePlan, model: StyledModel, style: StyleName, l
       strip(casing, left, right, head, head + width, 36);
       if (sill) {
         // Where a worktop is level with the sill, the two would lie in one plane, so the sill is cut away over it.
-        const depth = 68;
+        const depth = curtained ? BEHIND_CURTAINS : 68;
         const from = Math.min(face, face + sign * depth);
         let pieces = [vertical ? rectangle(from, left, from + depth, right) : rectangle(left, from, right, from + depth)];
         for (const top of tops) {
@@ -306,7 +312,7 @@ export function interior(plan: SitePlan, model: StyledModel, style: StyleName, l
         strip(accent, left + 10, left + 19, low, head + width - 10, 39);
         strip(accent, right - 19, right - 10, low, head + width - 10, 39);
         strip(accent, left + 10, right - 10, head + width - 10, head + width, 41);
-        strip("frame", left, right, head + width, head + width + 18, 51);
+        strip("frame", left, right, head + width, head + width + 18, BEHIND_CURTAINS);
       }
       cursor = right;
     }

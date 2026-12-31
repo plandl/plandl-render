@@ -20,6 +20,7 @@ import {
 } from "three";
 import type { BufferGeometry, Camera, Material, Object3D, PointLight, Raycaster } from "three";
 import type { Point, WallSide } from "@plandl/core";
+import { BEHIND_CURTAINS } from "../interior.js";
 import { lightMaterials } from "../lighting.js";
 import type { LightingUniforms } from "../lighting.js";
 import { designs } from "../styles.js";
@@ -109,11 +110,17 @@ function heading(s: { footprint: Point[] }): number {
   return Math.atan2(b.x - a.x, a.y - b.y);
 }
 
+/** How far from the wall a curtain's folds swing, metres: from just clear of the window's trim behind it, out into the room. */
+const FOLDS = { back: (BEHIND_CURTAINS + 3) / 1000, front: 0.114 };
+
 /** One curtain of a pair on a rod, and how much wider it gets to meet the other when it is drawn, metres. */
 function curtain(s: StyledSolid, fabric: Material, rod: StyledSolid | undefined): Detail & { extension: number } {
-  const [a, b] = s.footprint as Corners;
+  const [a, b, , d] = s.footprint as Corners;
   const w = Math.hypot(b.x - a.x, b.y - a.y) / 1000;
   const h = (s.top - s.bottom) / 1000;
+  // The mesh stands in the middle of the footprint, with the wall on its +Y side.
+  const middle = Math.hypot(d.x - a.x, d.y - a.y) / 2000 - (FOLDS.back + FOLDS.front) / 2;
+  const depth = (FOLDS.front - FOLDS.back) / 2;
   const reach = rod ? center(rod).distanceTo(center(s, rod.top)) : w / 2;
   const extension = Math.max(0, reach - w / 2);
   // Folds for the whole cloth, so that it lies in soft waves once drawn.
@@ -152,7 +159,7 @@ function curtain(s: StyledSolid, fabric: Material, rod: StyledSolid | undefined)
         const edge = 0.5 + sign * (u - 0.5);
         const fold = 2 * Math.PI * folds * u;
         const x = w * (u - 0.5) + sign * edge * (sway * (1 - amount) + extension * amount);
-        const y = 0.039 * Math.sin(fold + 0.3 * v * Math.sin(wave + u)) - 0.019 * v * (1 + Math.sin(wave + u * 3));
+        const y = middle + depth * Math.sin(fold + 0.3 * v * Math.sin(wave + u)) - 0.019 * v * (1 + Math.sin(wave + u * 3));
         const tab = j === 0 ? 0.024 * Math.pow(Math.cos(fold), 6) : 0;
         const z = tab - h * v + v * v * (0.008 + 0.006 * Math.sin(fold) + 0.012 * edge * Math.sin(wave));
         pos.setXYZ(j * (across + 1) + i, x, y, z);
