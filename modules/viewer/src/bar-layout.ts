@@ -3,7 +3,7 @@ import { english } from "./speech.js";
 import type { Speech } from "./speech.js";
 
 // How the bar of controls is laid out for the room it has (stage.ts, style/controls.css), always in the same order:
-// "line", "rows" (the views and Sun over the rest) or "rail" (the two rows as two columns, at the right of the screen).
+// "line", "rows" (the views and Storey over the rest) or "rail" (the two rows as two columns, at the right of the screen).
 
 export type BarLayout = "line" | "rows" | "rail";
 
@@ -57,5 +57,5 @@ const lineWidth = (icons: number): number => LINE + Math.max(0, icons - 3) * ICO
 /** Whether Sun & weather stands on one line in the bar, rather than on two, whichever name the button has now. */
 export function sunOnOneLine(layout: BarLayout, width: number, icons: number, room: WordRoom = ENGLISH_ROOM): boolean {
   if (layout === "rail") return false;
-  return width >= (layout === "line" ? lineWidth(icons) + SUN : SUN_ROWS) + room.views + room.sunLine;
+  return width >= (layout === "line" ? lineWidth(icons) + SUN + room.views : SUN_ROWS) + room.sunLine;
 }

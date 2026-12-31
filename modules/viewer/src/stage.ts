@@ -177,6 +177,9 @@ interface Paper {
 
 const reducedMotion = (): boolean => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/** The widest the Storey button's name gets on one line, px; a longer one is cut. */
+const STOREY_ROOM = 150;
+
 export class PlanStage {
   /** The SVG goes here. */
   readonly drawing: HTMLDivElement;
@@ -206,6 +209,7 @@ export class PlanStage {
   /** How tall the plan stood on the page when full screen began: the model takes that height after it (modelHeight). */
   private pageHeight = 0;
   private barLayout: BarLayout = "line";
+  private pen: CanvasRenderingContext2D | null | undefined;
   private readonly press: WalkPress;
   private readonly zoom: PanZoom;
   /** The drawing's viewBox when last shown: a new one (Rotate, a storey) fits it again. */
@@ -772,6 +776,19 @@ export class PlanStage {
     this.showStorey();
   }
 
+  /** The width of the longest name the Storey button can have for a plan, px, up to STOREY_ROOM. */
+  private storeyRoom(text: HTMLElement, plan: ResolvedPlan | undefined, choices: ReturnType<typeof storeyChoices>): number {
+    const { speech } = this;
+    const houses = plan ? walkHouses(plan) : [];
+    const walked = plan ? [undefined, ...houses.map((house) => house.name)].flatMap((house) => walkStoreys(plan, house)) : [];
+    const names = [speech.t(choices.length > 1 ? "allStoreys" : "oneStorey"), speech.t("indoors"), speech.t("outdoors"), ...[...choices, ...houses, ...walked].map(({ label }) => label)];
+    const pen = (this.pen ??= document.createElement("canvas").getContext("2d"));
+    if (!pen) return 0;
+    const { fontFamily, fontSize, fontWeight } = getComputedStyle(text);
+    pen.font = `${fontWeight} ${fontSize} ${fontFamily}`;
+    return Math.min(STOREY_ROOM, Math.ceil(Math.max(...names.map((name) => pen.measureText(name).width))) + 1);
+  }
+
   /** What the Storey button says: the storey shown or walked on; greyed, "One storey", where there is none to choose. */
   private showStorey(): void {
     const { speech } = this;
@@ -792,6 +809,9 @@ export class PlanStage {
     // Not "1." of "1. Obergeschoss".
     const short = /^(?!\d+\.? )\S+/.exec(name)?.[0] ?? name;
     text.textContent = this.barLayout === "rail" ? short : name;
+    // On one line the button keeps the width of its longest name, so that Sun, after it, never moves.
+    if (this.barLayout === "line") text.style.setProperty("--plandl-storey-room", `${this.storeyRoom(text, plan, choices)}px`);
+    else text.style.removeProperty("--plandl-storey-room");
     // Its first word rather than a cut name, where there is room only for that: on one line too, where another language's
     // "All storeys" is longer than the English one the line has room for.
     if ((this.barLayout === "rows" || !/^en\b/.test(speech.language)) && text.scrollWidth > text.clientWidth) text.textContent = short;

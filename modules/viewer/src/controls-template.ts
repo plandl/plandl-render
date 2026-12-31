@@ -6,13 +6,14 @@ import { CARET_ICON, CLEARANCES_ICON, EDIT_ICON, GRID_ICON, ISSUES_ICON, MIRROR_
 
 // The controls under a plan, built here for every viewer (mountViewer) and the playground, so a page carries no copy of
 // them. One bar, the same in 2D, in 3D, from outside and while walking, in the page and in full screen:
-//   [2D | 3D | Outside | Walk] [Sun] [Storey ▾] [Options ▾] ... [Grid] [Labels] [Clearances] ([Issues]) [More] [Full screen]
+//   [2D | 3D | Outside | Walk] [Storey ▾] [Options ▾] [Sun] ... [Grid] [Labels] [Clearances] ([Issues]) [More] [Full screen]
 // - The four views are one switch, one press from any to any other.
 // - A control that does nothing in a view is greyed there, never hidden and never moved, so a button is always where it
 //   was: Grid, Labels, Clearances and Issues change the drawing only, and a plan of one storey has none to choose.
 // - Sun is "Sun & weather" where its strip offers the weather, outside a styled model, and as wide with either name.
 // - Storey opens a menu (stage.ts): the storeys to show, and while walking, where to walk. A hidden select beside it keeps
-//   the choice for the hosts (storey-picker.ts).
+//   the choice for the hosts (storey-picker.ts). It is beside the views, as it too is where one looks from, and on one line
+//   as wide as its longest name, so that Sun stays put (stage.ts).
 // - Options opens a menu of the plan's options (OPTION= on its lines), each group as radio buttons or checkboxes
 //   (option-picker.ts). It shows only for a plan with options: they are the plan's, not the view's.
 // - More holds what is seldom needed, the same rows in every view: Zoom (on a touch screen, where there are no − + buttons
@@ -73,14 +74,14 @@ export function controlsMarkup(choice: PlaygroundChoice = {}, gridLabels: "numbe
   <div class="plandl-view-bar">
     <div class="plandl-bar-views">
       <span class="plandl-segmented plandl-mode" role="group" aria-label="${t("view")}"><button type="button" class="plandl-mode-2d" aria-pressed="true" title="${t("view2dTitle")}">2D</button><button type="button" class="plandl-mode-3d" aria-pressed="false" title="${t("view3dTitle")}">3D</button><button type="button" class="plandl-mode-outside" aria-pressed="false" title="${t("outsideTitle")}">${OUTSIDE_ICON}<span>${t("outside")}</span></button><button type="button" class="plandl-mode-walk" aria-pressed="false">${WALK_ICON}<span>${t("walk")}</span></button></span>
-      <button type="button" class="plandl-tool plandl-sun-toggle" data-widest="${escape(sunName(true, speech))}" aria-expanded="false" aria-label="${escape(sunName(false, speech))}" title="${escape(sunTitle("2d", false, speech))}"${hidden(choice.sun)}>${SUN_ICON}<span class="plandl-sun-name">${escape(sunName(false, speech))}</span></button>
-    </div>
-    <div class="plandl-bar-tools">
       <label class="plandl-storey-label" hidden>${t("storey")} <select class="plandl-storey-select" tabindex="-1"></select></label>
       <button type="button" class="plandl-tool plandl-storey-button" aria-haspopup="menu" aria-expanded="false" disabled>${STOREY_ICON}<span class="plandl-storey-name">${t("oneStorey")}</span>${CARET_ICON}</button>
       <div class="plandl-menu plandl-storey-menu" role="menu" aria-label="${t("storey")}" hidden></div>
       <button type="button" class="plandl-tool plandl-options-button" aria-haspopup="menu" aria-expanded="false" title="${t("optionsTitle")}" hidden>${OPTIONS_ICON}<span class="plandl-word">${t("options")}</span>${CARET_ICON}</button>
       <div class="plandl-menu plandl-options-menu" role="menu" aria-label="${t("options")}" hidden></div>
+    </div>
+    <div class="plandl-bar-tools">
+      <button type="button" class="plandl-tool plandl-sun-toggle" data-widest="${escape(sunName(true, speech))}" aria-expanded="false" aria-label="${escape(sunName(false, speech))}" title="${escape(sunTitle("2d", false, speech))}"${hidden(choice.sun)}>${SUN_ICON}<span class="plandl-sun-name">${escape(sunName(false, speech))}</span></button>
       <div class="plandl-tools">
         <span class="plandl-show" role="group" aria-label="${t("show")}"${hidden(choice.drawing)}>
           ${chip("plandl-grid-toggle", t("grid"), kept(gridLabels === "numbers" ? "gridNumbersTitle" : "gridTitle"), GRID_ICON, true)}
