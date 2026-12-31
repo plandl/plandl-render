@@ -1,7 +1,7 @@
 import type { Solid } from "./scene.js";
 
 // Which doors stand open in the 3D view. Every door of a house that opens and shuts (a hinged, sliding or pocket door, a
-// garage door, not a gate) stands shut from outside and open while walking, and a car's or a wardrobe's doors
+// garage door, not a gate) stands shut from outside and open while walking, and a car's, a wardrobe's or a shower's doors
 // stand shut, until a reader clicks one, its leaf or a handle: from then on the door keeps the state they gave it, from outside and walking alike.
 // Plain data, so it is tested without a browser.
 
@@ -30,7 +30,7 @@ export function doorGroup(door: Solid): string {
   return at < 0 ? door.id : door.id.slice(0, at);
 }
 
-/** Whether a door stands open while walking until a reader shuts it: a house's doors do; a car's and a wardrobe's stay shut. */
+/** Whether a door stands open while walking until a reader shuts it: a house's doors do; a car's, a wardrobe's and a shower's stay shut. */
 export function opensForWalkers(door: Solid): boolean {
   return door.kind === "door";
 }

@@ -162,12 +162,13 @@ export function siteFeatures(scene: StyledModel, plan: SitePlan): StyledModel {
         return { ...s, outdoors: s.outdoors?.map(located), lined: s.lined?.map(located) };
       }
     }
-    // A wardrobe's doors are solids of their own, named after it.
+    // A wardrobe's and a shower's doors are solids of their own, named after it.
     const item = furniture.get(s.id.split(":door:")[0]!);
     const square = s.footprint.length === 4;
     if (item && s.kind === "furniture") s = fitted(s, item);
     const drawnAs = s.kind === "furniture" ? vanity.get(s.id) : undefined;
     if (drawnAs) return { ...s, vanity: drawnAs, ...(item?.unitCorner ? { cornerUnit: true } : {}) };
+    if (item?.type === "SHOWER" && s.id.includes(":door:")) return { ...s, showerDoor: true };
     if (item?.type === "WARDROBE") return { ...s, wardrobe: true };
     if (item?.type === "BENCH" && !item.tiers && square) return { ...s, bench: true };
     if (item?.type === "DESK") return { ...s, desk: true };

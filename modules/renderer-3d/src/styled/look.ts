@@ -85,6 +85,7 @@ import type { DisposableGroup, Furnished, SitePlan, StyledMaterial, StyledModel,
 import { shelterVaults } from "./vaults.js";
 import type { WallDoor } from "./wall-shadow.js";
 import { vehicleDoorParts } from "./vehicles.js";
+import { showerDoorParts } from "./shower.js";
 import { wardrobeParts } from "./wardrobe.js";
 import { weatherDusk, WeatherEffects, weatherSun } from "./weather.js";
 
@@ -367,6 +368,7 @@ export class StyledLook {
   doorParts(solid: StyledSolid): readonly StyledPart[] {
     const door = solid as Furnished;
     if (solid.wardrobe) return wardrobeParts(door, this.style);
+    if (solid.showerDoor) return showerDoorParts(door, this.style);
     if (solid.material === "car") return vehicleDoorParts(door, this.style);
     return roomDoorParts(door, this.style, this.model!.entrances);
   }

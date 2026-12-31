@@ -36,7 +36,8 @@ test("a piece of furniture has a shape of its own in each style, and what belong
         assert.ok(part.top > part.bottom && Object.hasOwn(LOOKS, part.material), `${type}: ${part.material}`);
         assert.ok(part.footprint.length >= 3 && part.footprint.every(({ x, y }) => Number.isFinite(x + y)), type);
       }
-      assert.ok(corners(solid, style).length > 0);
+      // A door is drawn on its own, by the viewer: here as it stands shut.
+      assert.ok(corners({ ...solid, open: undefined }, style).length > 0);
       return shape(parts);
     });
     assert.equal(new Set(shapes).size, 3, `${type} ${solid.id}`);

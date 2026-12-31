@@ -1,5 +1,6 @@
 import type { ResolvedPartition } from "@plandl/core";
 import { edgeWithoutPartitions } from "@plandl/core/geometry";
+import { SHOWER_DOOR_BOTTOM } from "../shower-door.js";
 import { StyledFrame, distance, rounded } from "./frame.js";
 import type { Furnished, PlacedFurniture, Point, ShowerLayout, StyledForm, StyledMaterial, StyledPart, StyledSolid, StyleName } from "./types.js";
 
@@ -64,11 +65,14 @@ export function showerLayout(s: StyledSolid, item: PlacedFurniture, solids: read
     return support(f.at(x, 0), f.at(x, length));
   });
   let panes = s.parts.filter((p) => p.material === "glass");
+  // Its doors are solids of their own (showerDoorParts), and what is left here is fixed.
+  const doored = solids.some((other) => other.id.startsWith(`${s.id}:door:`));
+  const tracks = s.parts.filter((p) => p.material === "metal" && Math.abs(p.top - s.top) < 1);
   if (!shape) {
     // A plain tray can be against either side wall or neither. The plain model always picks the same side. Keep its
     // clipped front door.
     panes = panes.filter(({ footprint: [a, b] }) => Math.abs((b!.x - a!.x) * f.inward.x + (b!.y - a!.y) * f.inward.y) < 1);
-    if (panes[0]) panes[0] = { ...panes[0], door: true };
+    if (panes[0] && !doored) panes[0] = { ...panes[0], door: true };
     for (const [index, runs] of sides.entries()) {
       const x = index * w,
         sign = index ? -1 : 1;
@@ -97,12 +101,14 @@ export function showerLayout(s: StyledSolid, item: PlacedFurniture, solids: read
       }
     }
   }
-  return { w, d, shape, back, sides, panes };
+  // A pentagon's middle pane, on its diagonal, is its door.
+  if (shape === "PENTAGON" && panes[1] && !doored) panes[1] = { ...panes[1], door: true };
+  return { w, d, shape, back, sides, panes, tracks, doored };
 }
 
 export function showerParts(s: Furnished, style: StyleName): StyledPart[] {
   if (!s.shower) return s.parts;
-  const { w, d, shape, back, sides, panes } = s.shower;
+  const { w, d, shape, back, sides, panes, tracks, doored } = s.shower;
   const tray = s.parts[0]!,
     floor = tray.bottom,
     H = s.top - floor;
@@ -263,31 +269,75 @@ export function showerParts(s: Furnished, style: StyleName): StyledPart[] {
     }
     box(finish, u - 37, 56, u - 1, 68, 1464, 1472, rounded(3));
   }
-  for (const [i, pane] of panes.entries()) panel(parts, pane, i, panes.length, floor, shape, style);
+  for (const [i, pane] of panes.entries()) {
+    const curved = shape === "QUADRANT" && i > 0 && i < panes.length - 1;
+    const slides = shape === "CORNER_ENTRY" && !doored;
+    panel(parts, pane, floor, style, {
+      curved,
+      screen: shape === "WALK_IN",
+      slides,
+      hinged: pane.door,
+      // A quadrant drawn with no doors of its own has a handle in the middle of its curve.
+      handle: slides ? (i === 0 ? "end" : "start") : pane.door || (curved && !doored && i === Math.floor(panes.length / 2)) ? "start" : undefined
+    });
+  }
+  for (const track of tracks) parts.push({ ...track, material: finish });
   if (shape === "QUADRANT") joinArc(parts);
   return parts;
 }
 
-// A single bent sheet has no reflective end faces at the polygon seams. Join just the contiguous facets, never a gap
-// clipped by a partition.
-function joinArc(parts: StyledPart[]): void {
-  const panes = parts.filter((p) => p.material === "shower-glass");
-  const bend = panes.slice(1, -1);
-  const [first] = bend;
-  if (!first || bend.length < 2) return;
-  const outer = [first.footprint[0]!],
-    inner = [first.footprint[3]!];
-  const mid = (a: Point, b: Point): Point => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
-  for (let i = 1; i < bend.length; i++) {
-    const prev = bend[i - 1]!.footprint,
-      next = bend[i]!.footprint;
-    if (distance(prev[1]!, next[0]!) > 3) return;
-    outer.push(mid(prev[1]!, next[0]!));
-    inner.push(mid(prev[2]!, next[3]!));
+/** A shower's door, a solid of its own: its glass in the style's frame, with its hinges and handles. */
+export function showerDoorParts(s: Furnished, style: StyleName): StyledPart[] {
+  const parts: StyledPart[] = [];
+  const panes = s.parts.filter((p) => p.material === "glass");
+  const slides = s.id.includes(":door:") && (s.slide !== undefined || panes.length > 1);
+  for (const [i, pane] of panes.entries()) {
+    panel(parts, pane, s.bottom - SHOWER_DOOR_BOTTOM, style, { curved: panes.length > 1, hinged: !slides, handle: i === 0 ? "start" : undefined, outside: slides ? "flush" : "handle" });
   }
-  const last = bend.at(-1)!.footprint;
-  first.footprint = [...outer, last[1]!, last[2]!, ...inner.reverse()];
-  for (const p of bend.slice(1)) parts.splice(parts.indexOf(p), 1);
+  joinArc(parts);
+  return parts;
+}
+
+// A single bent sheet has no reflective end faces at the polygon seams. Join just the contiguous facets, never a gap
+// clipped by a partition or left for the doors.
+function joinArc(parts: StyledPart[]): void {
+  const mid = (a: Point, b: Point): Point => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+  // A curve's facets lie at an angle to each other; the straight glass beside it, whose end is in line with it, is not one.
+  const facets = parts.filter((p) => p.material === "shower-glass" && p.facet);
+  const runs: StyledPart[][] = [];
+  for (const facet of facets) {
+    const run = runs.at(-1);
+    if (run && distance(run.at(-1)!.footprint[1]!, facet.footprint[0]!) <= 3) run.push(facet);
+    else runs.push([facet]);
+  }
+  for (const [first, ...rest] of runs) {
+    const outer = [first!.footprint[0]!],
+      inner = [first!.footprint[3]!];
+    let last = first!.footprint;
+    for (const { footprint } of rest) {
+      outer.push(mid(last[1]!, footprint[0]!));
+      inner.push(mid(last[2]!, footprint[3]!));
+      last = footprint;
+    }
+    if (rest.length > 0) first!.footprint = [...outer, last[1]!, last[2]!, ...inner.reverse()];
+    for (const p of rest) parts.splice(parts.indexOf(p), 1);
+  }
+  for (const facet of facets) delete facet.facet;
+}
+
+/** How a pane of a shower is drawn. */
+interface PaneLook {
+  /** One facet of a curve, with no posts of its own. */
+  curved?: boolean | undefined;
+  /** A walk-in's screen: no more than its edges. */
+  screen?: boolean | undefined;
+  /** A side drawn whole, half of which slides. */
+  slides?: boolean | undefined;
+  hinged?: boolean | undefined;
+  /** The end its handle is at. */
+  handle?: "start" | "end" | undefined;
+  /** What is on the outside of a door that opens: the same handle, or a pull flush with the glass where fixed glass passes it. */
+  outside?: "handle" | "flush" | undefined;
 }
 
 // Use the clipped panes as local frames. Each pane's second axis points towards the tray, so handles stay on the right
@@ -295,11 +345,9 @@ function joinArc(parts: StyledPart[]): void {
 function panel(
   parts: StyledPart[],
   pane: StyledPart,
-  index: number,
-  count: number,
   floor: number,
-  shape: string | undefined,
-  style: StyleName
+  style: StyleName,
+  { curved, screen, slides, hinged, handle, outside }: PaneLook
 ): void {
   const deco = style === "art-deco",
     country = style === "country";
@@ -310,21 +358,18 @@ function panel(
   const top = pane.top - floor,
     base = pane.bottom - floor;
   const box = (...args: Parameters<StyledFrame["box"]>) => parts.push(f.box(...args));
-  const arc = shape === "QUADRANT" && index > 0 && index < count - 1;
-  const slider = shape === "CORNER_ENTRY";
-  const hinged = pane.door || (shape === "PENTAGON" && index === 1);
-  parts.push({ ...pane, material: "shower-glass" });
+  parts.push({ ...pane, material: "shower-glass", ...(curved ? { facet: true } : {}) });
   // Polished edge and sill channel. Keep the quadrant's arc continuous.
   const rail = deco ? 23 : country ? 18 : 7;
   box(finish, 0, -4, width, depth + 4, base, base + rail);
   box(finish, 0, -4, width, depth + 4, top - rail, top);
   if (deco) box("metal", 0, -2, width, depth + 2, top - 45, top - 40);
-  if (!arc) {
+  if (!curved) {
     const post = Math.min(width / 4, deco ? 18 : country ? 14 : 5);
     for (const start of [0, width - post]) box(finish, start, -5, start + post, depth + 5, base + rail, top - rail);
   }
-  if (shape === "WALK_IN" || width < 70) return;
-  if (slider) {
+  if (screen || width < 70) return;
+  if (slides) {
     box(finish, width / 2 - 6, -4, width / 2 + 6, depth + 4, base + rail, top - rail);
     for (const z of [base + rail, top - rail - 12]) box(finish, 0, -5, width, depth + 5, z, z + 12);
   }
@@ -334,11 +379,19 @@ function panel(
       parts.push(f.ellipse(finish, width - 16, 6, 10, 10, z - 44, z + 44));
     }
   }
-  if (!(hinged || slider || (arc && index === Math.floor(count / 2)))) return;
-  const u = slider ? (index === 0 ? width - 65 : 65) : Math.min(75, width / 2);
+  if (!handle) return;
+  const u = handle === "end" ? width - 65 : slides || curved || outside === "flush" ? Math.min(65, width / 2) : Math.min(75, width / 2);
   const h = deco ? 157 : country ? 88 : 120;
-  for (const z of [1040 - h, 1040 + h]) box(finish, u - 10, -5, u + 10, 52, z - 10, z + 10, roller, true);
-  if (deco) box("metal", u - 9, 38, u + 9, 56, 1008 - h, 1072 + h, rounded(4));
-  else parts.push(f.ellipse(finish, u, 46, 10, 10, 1020 - h, 1060 + h));
-  if (country) parts.push(f.ellipse("sanitary", u, 46, 13, 13, 980, 1100));
+  // The handle inside, and outside on a door that opens out.
+  for (const out of outside === "handle" ? [false, true] : [false]) {
+    const across = (from: number, to: number): [number, number] => (out ? [depth - to, depth - from] : [from, to]);
+    const [near, far] = across(-5, 52);
+    for (const z of [1040 - h, 1040 + h]) box(finish, u - 10, near, u + 10, far, z - 10, z + 10, roller, true);
+    const [d0, d1] = across(38, 56);
+    const middle = out ? depth - 46 : 46;
+    if (deco) box("metal", u - 9, d0, u + 9, d1, 1008 - h, 1072 + h, rounded(4));
+    else parts.push(f.ellipse(finish, u, middle, 10, 10, 1020 - h, 1060 + h));
+    if (country) parts.push(f.ellipse("sanitary", u, middle, 13, 13, 980, 1100));
+  }
+  if (outside === "flush") box(finish, u - 14, -3, u + 14, 0, 970, 1110, rounded(3));
 }

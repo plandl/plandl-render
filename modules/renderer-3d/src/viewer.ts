@@ -625,8 +625,8 @@ export class PlanViewer3D {
   private readonly raycaster = new Raycaster();
   /** How walking meets walls and furniture: free through all but the house's envelope, or solid (setWalking). */
   private walkingMode: Walking = "free";
-  /** Whether one view moves into the next (setAnimations). */
-  private animations = true;
+  /** Whether one view moves into the next (setTransitions). */
+  private transitions = true;
   /** Whether the plain wheel zooms the model, as it does where there is no page to scroll; else only with Ctrl or ⌘. */
   wheelZooms = false;
   /** What the pointer says over a curtain, a cupboard or a chair (setLanguage). */
@@ -1373,16 +1373,16 @@ export class PlanViewer3D {
    * between views, storeys and styles. Off, each shows at once, as for a reader who asks for reduced motion. What moves by
    * itself or at a click (doors, a walk, the weather) is not touched.
    */
-  setAnimations(on: boolean): void {
-    this.animations = on;
+  setTransitions(on: boolean): void {
+    this.transitions = on;
     if (on) return;
     this.endTransition();
     this.stopSpin();
   }
 
-  /** Whether views change at once: animations are off, or the reader's system asks for reduced motion. */
+  /** Whether views change at once: transitions are off, or the reader's system asks for reduced motion. */
   private get atOnce(): boolean {
-    return !this.animations || reducedMotion();
+    return !this.transitions || reducedMotion();
   }
 
   /** How walking meets walls and furniture now. */

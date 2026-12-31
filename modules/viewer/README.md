@@ -21,7 +21,7 @@ three.js and the 3D view load the first time a reader turns 3D on: a bundler spl
 
 ## Options
 
-`source` · `placed` (the plans a plot spec's buildings name by hash) · `state` (a view to open on) · `style` (`"off"`, `"modern"`, `"art-deco"` or `"country"`: how the 3D view is drawn until the reader chooses) · `controls` (`{ sun, rotate, units, style, animations, drawing: false }` to leave one out; `source` and `editorLink` to add them) · `gridLabels` · `planKey` (a name to remember the plan's north under) · `alt` · `language` and `words` ([Languages](#languages)) · `cities` and `city` ([Cities](#cities)) · `fullscreen: false` · `storage` (`"memory"` where `localStorage` is not allowed) · `three` (another way to load the 3D view: a function, or the address of `plandl-3d.js`) · `onViewChange`.
+`source` · `placed` (the plans a plot spec's buildings name by hash) · `state` (a view to open on) · `style` (`"off"`, `"modern"`, `"art-deco"` or `"country"`: how the 3D view is drawn until the reader chooses) · `controls` (`{ sun, rotate, units, style, transitions, drawing: false }` to leave one out; `source` and `editorLink` to add them) · `gridLabels` · `planKey` (a name to remember the plan's north under) · `alt` · `language` and `words` ([Languages](#languages)) · `cities` and `city` ([Cities](#cities)) · `fullscreen: false` · `storage` (`"memory"` where `localStorage` is not allowed) · `three` (another way to load the 3D view: a function, or the address of `plandl-3d.js`) · `onViewChange`.
 
 The handle: `state()`, `apply(state)`, `setSource(json, placed?)`, `applyPatch(patch)` (a [JSON Merge Patch](https://www.rfc-editor.org/rfc/rfc7396) to the plan shown, which returns the changed plan's text and what changed), `walkIn(spot)` (flies down to a spot on the plan and walks from there), `setLanguage(language?, words?)`, `destroy()`. Several viewers on one page share Grid, Labels, Clearances and units, as one reader's choice.
 
@@ -37,7 +37,7 @@ Work that blocks the page for longer than 0.4 s, such as loading the 3D view, pu
 
 A style given to `apply`, or in a view link, is shown without being remembered. `state()` has the style and, in one of the furnished ones, the weather. The view moves between the drawing, 3D and Outside, and as it turns or changes style; for a reader who asks their device for reduced motion it changes at once.
 
-More also has **Animations**. Off, the drawing no longer stands up into the model and the camera no longer flies: another view, storey or style shows at once. It is kept and followed as the style is; `controls: { animations: false }` hides the row. Where the reader's system asks for reduced motion, there are none.
+More also has **Transitions**. Off, the drawing no longer stands up into the model and the camera no longer flies: another view, storey or style shows at once. It is kept and followed as the style is; `controls: { transitions: false }` hides the row. Where the reader's system asks for reduced motion, there are none.
 
 ## Languages
 

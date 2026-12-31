@@ -10,6 +10,7 @@ import { deskThings, OFFICE_CHAIR_BACK, OFFICE_CHAIR_KNEES, officeChair } from "
 import { hash } from "./mesh.js";
 import type { Form, LoftSection, Material, Part } from "./scene.js";
 import { PLANT_KINDS, plantSeed } from "./season.js";
+import { curvedDoors, hingedFront, namedHinge, slidingSide, trayGlass, type TrayEdge } from "./shower-door.js";
 
 /** A cross-section in a piece's frame: `a` along its wall, `z` up from its floor. */
 export type LocalRing = Array<{ a: number; z: number }>;
@@ -1378,73 +1379,81 @@ function bathtub(frame: LocalFrame, H: number): Part[] {
   ];
 }
 
-/** Glass along the edge from p to q (local points), set in by `inset` toward the inside of the tray. */
-function glassAlong(frame: LocalFrame, p: LocalPoint, q: LocalPoint, inside: LocalPoint, z0: number, z1: number): Part {
-  const length = Math.hypot(q.a - p.a, q.d - p.d);
-  let n = { a: -(q.d - p.d) / length, d: (q.a - p.a) / length };
-  // Point the normal at the inside of the tray.
-  const mid = { a: (p.a + q.a) / 2, d: (p.d + q.d) / 2 };
-  if ((inside.a - mid.a) * n.a + (inside.d - mid.d) * n.d < 0) n = { a: -n.a, d: -n.d };
-  const near = 6;
-  const far = 14;
-  const points = [
-    { a: p.a + n.a * near, d: p.d + n.d * near },
-    { a: q.a + n.a * near, d: q.d + n.d * near },
-    { a: q.a + n.a * far, d: q.d + n.d * far },
-    { a: p.a + n.a * far, d: p.d + n.d * far }
-  ];
-  return frame.polygon("glass", points, z0, z1);
-}
-
-/** A shower's glass along one edge of its tray, left out where a partition stands along it. */
-function showerGlass(frame: LocalFrame, p: LocalPoint, q: LocalPoint, inside: LocalPoint, z0: number, z1: number, partitions: readonly ResolvedPartition[]): Part[] {
-  const [from, to] = [frame.at(p.a, p.d), frame.at(q.a, q.d)];
-  const length = Math.hypot(to.x - from.x, to.y - from.y);
-  const local = (point: Point): LocalPoint => {
-    const share = Math.hypot(point.x - from.x, point.y - from.y) / length;
-    return { a: p.a + (q.a - p.a) * share, d: p.d + (q.d - p.d) * share };
-  };
-  return edgeWithoutPartitions(from, to, partitions).map(([a, b]) => glassAlong(frame, local(a), local(b), inside, z0, z1));
-}
-
-function shower(item: ResolvedFurniture, floor: number, H: number, partitions: readonly ResolvedPartition[]): Part[] {
+/** A shower: its tray, the glass round it that does not move and its head, and its doors (shower-door.ts). */
+function shower(item: ResolvedFurniture, floor: number, H: number, partitions: readonly ResolvedPartition[]): { body: Part[]; doors: FurnitureDoor[] } {
   const tray = 100;
-  if (!item.enclosure) {
-    const frame = LocalFrame.of(item, floor);
-    const { width: W, depth: D } = frame;
-    const inside = { a: W / 2, d: D / 2 };
-    return [
+  const shape = item.enclosure?.shape;
+  const geometry = item.enclosure ? showerGeometry(item.width, item.depth, item.enclosure.shape, item.enclosure.at) : undefined;
+  const frame = LocalFrame.of(item, floor, geometry?.mirrored);
+  const { width: W, depth: D } = frame;
+  const inside = shape ? { a: W * 0.35, d: D * 0.35 } : { a: W / 2, d: D / 2 };
+  const named = namedHinge(item);
+  const doors: FurnitureDoor[] = [];
+  /** The glass's lines along an edge of the tray: all of it, but where a partition stands along it. */
+  const edges = (p: LocalPoint, q: LocalPoint): TrayEdge[] => {
+    const [from, to] = [frame.at(p.a, p.d), frame.at(q.a, q.d)];
+    const length = Math.hypot(to.x - from.x, to.y - from.y);
+    const middle = frame.at(inside.a, inside.d);
+    let inward = { x: -(to.y - from.y) / length, y: (to.x - from.x) / length };
+    if ((middle.x - from.x) * inward.x + (middle.y - from.y) * inward.y < 0) inward = { x: -inward.x, y: -inward.y };
+    return edgeWithoutPartitions(from, to, partitions).map(([a, b]) => ({ from: a, to: b, inward }));
+  };
+  const glass = (p: LocalPoint, q: LocalPoint): Part[] => edges(p, q).map((edge) => trayGlass(edge, floor + tray, floor + H));
+  const front = (p: LocalPoint, q: LocalPoint): Part[] => {
+    const hung = hingedFront(edges(p, q), named, floor, tray, H);
+    doors.push(...hung.doors);
+    return hung.fixed;
+  };
+  if (!geometry) {
+    const body = [
       frame.box("sanitary", 0, 0, W, D, 0, tray, rounded(15)),
       frame.ellipse("metal", W / 2, D / 2, 45, 45, tray, tray + 2, ROUND, 16),
-      ...showerGlass(frame, { a: 0, d: D }, { a: W, d: D }, inside, tray, H, partitions),
-      ...showerGlass(frame, { a: W, d: D }, { a: W, d: 0 }, inside, tray, H, partitions),
+      ...front({ a: 0, d: D }, { a: W, d: D }),
+      ...glass({ a: W, d: D }, { a: W, d: 0 }),
+      // A door the plan hangs may hang on glass at either end.
+      ...(named ? glass({ a: 0, d: D }, { a: 0, d: 0 }) : []),
       ...showerHead(frame, W / 2, H)
     ];
+    return { body, doors };
   }
-  const geometry = showerGeometry(item.width, item.depth, item.enclosure.shape, item.enclosure.at);
-  const frame = LocalFrame.of(item, floor, geometry.mirrored);
-  const { width: W, depth: D } = frame;
-  const inside = { a: W * 0.35, d: D * 0.35 };
-  const parts: Part[] = [frame.polygon("sanitary", geometry.outline, 0, tray)];
-  parts.push(frame.ellipse("metal", W * 0.4, D * 0.4, 45, 45, tray, tray + 2, ROUND, 16));
-  // Glass on every edge of the tray that is not against a wall: not the back (d = 0) and not the closed end (a = 0).
   const outline = geometry.outline;
-  const front = item.enclosure.shape === "WALK_IN" ? W - (geometry.entry ?? 0) : W;
-  for (let index = 0; index < outline.length; index += 1) {
-    const p = outline[index]!;
-    const q = outline[(index + 1) % outline.length]!;
-    const onWall = (Math.abs(p.d) < 1 && Math.abs(q.d) < 1) || (Math.abs(p.a) < 1 && Math.abs(q.a) < 1);
-    if (onWall) continue;
-    if (item.enclosure.shape === "WALK_IN") {
-      // Only the fixed screen along the front, from the closed end to the entry.
-      if (!(Math.abs(p.d - D) < 1 && Math.abs(q.d - D) < 1)) continue;
-      parts.push(...showerGlass(frame, { a: 0, d: D }, { a: front, d: D }, inside, tray, H, partitions));
-      continue;
+  const body: Part[] = [
+    frame.polygon("sanitary", outline, 0, tray),
+    frame.ellipse("metal", W * 0.4, D * 0.4, 45, 45, tray, tray + 2, ROUND, 16)
+  ];
+  if (shape === "WALK_IN") {
+    // Only the fixed screen along the front, from the closed end to the entry.
+    body.push(...glass({ a: 0, d: D }, { a: W - (geometry.entry ?? 0), d: D }));
+  } else {
+    // Glass on every edge of the tray that is not against a wall: not the back (d = 0) and not the closed end (a = 0).
+    const sides = outline.map((p, index) => [p, outline[(index + 1) % outline.length]!] as const)
+      .filter(([p, q]) => !(Math.abs(p.d) < 1 && Math.abs(q.d) < 1) && !(Math.abs(p.a) < 1 && Math.abs(q.a) < 1));
+    const whole = sides.every(([p, q]) => {
+      const [edge, more] = edges(p, q);
+      return edge && !more && Math.abs(Math.hypot(edge.to.x - edge.from.x, edge.to.y - edge.from.y) - Math.hypot(q.a - p.a, q.d - p.d)) < 1;
+    });
+    if (shape === "CORNER_ENTRY" && whole) {
+      // Each side from its wall to the open corner.
+      const [side, along] = sides as [(typeof sides)[number], (typeof sides)[number]];
+      for (const [p, q] of [side, [along[1], along[0]] as const]) {
+        const { fixed, door } = slidingSide(edges(p, q)[0]!, floor, tray, H);
+        body.push(...fixed);
+        doors.push(door);
+      }
+    } else if (shape === "QUADRANT" && whole) {
+      const [first, last] = [sides[0]!, sides.at(-1)!];
+      const curved = curvedDoors(sides.slice(1, -1).map(([p, q]) => edges(p, q)[0]!), frame.at(W - geometry.radius!, D - geometry.radius!), floor, H);
+      body.push(...glass(...first), ...curved.fixed.map((edge) => trayGlass(edge, floor + tray, floor + H)), ...glass(...last), ...curved.tracks);
+      doors.push(...curved.doors);
+    } else {
+      for (const [p, q] of sides) {
+        const door = shape === "PENTAGON" && Math.abs(p.a - q.a) > 1 && Math.abs(p.d - q.d) > 1;
+        body.push(...(door ? front(p, q) : glass(p, q)));
+      }
     }
-    parts.push(...showerGlass(frame, p, q, inside, tray, H, partitions));
   }
-  parts.push(...showerHead(frame, W * 0.4, H));
-  return parts;
+  body.push(...showerHead(frame, W * 0.4, H));
+  return { body, doors };
 }
 
 function showerHead(frame: LocalFrame, a: number, H: number): Part[] {
@@ -2357,7 +2366,10 @@ export function furnitureParts(item: ResolvedFurniture, floor: number, ceiling =
       return main(bidet(new LocalFrame([frame.at(0, depth), frame.at(W, depth), p2, p3], W, item.depth - depth, floor), H, true));
     }
     case "BATHTUB": return main(item.corner ? cornerBath(item, floor, H) : bathtub(frame, H));
-    case "SHOWER": return main(shower(item, floor, H, partitions));
+    case "SHOWER": {
+      const { body, doors } = shower(item, floor, H, partitions);
+      return { ...main(body), doors };
+    }
     case "LOUNGER": return main(lounger(frame, H));
     case "CAR": {
       // Its doors open as far as its clearance beside them reaches.

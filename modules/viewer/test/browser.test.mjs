@@ -260,7 +260,7 @@ describe("in Chrome", { timeout: 120_000, skip: chromePath ? false : "no Chrome 
     assert.deepEqual(page.errors, []);
   });
 
-  test("with Animations off every change of view is there at once, and walking is free", async () => {
+  test("with Transitions off every change of view is there at once, and walking is free", async () => {
     const page = await openPage(1000, 800);
     const press = (selector) => page.run(`document.querySelector("${selector}").click()`);
     const model = () => page.until("document.querySelector('.plandl-3d canvas') && !document.querySelector('.plandl-busy-pill') && viewer.state().camera");
@@ -279,10 +279,10 @@ describe("in Chrome", { timeout: 120_000, skip: chromePath ? false : "no Chrome 
     await model();
     await page.run("new Promise((done) => setTimeout(done, 4000))");
     const [begun, later] = await cameras(".plandl-mode-3d");
-    assert.notEqual(begun, later, "with animations on the camera flies");
+    assert.notEqual(begun, later, "with transitions on the camera flies");
 
-    await press(".plandl-animations [data-animations=off]");
-    assert.equal(await page.run("document.querySelector('.plandl-animations [data-animations=off]').getAttribute('aria-pressed')"), "true");
+    await press(".plandl-transitions [data-transitions=off]");
+    assert.equal(await page.run("document.querySelector('.plandl-transitions [data-transitions=off]').getAttribute('aria-pressed')"), "true");
     for (const mode of ["outside", "3d", "walk", "3d", "outside"]) {
       const [soon, still] = await cameras(`.plandl-mode-${mode}`);
       assert.equal(soon, still, mode);

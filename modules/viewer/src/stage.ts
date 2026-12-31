@@ -3,10 +3,10 @@ import { renderSvg } from "@plandl/svg";
 import { buildScene, seasonAt, sunPatches, WalkWorld } from "@plandl/3d";
 import type { Scene3D, Style, SunPatch, Weather } from "@plandl/3d";
 import type { ModelView, PaperLayout, PlanViewer3D, Turn, ViewOptions } from "@plandl/3d/viewer";
-import { connectAnimationButtons, connectStyleButtons, showAnimations, showStyle } from "./controls.js";
+import { connectTransitionButtons, connectStyleButtons, showTransitions, showStyle } from "./controls.js";
 import type { PlanControls } from "./controls.js";
 import { onStyleChange, stylePreference } from "./style-preference.js";
-import { animationPreference, onAnimationChange, reducedMotion } from "./animation-preference.js";
+import { transitionPreference, onTransitionChange, reducedMotion } from "./transition-preference.js";
 import { connectCompass } from "./compass-pull.js";
 import { COMPASS, MINUS_ICON, PLUS_ICON } from "./icons.js";
 import { afterPaint, Busy } from "./busy.js";
@@ -56,11 +56,11 @@ import type { Look, SunView } from "./view-state.js";
 // out of it sets north (compass-pull.ts). The drawing itself never turns.
 // The day, the time and the weather the reader chose there light the model with the strip shut too.
 // Style, in More, applies to every 3D view on the site and is remembered (style-preference.ts); it is greyed in 2D, where it
-// means nothing, as Units are in 3D. So is Animations (animation-preference.ts), which applies in both.
+// means nothing, as Units are in 3D. So is Transitions (transition-preference.ts), which applies in both.
 // Going from the drawing to 3D or Outside, the model stands up out of the drawing, and lies down into it on the way
 // back (paper.ts, PlanViewer3D.assemble); from a walk the camera rises to over the drawing. Rotate and Mirror turn what is
 // shown. A press on the plan or on a control ends the movement at once, where it was going, and does what it does. With
-// Animations off, or reduced motion asked for, nothing moves: each view is there at once.
+// Transitions off, or reduced motion asked for, nothing moves: each view is there at once.
 // three.js is not in this bundle: the 3D view (@plandl/3d/viewer) is loaded the first time a reader turns 3D on, from
 // where setThreeSource says (mountViewer's `three`), by default plandl-3d.js at the data-plandl-3d attribute of the
 // script tag that loaded this bundle.
@@ -224,8 +224,8 @@ export class PlanStage {
   private pendingSpin = false;
   /** While this stage stops walking itself, flying back to its look: the viewer's onWalkChange has nothing to add. */
   private leaving = false;
-  /** The reader's Animations switch. */
-  private animations = animationPreference();
+  /** The reader's Transitions switch. */
+  private transitions = transitionPreference();
   /** While a link's view is applied: its camera stands, even after walking. */
   private applying = false;
   /** The house and storey walked into last; the house is undefined outside a site or after a link put the walker in. */
@@ -373,11 +373,11 @@ export class PlanStage {
       delete this.askedStyle;
       void this.dress();
     });
-    connectAnimationButtons(controls.animations);
-    onAnimationChange((on) => {
-      this.animations = on;
-      showAnimations(controls.animations, on);
-      this.viewer?.setAnimations(on);
+    connectTransitionButtons(controls.transitions);
+    onTransitionChange((on) => {
+      this.transitions = on;
+      showTransitions(controls.transitions, on);
+      this.viewer?.setTransitions(on);
     });
     this.arrange();
     this.layout();
@@ -385,7 +385,7 @@ export class PlanStage {
 
   /** Whether one view moves into the next: unless the reader turned that off, or their system asks for reduced motion. */
   private get moves(): boolean {
-    return this.animations && !reducedMotion();
+    return this.transitions && !reducedMotion();
   }
 
   /** The style the model is shown in: a link's, else the reader's or the page's. Where the page hides Style, the page's. */
@@ -1403,7 +1403,7 @@ export class PlanStage {
         if (!this.viewer) {
           created = true;
           this.viewer = new module.PlanViewer3D(this.box, { language: this.speech.language, words: this.speech.words });
-          this.viewer.setAnimations(this.animations);
+          this.viewer.setTransitions(this.transitions);
           this.viewer.wheelZooms = this.toggle.active;
           this.viewer.onRender = () => this.rendered();
           this.viewer.onWalkChange = (walking) => this.walkChanged(walking);

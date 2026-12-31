@@ -144,13 +144,19 @@ function band(ring: LocalRing, first: number, last: number, out: number, inward:
 }
 
 /**
- * A door of a piece of furniture (a car's, a wardrobe's), as it stands shut: its leaf's parts, the upright through
+ * A door of a piece of furniture (a car's, a wardrobe's, a shower's), as it stands shut: its leaf's parts, the upright through
  * `pivot` the leaf turns `angle` radians anticlockwise about to stand open, and the box round its handle that a click
  * takes hold of. `footprint`, `bottom` and `top` are the box round its leaf.
  */
 export interface FurnitureDoor {
   parts: Part[];
-  hinge: { pivot: Point; angle: number };
+  hinge?: { pivot: Point; angle: number };
+  /** In place of a hinge, how far a sliding door moves to stand open. */
+  slide?: Point;
+  /** It turns on a curved track, not a hinge: nothing in the room is in its way. */
+  track?: true;
+  /** The other ways it may be hung, which scene.ts chooses from by the room each has to open. */
+  instead?: FurnitureDoor[];
   grip: { footprint: Point[]; bottom: number; top: number };
   footprint: Point[];
   bottom: number;
