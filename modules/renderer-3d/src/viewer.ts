@@ -35,8 +35,10 @@ import type { Material as ThreeMaterial, Object3D, Texture } from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { hash, planarUvs, prism, shaped, triangles } from "./mesh.js";
+import { hash, planarUvs, prism, shaped } from "./mesh.js";
 import type { MeshSink } from "./mesh.js";
+import { drawSolid, PLANT_ROLES, SEE_THROUGH } from "./plain.js";
+import type { Bucket } from "./plain.js";
 import type { Point } from "@plandl/core";
 import type { Material, MirrorGlass, Part, Scene3D, Solid } from "./scene.js";
 import { DOOR_SWING, DoorStates, doorGroup, doorKey, opensForWalkers, swing, swingEase } from "./doors.js";
@@ -51,7 +53,6 @@ import { SkyDome } from "./sky.js";
 import { textureFor } from "./textures.js";
 import { FestiveLights } from "./festive.js";
 import { addSnow, PlantMesh, SeasonUniforms } from "./season-look.js";
-import type { PlantRole } from "./season-look.js";
 import { coverGrid, SUMMER } from "./season.js";
 import type { Cover, Season } from "./season.js";
 import { EYE_HEIGHT, STEP_UP, WalkWorld } from "./walk.js";
@@ -243,16 +244,6 @@ function skySurround(): Scene {
   return surround;
 }
 
-/** Parts of plants that change with the seasons (season-look.ts), by material. */
-const PLANT_ROLES: Readonly<Partial<Record<Material, PlantRole>>> = {
-  foliage: "leaves",
-  leaf: "leaves",
-  blossom: "blossom",
-  bloom: "bloom",
-  petal: "bloom",
-  litter: "fallen"
-};
-
 /** Materials that are never outdoors, or are a cut through a wall: no snow on them, so they need no cover test. */
 const NO_SNOW: ReadonlySet<Material> = new Set(["potted", "potted-light", "pot", "compost", "flower", "flower-eye", "flower-light", "wall-top", "inner-wall", "floor", "tile", "ceiling", "linen", "sanitary", "glass", "pane", "railing", "water", "blossom", "litter", "bloom", "petal", "brake", "lens", "tint", "trim", "soffit", "mirror", "panel", "duckboard", "flame", "coir"]);
 /** Faceted, like clumps of leaves. */
@@ -310,8 +301,6 @@ interface Reflection {
 
 /** True while a mirror draws its reflection: a mirror seen in another keeps the reflection it last drew. */
 let reflecting = false;
-
-const SEE_THROUGH: ReadonlySet<Material> = new Set(["glass", "pane", "railing", "water"]);
 
 /** A cold winter sun's colour, which it leans to in the cold (Season.cold). */
 const WINTER_SUN = new Color().setRGB(0.82, 0.88, 1, SRGBColorSpace);
@@ -429,17 +418,6 @@ interface ShownBucket {
   phase?: Phase;
 }
 
-/** The triangles of one while the plain look is built. */
-interface Bucket extends MeshSink {
-  material: Material;
-  storey: number;
-  ceiling: boolean;
-  /** Texture coordinates given with a surface, from its first corner on; the rest are laid flat (planarUvs). */
-  uvs?: Array<{ at: number; uvs: number[] }>;
-  /** For a plant material: four values a vertex, the point its part grows from (metres) and its kind plus seed, or -1. */
-  plants?: number[];
-}
-
 /**
  * A door that opens and shuts, drawn apart from the merged buckets so it can move: its leaf and handles in a group
  * that turns about the hinge or slides along the wall, or a garage door's panel in one that rolls up into its head, with the panel as it
@@ -478,43 +456,6 @@ interface FireView {
   shown: boolean;
 }
 
-/** A solid's triangles: its parts in their forms, or its block, with the floor finish on top. */
-function draw(solid: Solid, index: number, bucket: (material: Material) => Bucket): void {
-  if (solid.parts) {
-    solid.parts.forEach((part, partIndex) => {
-      const sink = bucket(part.material);
-      const before = sink.positions.length;
-      shaped(part.footprint, part.bottom, part.top, part.form, sink, Math.floor(hash(index, partIndex) * 1e5));
-      if (!PLANT_ROLES[part.material]) return;
-      const tag = part.plant;
-      const values = tag ? [tag.x / 1000, tag.y / 1000, tag.z / 1000, tag.kind + Math.min(tag.seed, 0.9999)] : [0, 0, 0, -1];
-      const plants = (sink.plants ??= []);
-      for (let k = before; k < sink.positions.length; k += 3) plants.push(...values);
-    });
-    return;
-  }
-  if (solid.surfaces) {
-    for (const surface of solid.surfaces) {
-      const sink = bucket(surface.material);
-      const at = sink.positions.length / 3;
-      const uvs = triangles(sink, surface.positions, surface.uvs);
-      if (surface.uvs) (sink.uvs ??= []).push({ at, uvs });
-    }
-    return;
-  }
-  const sides = bucket(solid.sides ?? solid.material);
-  const inside = solid.inside ? bucket(solid.inside) : undefined;
-  const lining = solid.lining ? bucket(solid.lining) : undefined;
-  const outdoors = solid.outdoors ?? [];
-  const lined = solid.lined ?? [];
-  const at = (middles: readonly Point[], p: Point, q: Point): boolean => middles.some((m) => Math.hypot(m.x - (p.x + q.x) / 2, m.y - (p.y + q.y) / 2) < 1);
-  prism(solid.footprint, solid.bottom, solid.top, {
-    caps: bucket(solid.material),
-    ...(solid.finish ? { top: bucket(solid.finish) } : {}),
-    ...(solid.under ? { bottom: bucket(solid.under) } : {}),
-    sides: inside || lining ? (p, q) => (lining && at(lined, p, q) ? lining : inside && !at(outdoors, p, q) ? inside : sides) : sides
-  });
-}
 
 export class PlanViewer3D {
   readonly canvas: HTMLCanvasElement;
@@ -1689,7 +1630,7 @@ export class PlanViewer3D {
     this.seasonUniforms.setCovers(coverGrid(covers, model.bounds));
     // Doors that open and shut are drawn on their own (buildDoors); everything else merged, a mesh a material and storey.
     model.solids.forEach((solid, index) => {
-      if (!(solid.open && solid.parts && solid.grip)) draw(solid, index, (material) => bucketFor(material, solid));
+      if (!(solid.open && solid.parts && solid.grip)) drawSolid(solid, index, (material) => bucketFor(material, solid));
     });
     this.buckets = [...buckets.values()].map((bucket) => {
       const mesh = this.meshOf(bucket.material, bucket);
