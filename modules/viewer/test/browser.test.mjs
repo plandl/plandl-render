@@ -308,7 +308,7 @@ describe("in Chrome", { timeout: 120_000, skip: chromePath ? false : "no Chrome 
       const seen = await page.run(async () => {
         const svg = document.querySelector(".plandl-stage-drawing > svg, svg[viewBox]:has(.plandl-sunlight)");
         const lit = () => [...svg.querySelectorAll(".plandl-sunlight > path")].map((path) => path.outerHTML);
-        const masked = () => [...svg.querySelectorAll(".plandl-sunlight > path[mask]")].every((path) => svg.querySelector(path.getAttribute("mask").slice(4, -1)));
+        const masked = () => [...svg.querySelectorAll(".plandl-sunlight > [mask]")].every((path) => svg.querySelector(path.getAttribute("mask").slice(4, -1)));
         const slider = document.querySelector(".plandl-sun-time");
         const at = async (minutes) => {
           slider.value = String(minutes);
@@ -324,6 +324,25 @@ describe("in Chrome", { timeout: 120_000, skip: chromePath ? false : "no Chrome 
       assert.deepEqual(night.floors, [], "none with the sun down");
       assert.ok(seen.every(({ masked, same }) => masked && same), "each with its own mask, on the same drawing");
     }
+    assert.deepEqual(page.errors, []);
+  });
+
+  test("the drawing's sun on the floors of rooms has the shade of the building on it", async () => {
+    const page = await openPage(1000, 800);
+    await page.run(mount, plan("steps-and-railings"), { state: { mode: "2d", sun: { latitude: 48.86, longitude: 2.35, dayOfYear: 172, minutes: 600, north: 20 } } });
+    await page.run(frame);
+    const shaded = await page.run(async () => {
+      const slider = document.querySelector(".plandl-sun-time");
+      const counts = [];
+      for (let minutes = 480; minutes <= 1140; minutes += 60) {
+        slider.value = String(minutes);
+        slider.dispatchEvent(new Event("input", { bubbles: true }));
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        counts.push(document.querySelectorAll(".plandl-sunlight > polygon[mask]").length);
+      }
+      return counts;
+    });
+    assert.ok(shaded.some((count) => count > 0), shaded.join());
     assert.deepEqual(page.errors, []);
   });
 

@@ -111,14 +111,14 @@ test("floors in the open are drawn sunlit less their shade, storey by storey, an
     const plan = planOf(written(name));
     const model = buildScene(plan);
     const draw = (sun, labels = true) =>
-      renderSvg(plan, { grid: true, keepGridSpace: true, labels, sunlight: sunPatches(plan, sun), sunlitGround: sunlitGround(plan, model, sun) });
+      renderSvg(plan, { grid: true, keepGridSpace: true, labels, sunlight: sunPatches(plan, sun, 0, model), sunlitGround: sunlitGround(plan, model, sun) });
     const markup = draw(evening);
     assert.equal(markup, draw(evening), `${name}: the same each time`);
     const masks = [...markup.matchAll(/<mask id="(plandl-shade-\w+)"/g)].map((match) => match[1]);
     assert.equal(markup.match(/<path d="[^"]+" fill="#f6ad55" fill-opacity="0.5"/g).length, floors, name);
     assert.ok(masks.length > 0, name);
     assert.equal(new Set(masks).size, masks.length, "a name each");
-    for (const id of masks) assert.ok(markup.includes(`fill="#f6ad55" fill-opacity="0.5" mask="url(#${id})"`), "the rooms' orange");
+    for (const id of masks) assert.match(markup, new RegExp(`fill="#f6ad55" fill-opacity="0.5"[^>]* mask="url\\(#${id}\\)"`), "the rooms' orange");
     // Taken from a plain drawing into another time's, as moveSunlight does, they are that time's drawing.
     let index = 0;
     const plain = sunlitFloors(draw(evening, false));

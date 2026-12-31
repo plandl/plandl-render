@@ -28,6 +28,11 @@ export interface OpenGround extends Omit<SunlitGround, "shade"> {
   offset: Point;
 }
 
+/** How high the ground storey's floor of a site's placed plan lies in the site's model: on the land or, with steps, over it. */
+export function placedFloor(model: Scene3D, name: string): number {
+  return model.solids.find(({ id, kind, storey }) => kind === "slab" && storey === 0 && id.startsWith(`${name}/slab:`) && !/:(over|under):/.test(id))?.top ?? 0;
+}
+
 /** A plan's open-air floors, storey by storey, then those of a site's placed plans. `model` is the plan's (buildScene). */
 export function openGround(plan: ResolvedPlan, model: Scene3D): OpenGround[] {
   const found: OpenGround[] = [];
@@ -41,8 +46,7 @@ export function openGround(plan: ResolvedPlan, model: Scene3D): OpenGround[] {
   // A site's placed plans are drawn by their ground storeys, which stand on the land or, with steps, over it.
   for (const { name, plan: child, offset } of plan.plans ?? []) {
     const storey = groundStorey(child);
-    const floor = model.solids.find(({ id, kind, storey }) => kind === "slab" && storey === 0 && id.startsWith(`${name}/slab:`) && !/:(over|under):/.test(id));
-    add(storey ? storeyPlan(child, storey.name) : child, floor?.top ?? 0, { plan: name, ...(storey ? { storey: storey.name } : {}) }, offset);
+    add(storey ? storeyPlan(child, storey.name) : child, placedFloor(model, name), { plan: name, ...(storey ? { storey: storey.name } : {}) }, offset);
   }
   return found;
 }
@@ -58,11 +62,6 @@ export function sunlitGround(plan: ResolvedPlan, model: Scene3D, position: { azi
   return openGround(plan, model).map(({ height, offset, ...floor }) => {
     const move = (points: readonly Point[], sign: number): Point[] => points.map(({ x, y }) => ({ x: x + sign * offset.x, y: y + sign * offset.y }));
     const shade = thrownShadows(model, sun, height, floor.ground.map((polygon) => boxOf(move(polygon, 1))));
-    return { ...floor, shade: shade.map((polygon) => move(polygon, -1)) };
+    return { ...floor, shade: shade.map(({ ring }) => move(ring, -1)) };
   });
-}
-
-/** Whether a plan has a floor in the open, and so whether its model is needed to light it. */
-export function hasOpenGround(plan: ResolvedPlan): boolean {
-  return plan.terraces.length > 0 || (plan.plans ?? []).some(({ plan: child }) => child.terraces.length > 0);
 }
