@@ -119,11 +119,11 @@ function laptop(frame: LocalFrame, a: number, front: number, z: number, scale: n
     frame.box("appliance", a - half * 0.32, at(0.63), a + half * 0.32, at(0.94), top, top + 1),
     slab("metal", -1, 1, 0, LAPTOP.lid, -LAPTOP.lidThick, 0),
     slab("tint", -0.965, 0.965, 10, LAPTOP.lid - 6, 0, 1.2),
-    // What it shows: a page of a document, with a heading and a picture on it.
-    slab("lacquer", -0.5, 0.5, 24, LAPTOP.lid - 20, 1.2, 1.8),
-    slab("dark", -0.4, 0.12, LAPTOP.lid - 44, LAPTOP.lid - 34, 1.8, 2.2),
-    slab("soft", -0.4, 0.4, 62, LAPTOP.lid - 58, 1.8, 2.2),
-    slab("appliance", -0.4, 0.3, 38, 46, 1.8, 2.2)
+    // What it shows: a page of a document, with a heading and a picture on it, each far enough over the last not to flicker.
+    slab("lacquer", -0.5, 0.5, 24, LAPTOP.lid - 20, 1.2, 2.4),
+    slab("dark", -0.4, 0.12, LAPTOP.lid - 44, LAPTOP.lid - 34, 2.4, 3.6),
+    slab("soft", -0.4, 0.4, 62, LAPTOP.lid - 58, 2.4, 3.6),
+    slab("appliance", -0.4, 0.3, 38, 46, 2.4, 3.6)
   ];
 }
 

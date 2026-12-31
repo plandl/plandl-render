@@ -1,4 +1,6 @@
 // The garden's colours in each style, and fences built of rails, pickets or boards in place of the plain sheets.
+import { FENCE_POST_SPACING } from "@plandl/core/geometry";
+import { FENCE_POST, FENCE_THICKNESS, OPEN_FENCE_THICKNESS } from "../scene.js";
 import type { Point, StyledMaterial, StyledPart, StyledSolid, StyleName } from "./types.js";
 
 type OutsideMaterial =
@@ -105,6 +107,15 @@ export function fenceParts(s: StyledSolid, style: StyleName): StyledPart[] {
     const r = depth / 2;
     parts.push({ material, footprint: [at(from, -r), at(to, -r), at(to, r), at(from, r)], bottom, top });
   }
+  // A picket's side, back from the plane of a post's: `side` -1 for the side towards the piece's start, 1 for the other.
+  // The piece goes on past the middle of the post at each end.
+  const beyond = (s.material === "railing" ? OPEN_FENCE_THICKNESS : FENCE_THICKNESS) / 2;
+  const run = len - 2 * beyond;
+  const pitch = run / Math.max(1, Math.round(run / FENCE_POST_SPACING));
+  const clearOfPosts = (u: number, side: 1 | -1): number => {
+    const post = beyond + Math.round((u - beyond - (side * FENCE_POST) / 2) / pitch) * pitch + (side * FENCE_POST) / 2;
+    return Math.abs(u - post) < 4 ? post - side * 4 : u;
+  };
   const h = s.top;
   const open = s.material === "railing",
     deco = style === "art-deco",
@@ -115,7 +126,7 @@ export function fenceParts(s: StyledSolid, style: StyleName): StyledPart[] {
       for (let z = 95; z < h - 45; z += 130) bar(0, len, z, z + 8, 59, "post");
     } else {
       const step = len / Math.max(1, Math.round(len / (country ? 145 : 650)));
-      for (let u = step; u < len - 1; u += step) bar(u - 9, u + 9, 0, h - 42, 64, country ? "wood" : "post");
+      for (let u = step; u < len - 1; u += step) bar(clearOfPosts(u - 9, -1), clearOfPosts(u + 9, 1), 0, h - 42, 64, country ? "wood" : "post");
     }
   } else if (style === "modern") {
     const count = Math.max(2, Math.round(h / 200));
@@ -126,8 +137,8 @@ export function fenceParts(s: StyledSolid, style: StyleName): StyledPart[] {
     for (let i = 0; i < count; i += 1) {
       const x = ((i + 0.5) * len) / count;
       const r = Math.min((len / count) * 0.38, country ? 35 : 10);
-      bar(x - r, x + r, 45, country ? h : h - 42, 29);
-      if (deco && i % 3 === 1) bar(Math.max(0, x - 26), Math.min(len, x + 26), h - 295, h - 180, 38, "post");
+      bar(clearOfPosts(x - r, -1), clearOfPosts(x + r, 1), 45, country ? h : h - 42, 29);
+      if (deco && i % 3 === 1) bar(Math.max(0, x - 26), Math.min(len, x + 26), h - 295, h - 180, 48, "post");
     }
     for (const z of [190, h - 210]) bar(0, len, z, z + 46, 40);
   }

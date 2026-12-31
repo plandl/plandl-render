@@ -80,6 +80,11 @@ const TAIL_LAMP = { from: 0.335, to: 0.598, inner: 0.8, band: 0.54 };
 const SPOKES = 10;
 /** The gap kept at the nose and the tail for the lamps standing proud of the body. */
 const LAMP_GAP = 10;
+/**
+ * How far a plate or a strip stands out from what it lies on at least, and how far short of another's end one stops, mm:
+ * closer, the two flicker from across a street.
+ */
+const PROUD = 3;
 
 /** A point a share s of the way from p to q. */
 const between = (p: { a: number; z: number }, q: { a: number; z: number }, s: number): { a: number; z: number } => ({ a: p.a + (q.a - p.a) * s, z: p.z + (q.z - p.z) * s });
@@ -302,13 +307,14 @@ export function carParts(frame: LocalFrame, H: number, reach: number = FURNITURE
   parts.push(frame.loft("tint", glassStations(glassFrom, glassTo).map((t) => ({ d: dOf(t), ring: band(glassRing(t), 2, 8, 3, 3) }))));
   for (const leaf of leaves) {
     const [first, last] = leaf.side > 0 ? [1, 2] : [8, 0];
-    const from = Math.max(glassFrom, tOf(leaf.from)), to = Math.min(glassTo, tOf(leaf.to));
+    // Its ends just inside the skin's, behind the pillars.
+    const from = Math.max(glassFrom, tOf(leaf.from + PROUD)), to = Math.min(glassTo, tOf(leaf.to - PROUD));
     leaf.parts.push(frame.loft("tint", glassStations(from, to).map((t) => ({ d: dOf(t), ring: band(glassRing(t), first, last, 3, 3) }))));
   }
   // Behind the rear doors the side windows stay.
   if (tOf(back) < glassTo) {
     for (const [first, last] of [[1, 2], [8, 0]] as const) {
-      parts.push(frame.loft("tint", glassStations(tOf(back), glassTo).map((t) => ({ d: dOf(t), ring: band(glassRing(t), first, last, 3, 3) }))));
+      parts.push(frame.loft("tint", glassStations(tOf(back + PROUD), glassTo).map((t) => ({ d: dOf(t), ring: band(glassRing(t), first, last, 3, 3) }))));
     }
   }
   for (const pillar of [B_PILLAR, C_PILLAR]) {
@@ -331,10 +337,11 @@ export function carParts(frame: LocalFrame, H: number, reach: number = FURNITURE
   parts.push(frame.loft("tint", stops(ROOF_TOP, SUNROOF.from, SUNROOF.to).map((t) => {
     const zt = roofTop(t) * H, x = sideAt(t, zt) + 0.014 * W, a = SUNROOF.half * c;
     const edge = zt + crown * (1 - a / x);
-    return { d: dOf(t), ring: [{ a: c - a, z: edge - 5 }, { a: c + a, z: edge - 5 }, { a: c + a, z: edge + 2 }, { a: c, z: zt + crown + 2 }, { a: c - a, z: edge + 2 }] };
+    return { d: dOf(t), ring: [{ a: c - a, z: edge - 5 }, { a: c + a, z: edge - 5 }, { a: c + a, z: edge + PROUD }, { a: c, z: zt + crown + PROUD }, { a: c - a, z: edge + PROUD }] };
   })));
 
-  // A strip laid on the body's side from t0 to t1 and z0 to z1, `lift` proud of it: trim, a lamp round a corner.
+  // A strip laid on the body's side from t0 to t1 and z0 to z1, `lift` proud of it: trim, a lamp round a corner, where it
+  // must stand farther out, since the body turns away under it.
   const laid = (material: Material, side: 1 | -1, t0: number, t1: number, z0: number, z1: number, lift: number): Part =>
     frame.loft(material, stops(BODY_HALF, t0, t1).map((t) => {
       const at = (z: number, out: number) => ({ a: c + side * (sideOf(t, z) + out), z });
@@ -353,7 +360,7 @@ export function carParts(frame: LocalFrame, H: number, reach: number = FURNITURE
       leaf.parts.push(waist(Math.max(from, 0.285), to));
       leaf.parts.push(laid("trim", side, from + 0.004, Math.min(to, AXLES[1]! - arch / length) - 0.004, 0.2 * H, 0.212 * H, 4));
     }
-    parts.push(waist(tOf(back), 0.972));
+    parts.push(waist(tOf(back + 2 * PROUD), 0.972));
     // Two upright blades joined at the foot, behind the front wheel, on the front door.
     const t0 = tOf(front) + 0.004, blades = leafAt(front, side)!.parts;
     for (const t of [t0, t0 + 0.02]) blades.push(laid("trim", side, t, t + 0.007, 0.3 * H, 0.575 * H, 3));
@@ -361,7 +368,7 @@ export function carParts(frame: LocalFrame, H: number, reach: number = FURNITURE
     // The clamshell bonnet's shut line, along the side below the shoulder, on from the waist.
     parts.push(frame.loft("dark", stops(BODY_TOP, 0.026, tOf(front)).map((t) => {
       const z = (top(t) - 0.046) * H, a = c + side * sideOf(t, z);
-      return { d: dOf(t), ring: [{ a: a - side * 10, z }, { a: a + side * 1.5, z }, { a: a + side * 1.5, z: z + 5 }, { a: a - side * 10, z: z + 5 }] };
+      return { d: dOf(t), ring: [{ a: a - side * 10, z }, { a: a + side * PROUD, z }, { a: a + side * PROUD, z: z + 5 }, { a: a - side * 10, z: z + 5 }] };
     })));
   }
 
@@ -369,7 +376,7 @@ export function carParts(frame: LocalFrame, H: number, reach: number = FURNITURE
   // that a click takes hold of.
   for (const d of [front, middle, back]) {
     for (const [first, last, before, after, side] of [[RIGHT.foot, RIGHT.round, 1, 10, 1], [LEFT.round, LEFT.foot, 10, 1, -1]] as const) {
-      const line = frame.loft("dark", [d, d + 5].map((at) => ({ d: at, ring: strip(bodyRing(at), first, last, before, after, 1.5) })));
+      const line = frame.loft("dark", [d + PROUD, d + PROUD + 5].map((at) => ({ d: at, ring: strip(bodyRing(at), first, last, before, after, PROUD) })));
       (leafAt(d, side)?.parts ?? parts).push(line);
     }
   }
@@ -394,25 +401,25 @@ export function carParts(frame: LocalFrame, H: number, reach: number = FURNITURE
   parts.push(onNose("dark", c - HEAD_INNER * nose, c + HEAD_INNER * nose, n0, n1, 3));
   for (const share of [0.22, 0.5, 0.78]) parts.push(onNose("trim", c - HEAD_INNER * nose + 12, c + HEAD_INNER * nose - 12, n0 + share * (n1 - n0) - 3, n0 + share * (n1 - n0) + 3, 6));
   parts.push(onNose("dark", c - 0.8 * nose, c + 0.8 * nose, 0.235 * H, 0.35 * H, 3));
-  parts.push(onNose("trim", c - 0.8 * nose, c + 0.8 * nose, 0.29 * H, 0.297 * H, 5));
-  parts.push(onNose("trim", c - 0.8 * nose, c + 0.8 * nose, 0.225 * H, 0.235 * H, 5));
+  parts.push(onNose("trim", c - 0.8 * nose - PROUD, c + 0.8 * nose + PROUD, 0.29 * H, 0.297 * H, 6));
+  parts.push(onNose("trim", c - 0.8 * nose - PROUD, c + 0.8 * nose + PROUD, 0.225 * H, 0.235 * H, 6));
   // The tail: tall dark lamps at its corners, each with a thin red light, a dark band joining them at the top, the number
   // plate, satin trim across the tailgate under it, the tailgate's shut line and a dark bumper with a satin lip.
   const z0 = TAIL_LAMP.from * H, z1 = TAIL_LAMP.to * H;
   for (const side of [1, -1] as const) {
     const across = (from: number, to: number, x: number): [number, number] => (side > 0 ? [c + from * x, c + to * x] : [c - to * x, c - from * x]);
-    parts.push(onNose("tint", ...across(HEAD_INNER, 0.995, nose), n0, n1, 3), laid("tint", side, 0, 0.034, n0, n1, 2));
-    parts.push(onNose("lens", ...across(HEAD_INNER + 0.02, 0.995, nose), n0 + 0.4 * (n1 - n0), n1 - 0.004 * H, 6));
-    parts.push(laid("lens", side, 0, 0.026, n0 + 0.4 * (n1 - n0), n1 - 0.004 * H, 4));
+    parts.push(onNose("tint", ...across(HEAD_INNER, 0.995, nose), n0, n1, 3), laid("tint", side, PROUD / length, 0.034, n0, n1, 2 * PROUD));
+    parts.push(onNose("lens", ...across(HEAD_INNER + 0.02, 0.99, nose), n0 + 0.4 * (n1 - n0), n1 - 0.004 * H, 6));
+    parts.push(laid("lens", side, 2 * PROUD / length, 0.026, n0 + 0.4 * (n1 - n0), n1 - 0.004 * H, 4 * PROUD));
     parts.push(onTail("tint", ...across(TAIL_LAMP.inner, 0.99, tail), z0, z1, 4));
-    parts.push(laid("tint", side, 0.968, 1, z0, z1, 3));
+    parts.push(laid("tint", side, 0.968, 1 - PROUD / length, z0, z1, 2 * PROUD));
     parts.push(onTail("brake", ...across(0.9, 0.945, tail), z0 + 0.012 * H, z1 - 0.012 * H, 7));
   }
   parts.push(onTail("tint", c - TAIL_LAMP.inner * tail, c + TAIL_LAMP.inner * tail, TAIL_LAMP.band * H, z1, 4));
-  parts.push(onTail("dark", c - 0.99 * tail, c + 0.99 * tail, 0.318 * H, 0.318 * H + 5, 2));
+  parts.push(onTail("dark", c - 0.99 * tail, c + 0.99 * tail, 0.318 * H, 0.318 * H + 5, PROUD));
   parts.push(onTail("trim", c - TAIL_LAMP.inner * tail, c + TAIL_LAMP.inner * tail, 0.37 * H, 0.38 * H, 4));
   parts.push(onTail("dark", c - 0.8 * tail, c + 0.8 * tail, 0.26 * H, 0.298 * H, 3));
-  parts.push(onTail("trim", c - 0.8 * tail, c + 0.8 * tail, 0.253 * H, 0.262 * H, 5));
+  parts.push(onTail("trim", c - 0.8 * tail - PROUD, c + 0.8 * tail + PROUD, 0.253 * H, 0.262 * H, 6));
   {
     const plate = Math.min(520, 0.3 * W);
     parts.push(onTail("linen", c - plate / 2, c + plate / 2, 0.42 * H, 0.42 * H + plate * 0.21, 5));
@@ -449,7 +456,7 @@ export function carParts(frame: LocalFrame, H: number, reach: number = FURNITURE
       };
       parts.push(disc("dark", R, 0, tyre, 26));
       parts.push(disc("trim", 0.77 * R, -3, tyre * 0.2, 24));
-      parts.push(disc("dark", 0.71 * R, -4, 0, 20));
+      parts.push(disc("dark", 0.71 * R, -6, 0, 20));
       // Each spoke runs from the hub to the rim, narrowing on the way: round the wheel, out along one edge, back the other.
       const star: LocalRing = Array.from({ length: SPOKES }, (_, k) => {
         const angle = (2 * Math.PI * (k + 0.5)) / SPOKES;
@@ -468,7 +475,7 @@ export function carParts(frame: LocalFrame, H: number, reach: number = FURNITURE
   const wall = SKIN + 2;
   const floor = 0.24 * H;
   const inner = notch + 20;
-  parts.push(frame.box("dark", wall, Math.max(front, dOf(AXLES[0]!) + arch), W - wall, dOf(AXLES[1]!) - arch, bottom(0.5) * H, floor));
+  parts.push(frame.box("dark", wall, Math.max(front, dOf(AXLES[0]!) + arch) + 5, W - wall, dOf(AXLES[1]!) - arch - 5, bottom(0.5) * H, floor));
   parts.push(frame.box("dark", inner, front, W - inner, dOf(0.4), 0.33 * H, 0.58 * H));
   for (const side of [1, -1] as const) {
     const [a0, a1] = [c + side * 0.09 * W, c + side * 0.35 * W].sort((p, q) => p - q) as [number, number];

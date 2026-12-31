@@ -292,7 +292,8 @@ test("the rail ends at a mirror's frame on both sides, and the panels and the sk
     ["country", living, "x", "y"],
     ["art-deco", living, "x", "y"]
   ]) {
-    const beside = trimBoxes(plan, model, style).filter((box) => Math.abs(box.min[across] - mirror.min[across]) < 0.1 && box.max[across] - box.min[across] < 60);
+    // A strip's back is in the wall, by 3 mm at the most.
+    const beside = trimBoxes(plan, model, style).filter((box) => Math.abs(box.min[across] - mirror.min[across]) < 3.1 && box.max[across] - box.min[across] < 60);
     const rail = beside.filter(({ min, max }) => Math.abs(min.z - 830) < 0.1 && Math.abs(max.z - 846) < 0.1);
     for (const [end, side] of [["max", "min"], ["min", "max"]])
       assert.ok(rail.some((box) => Math.abs(box[end][along] - mirror[side][along]) < 0.05), `${style}: the rail meets the frame's ${side}`);
@@ -300,6 +301,10 @@ test("the rail ends at a mirror's frame on both sides, and the panels and the sk
     const under = beside.filter(({ min, max }) => min[along] < middle && max[along] > middle && min.z < 300);
     assert.ok(under.some(({ max }) => Math.abs(max.z - 300) < 0.05), `${style}: panelled up to the mirror`);
     assert.ok(under.some(({ min }) => min.z < 2), `${style}: skirting under it`);
+    // The panel's pieces beside the mirror and below it meet: between them there would be a slit.
+    const panel = beside.filter(({ min, max }) => min[along] < mirror.max[along] + 5 && max[along] > mirror.min[along] - 5 && min.z < 200 && max.z > 290 && max[along] - min[along] > 10).sort((p, q) => p.min[along] - q.min[along]);
+    assert.ok(panel.length > 2, `${style}: ${panel.length} pieces of panel`);
+    for (const [i, { min }] of panel.entries()) if (i) assert.ok(Math.abs(min[along] - panel[i - 1].max[along]) < 0.05, `${style}: a slit in the panel at ${min[along]}`);
   }
 });
 
@@ -408,9 +413,10 @@ test("what is left of a strip beside, below and above what covers it", () => {
     { a: 0, b: 40, low: 0, high: 50 },
     { a: 60, b: 100, low: 0, high: 50 }
   ]);
+  // Below it a strip ends a little lower, in no plane of the underside.
   assert.deepEqual(uncovered(strip, [{ a: 40, b: 200, low: 20, high: 90 }]), [
     { a: 0, b: 40, low: 0, high: 50 },
-    { a: 40, b: 100, low: 0, high: 20 }
+    { a: 40, b: 100, low: 0, high: 17 }
   ]);
   assert.deepEqual(uncovered(strip, [{ a: -1, b: 101, low: -1, high: 51 }]), []);
 });

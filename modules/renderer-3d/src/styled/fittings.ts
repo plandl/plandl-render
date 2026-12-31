@@ -191,7 +191,7 @@ export function accessories(s: Furnished, style: StyleName): StyledPart[] {
       for (let i = 0; i < n; i++) parts.push(f.box("wood", (i * w) / n + 2, d, ((i + 1) * w) / n - 2, d + 8, 4, top - 4, rounded(3)));
     } else {
       for (const z of deco ? [12, 25, top - 32, top - 19] : [top - 28])
-        parts.push(f.box(deco ? "metal" : "dark", -2, -2, w + 2, d + 2, z, z + (deco ? 5 : 16)));
+        parts.push(f.box(deco ? "metal" : "dark", -3, -3, w + 3, d + 3, z, z + (deco ? 5 : 16)));
     }
   }
   return parts;

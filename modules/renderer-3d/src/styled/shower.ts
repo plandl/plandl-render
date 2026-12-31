@@ -8,6 +8,10 @@ import type { Furnished, PlacedFurniture, Point, ShowerLayout, StyledForm, Style
 
 /** From and to along a wall, mm from the tray's corner. */
 type Span = [number, number];
+/** How high the lip round a tray's pan is, mm. */
+const LIP = 15;
+/** How far the glass ends inside its frame, mm. */
+const INSIDE = 2;
 const roller: StyledForm = { shape: "roller", segments: 16 };
 
 // Use the placed tray, including the scene's mirroring of shaped trays. Its first edge runs along the supply wall. The
@@ -130,7 +134,8 @@ export function showerParts(s: Furnished, style: StyleName): StyledPart[] {
   const base = tray.top - floor,
     inset = country ? 28 : deco ? 21 : 16;
   for (const [a, b] of back) {
-    box("shower-tile", a, 0, b, 12, base, H);
+    // To just under the top of the strip that ends them.
+    box("shower-tile", a, 0, b, 12, base, H - 2);
     box(edge, a, 12, b, 16, H - 8, H);
     if (deco) box(edge, a, 12, b, 15, H - 42, H - 37);
   }
@@ -138,12 +143,12 @@ export function showerParts(s: Furnished, style: StyleName): StyledPart[] {
     for (const [a, b] of runs) {
       const strip = (mat: StyledMaterial, t0: number, t1: number, lo: number, hi: number) =>
         box(mat, sideX(i, i ? t1 : t0), a, sideX(i, i ? t0 : t1), b, lo, hi);
-      strip("shower-tile", 0, 11, base, H);
+      strip("shower-tile", 0, 11, base, H - 2);
       strip(edge, 11, 15, H - 8, H);
       if (deco) strip(edge, 11, 14, H - 42, H - 37);
     }
   }
-  const z = tray.top - 15;
+  const z = tray.top - LIP;
   parts.push({ ...tray, form: undefined, top: z, material: deco ? "stone" : "sanitary" });
   const outer = tray.footprint;
   const centre = f.at(w / 2, d / 2);
@@ -265,7 +270,7 @@ export function showerParts(s: Furnished, style: StyleName): StyledPart[] {
       disc(mat, a, 62, 24, 1310, h);
       disc(mat, a, 62, 24, h, h + 18, 0.5);
       disc(finish, a, 62, 12, h + 18, h + 32);
-      disc(country ? "wood" : edge, a, 62, 24.5, 1340, 1357);
+      disc(country ? "wood" : edge, a, 62, 25.5, 1340, 1357);
     }
     box(finish, u - 37, 56, u - 1, 68, 1464, 1472, rounded(3));
   }
@@ -358,14 +363,15 @@ function panel(
   const top = pane.top - floor,
     base = pane.bottom - floor;
   const box = (...args: Parameters<StyledFrame["box"]>) => parts.push(f.box(...args));
-  parts.push({ ...pane, material: "shower-glass", ...(curved ? { facet: true } : {}) });
+  const glass = curved || width < 4 * INSIDE ? pane.footprint : [f.at(INSIDE, 0), f.at(width - INSIDE, 0), f.at(width - INSIDE, depth), f.at(INSIDE, depth)];
+  parts.push({ ...pane, footprint: glass, bottom: pane.bottom + INSIDE, top: pane.top - INSIDE, material: "shower-glass", ...(curved ? { facet: true } : {}) });
   // Polished edge and sill channel. Keep the quadrant's arc continuous.
   const rail = deco ? 23 : country ? 18 : 7;
   box(finish, 0, -4, width, depth + 4, base, base + rail);
   box(finish, 0, -4, width, depth + 4, top - rail, top);
   if (deco) box("metal", 0, -2, width, depth + 2, top - 45, top - 40);
   if (!curved) {
-    const post = Math.min(width / 4, deco ? 18 : country ? 14 : 5);
+    const post = Math.min(width / 4, deco ? 18 : country ? 15 : 5);
     for (const start of [0, width - post]) box(finish, start, -5, start + post, depth + 5, base + rail, top - rail);
   }
   if (screen || width < 70) return;

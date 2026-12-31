@@ -201,6 +201,8 @@ const PROFILES: Readonly<Record<StyleName, readonly Section[]>> = {
   ],
   country: [[1, 0], ...arc(67, 12), [135, 0]]
 };
+/** How far a strap stands out from its gutter at least, and a gutter's end stays short of the plane of a wall it runs to, mm. */
+const CLEAR = 3;
 /** No gutter on an edge shorter than this, mm. */
 const SHORTEST = 260;
 
@@ -237,6 +239,8 @@ export function rainwater(roof: StyledSolid, solids: readonly StyledSolid[], sty
     };
     const startJoint = run.ridge ? undefined : joint(0);
     const endJoint = run.ridge ? undefined : joint(L);
+    const from = startJoint === undefined ? CLEAR : 0;
+    const to = endJoint === undefined ? L - CLEAR : L;
     function channel(profile: readonly Section[], start: number, end: number): void {
       const point = (u: number, [d, h]: Section): Spot => at(u + d * (u === 0 ? (startJoint ?? 0) : u === L ? (endJoint ?? 0) : 0), d, h);
       for (let i = 1; i < profile.length; i++) {
@@ -269,7 +273,7 @@ export function rainwater(roof: StyledSolid, solids: readonly StyledSolid[], sty
     const outer = PROFILES[style];
     const inner = outer.map(([d, h]): Section => [68 + (d - 68) * 0.93, h * 0.93]);
     part(metal);
-    channel([...outer, ...inner.reverse(), outer[0]!], 0, L);
+    channel([...outer, ...inner.reverse(), outer[0]!], from, to);
     const lip = outer.at(-1)![0];
     channel(
       [
@@ -279,14 +283,14 @@ export function rainwater(roof: StyledSolid, solids: readonly StyledSolid[], sty
         [lip - 7, 2],
         [lip - 7, -13]
       ],
-      0,
-      L
+      from,
+      to
     );
     // End plates seal the trough. Straps wrap its outer curve.
-    if (startJoint === undefined) plate(0, outer, [57, -16]);
-    if (endJoint === undefined) plate(L, outer, [57, -16]);
+    if (startJoint === undefined) plate(from, outer, [57, -16]);
+    if (endJoint === undefined) plate(to, outer, [57, -16]);
     part(trim);
-    const strap = outer.map(([d, h]): Section => [68 + (d - 68) * 1.045, h * 1.055]);
+    const strap = outer.map(([d, h]): Section => [d + Math.sign(d - 68) * Math.max(Math.abs(d - 68) * 0.045, CLEAR), h && h + Math.min(h * 0.055, -CLEAR)]);
     const count = Math.ceil(L / 840);
     for (let j = 0; j < count; j++) {
       const start = ((j + 0.5) * L) / count;

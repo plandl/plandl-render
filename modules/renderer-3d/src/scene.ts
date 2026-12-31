@@ -1123,7 +1123,7 @@ const HANDLE_HEIGHT = 1000;
 const HANDLE_GRIP = 70;
 /** A door's casing (architrave): its face width, how far it stands proud of the wall, and how much of the frame it leaves showing, mm. */
 const CASING_WIDTH = 70;
-const CASING_DEPTH = 18;
+const CASING_DEPTH = 16;
 const CASING_REVEAL = 10;
 
 /**
@@ -1212,9 +1212,10 @@ function windowParts(
     parts.push(part("frame", a - bar / 2, a + bar / 2, d0, d1, sill + bar, head - bar));
   }
   if (sill > 0 && !over) {
-    // At a door set into the window the sill and the board stop: they lap the wall only at the window's own ends.
-    parts.push(part("stone", from - (ends[0] ? 30 : 0), to + (ends[1] ? 30 : 0), -faces.outside - 45, d0, sill - 30, sill + 5));
-    parts.push(part("frame", from - (ends[0] ? 20 : 0), to + (ends[1] ? 20 : 0), d1, faces.inside + 25, sill - 20, sill + 15));
+    // At a door set into the window the sill and the board stop, just short of the wall's end: they lap the wall only at
+    // the window's own ends.
+    parts.push(part("stone", from - (ends[0] ? 30 : -3), to + (ends[1] ? 30 : -3), -faces.outside - 45, d0, sill - 30, sill + 5));
+    parts.push(part("frame", from - (ends[0] ? 20 : -3), to + (ends[1] ? 20 : -3), d1, faces.inside + 25, sill - 20, sill + 15));
   }
   return parts;
 }
@@ -1406,11 +1407,12 @@ function curtainWave(a0: number, a1: number, d: number): Array<{ a: number; d: n
 
 /** A PLOT's fence: boards this high and thick, on square posts a little taller; a gate stands this far off the ground. */
 const FENCE_HEIGHT = 1200;
-const FENCE_THICKNESS = 40;
-const FENCE_POST = 100;
+export const FENCE_THICKNESS = 40;
+/** How thick a fence's posts are, mm. */
+export const FENCE_POST = 100;
 const FENCE_POST_RISE = 100;
 /** An open fence (FENCE=OPEN): a see-through panel of mesh or rails this thick, on metal posts. */
-const OPEN_FENCE_THICKNESS = 20;
+export const OPEN_FENCE_THICKNESS = 20;
 const GATE_CLEARANCE = 50;
 /** A socket nothing is plugged into: a bare pad this high above the lawn, mm. */
 const SOCKET_PAD = 100;
@@ -1947,10 +1949,11 @@ function sceneOn(plan: ResolvedPlan, options: SceneOptions, land: number): Scene
         for (const polygon of open) pieces.push({ key: linedUnder("roof", piece.lining), rect: polygon });
       }
     }
-    // A terrace's ground past its grid lines, flush with the outer walls' faces.
+    // A terrace's ground past its grid lines, flush with the outer walls' faces. No roof lies where it does.
+    const pastGrid: typeof pieces = [];
     if (level < storeys.length) {
       for (const terrace of storeys[level]!.part.terraces) {
-        for (const piece of groundPastGrid(terrace)) pieces.push({ key: terraceKind(terrace), rect: piece });
+        for (const piece of groundPastGrid(terrace)) pastGrid.push({ key: terraceKind(terrace), rect: piece });
       }
     }
     // The ceiling of a terrace under the house's roof reaches as far as its ground, over its posts and columns, less
@@ -1964,9 +1967,12 @@ function sceneOn(plan: ResolvedPlan, options: SceneOptions, land: number): Scene
         for (const piece of open) pieces.push({ key: linedUnder("roof", "soffit"), rect: piece });
       }
     }
+    const laid = [...pastGrid, ...(pastGrid.length === 0 ? pieces : pieces.flatMap((piece) => piece.key.startsWith("roof")
+      ? pastGrid.reduce((left, { rect }) => left.flatMap((polygon) => subtractConvex(polygon, anticlockwise(rect))), [piece.rect]).filter((polygon) => area(polygon) > 1).map((rect) => ({ key: piece.key, rect }))
+      : [piece]))];
     // A pool's water lies in a hole in the floor or terrace it stands on.
     const pools = level < storeys.length ? storeys[level]!.part.furniture.filter((item) => item.type === "POOL").map((item) => item.outline ?? item.footprint) : [];
-    const slabs = pools.length === 0 ? pieces : pieces.flatMap((piece) => {
+    const slabs = pools.length === 0 ? laid : laid.flatMap((piece) => {
       if (piece.key.startsWith("roof")) return [piece];
       let open = [piece.rect];
       for (const pool of pools) open = open.flatMap((polygon) => subtractConvex(polygon, pool));
@@ -1995,30 +2001,44 @@ function sceneOn(plan: ResolvedPlan, options: SceneOptions, land: number): Scene
     // floor and 1mm above the ceiling, so it never fights either surface. Over a basement it ends deeper under what lies
     // on it, a floor, a terrace or the ground past the house.
     const covers = buried ? [...slabs.map(({ rect }) => rect), ...pastHouse.map(({ outline }) => outline)].map((cover) => anticlockwise(cover)) : [];
-    for (const [from, ceiling] of [[level, false], [level - 1, true]] as const) {
+    const edges = ([[level, false], [level - 1, true]] as const).flatMap(([from, ceiling]) => {
       const storey = storeys[from];
-      if (!storey) continue;
+      if (!storey) return [];
       // A wall under a stair's flight ends there, below the stairwell.
       const walls = storey.part.walls.filter((wall) => wall.thickness > 0 && !storey.part.stairs.some((stair) => wallUnderFlight(stair, wall)));
       // Beside the floor a stair leaves free, the top of a wall may lie open to a void: it is plastered.
       const inside = walls.map((wall) => storey.part.stairs.some((stair) => wallInStair(stair, wall)));
       const crossed = walls.map((wall) => ceiling ? storey.part.stairs.flatMap((stair) => flightsAcross(stair, wall)) : []);
-      [...walls.map((wall) => wallPoints(wall)), ...wallJoins(walls).map((join) => join.square)].flatMap((footprint, index) => (crossed[index] ?? [])
-        .reduce((left, { minX, maxX, minY, maxY }) => left.flatMap((piece) => subtractConvex(piece, rectangle(minX, minY, maxX, maxY))), [footprint])
-        .flatMap((piece) => {
-          if (!buried) return [{ footprint: piece, top: L - 1 }];
+      return [...walls.map((wall) => wallPoints(wall)), ...wallJoins(walls).map((join) => join.square)].map((footprint, index) => ({
+        from, ceiling, index, plaster: inside[index] === true,
+        pieces: (crossed[index] ?? []).reduce((left, { minX, maxX, minY, maxY }) => left.flatMap((piece) => subtractConvex(piece, rectangle(minX, minY, maxX, maxY))), [footprint])
+      }));
+    });
+    // Where a plastered one crosses another, both would lie in one plane: the other's finish is what shows there.
+    const bare = edges.filter(({ plaster }) => !plaster).flatMap(({ ceiling, pieces }) => pieces.map((piece) => ({ ceiling, piece: anticlockwise(piece) })));
+    for (const { from, ceiling, index, plaster, pieces } of edges) {
+      const finished = !plaster ? pieces.map((piece) => ({ piece, plaster })) : pieces.flatMap((whole) => {
+        const own = bare.filter((other) => other.ceiling === ceiling).reduce((left, other) => left.flatMap((piece) => subtractConvex(piece, other.piece)), [whole]);
+        const others = bare.filter((other) => other.ceiling !== ceiling);
+        const free = others.reduce((left, other) => left.flatMap((piece) => subtractConvex(piece, other.piece)), own);
+        let shared: Point[][] = [];
+        for (const { piece: other } of others) shared = [...shared.flatMap((piece) => subtractConvex(piece, other)), ...own.map((piece) => clipConvex(piece, other)).filter((piece) => piece.length >= 3)];
+        return [...free.map((piece) => ({ piece, plaster })), ...shared.map((piece) => ({ piece, plaster: false }))].filter(({ piece }) => area(piece) > 1);
+      });
+      finished
+        .flatMap(({ piece, plaster: smooth }) => {
+          const over = (footprint: Point[], top: number) => ({ footprint, top, smooth });
+          if (!buried) return [over(piece, L - 1)];
           const open = covers.reduce((left, cover) => left.flatMap((part) => subtractConvex(part, cover)), [piece]).filter((part) => area(part) > 1);
           const under = open.length === 0 ? [piece] : covers.map((cover) => clipConvex(piece, cover)).filter((part) => part.length >= 3 && area(part) > 1);
-          if (under.length === 0) return [{ footprint: piece, top: L - 1 }];
-          return [...under.map((part) => ({ footprint: part, top: L - OVER_WALLS })), ...open.map((part) => ({ footprint: part, top: L - 1 }))];
+          if (under.length === 0) return [over(piece, L - 1)];
+          return [...under.map((part) => over(part, L - OVER_WALLS)), ...open.map((part) => over(part, L - 1))];
         })
-        .map((piece, part) => ({ ...piece, index, part }))).forEach(({ footprint, top, index, part }) => {
-        const plaster = inside[index] === true;
-        add({
+        .forEach(({ footprint, top, smooth }, part) => add({
           id: `slab:${level}:${ceiling ? "over" : "under"}:${index}${part > 0 ? `~${part}` : ""}`,
           kind: ceiling ? "roof" : "slab",
-          material: plaster ? "inner-wall" : "roof",
-          sides: plaster ? "inner-wall" : OUTSIDE_MATERIAL,
+          material: smooth ? "inner-wall" : "roof",
+          sides: smooth ? "inner-wall" : OUTSIDE_MATERIAL,
           // Seen where no wall is below: at the edge of a void, or over an opening up to the ceiling.
           under: "ceiling",
           storey: from,
@@ -2026,8 +2046,7 @@ function sceneOn(plan: ResolvedPlan, options: SceneOptions, land: number): Scene
           footprint,
           bottom: L - SLAB_THICKNESS + 1,
           top
-        });
-      });
+        }));
     }
     // The floor inside an L or C stair, and in front of a short flight, is floor on both storeys: on the upper one it is
     // not part of the stairwell.
@@ -2204,7 +2223,7 @@ function sceneOn(plan: ResolvedPlan, options: SceneOptions, land: number): Scene
           const base = L + Math.max(1, i) * riser;
           const h = base + STAIR_RAILING_HEIGHT;
           add({ id: id + "baluster:" + i, kind: "railing", material: "metal", storey: index,
-            footprint: rectangle(p.x-16, p.y-16, p.x+16, p.y+16), bottom: base-50, top: h });
+            footprint: rectangle(p.x-16, p.y-16, p.x+16, p.y+16), bottom: base-50, top: h - 24 });
           if (!q) return;
           const run = band(p, q, 26, 26);
           const z = (v: Point) => h + (i === 0 ? 0 : riser * ((v.x-p.x)*(q.x-p.x)+(v.y-p.y)*(q.y-p.y))/((q.x-p.x)**2+(q.y-p.y)**2));
@@ -2606,10 +2625,18 @@ function sceneOn(plan: ResolvedPlan, options: SceneOptions, land: number): Scene
     // slab over the ground, which reaches past its grid lines as the outer walls do; a pitched one slopes up from the
     // eaves and stops against the house wall it leans on (roof.ts). Each post reaches up to the roof's underside.
     let carportPiece = 0;
+    // A post that stands inside a wall or a column all but a sliver is left out: its faces would lie in the plane of the wall's.
+    const freeStanding = (post: Point[]): boolean => {
+      const masonry = [...part.walls.filter((wall) => wall.thickness > 0).map((wall) => wallPoints(wall)), ...solids.filter((solid) => solid.storey === index && solid.id.startsWith("column:")).map((solid) => solid.footprint)];
+      const left = masonry.reduce((pieces, footprint) => pieces.flatMap((piece) => subtractConvex(piece, anticlockwise(footprint))), [anticlockwise(post)]);
+      return left.reduce((sum, piece) => sum + area(piece), 0) > area(post) * 0.1;
+    };
     for (const root of part.terraces) {
       // Under the house's roof (ROOF COVERS) there is only the posts' part to do: they stand up to the ceiling there.
       if (root.roof?.joined) {
-        root.roof.posts.forEach((post, postIndex) => add({ id: `terrace-roof:${root.name}:post:${postIndex}`, kind: "post", material: "post", storey: index, footprint: post, bottom: L, top }));
+        root.roof.posts.forEach((post, postIndex) => {
+          if (freeStanding(post)) add({ id: `terrace-roof:${root.name}:post:${postIndex}`, kind: "post", material: "post", storey: index, footprint: post, bottom: L, top });
+        });
         continue;
       }
       const shapes = coverShapes.filter((shape) => shape.terrace.name === root.name && shape.storey === index);
@@ -2650,6 +2677,7 @@ function sceneOn(plan: ResolvedPlan, options: SceneOptions, land: number): Scene
       }
       const eaves = Math.min(...shapes.map((shape) => shape.eaves));
       (root.roof?.posts ?? []).forEach((post, postIndex) => {
+        if (!freeStanding(post)) return;
         const middle = { x: post.reduce((sum, p) => sum + p.x, 0) / post.length, y: post.reduce((sum, p) => sum + p.y, 0) / post.length };
         const under = regions.map((region) => undersideAt(region.surfaces, middle)).find((z) => z !== undefined);
         add({ id: `${prefix}:${root.name}:post:${postIndex}`, kind: "post", material: "post", storey: index, footprint: post, bottom: L, top: under ?? eaves });
@@ -2916,14 +2944,19 @@ function sceneOn(plan: ResolvedPlan, options: SceneOptions, land: number): Scene
 
     // An open fence is see-through and casts no shadow, like a balcony's guard, between metal posts.
     const square = (at: Point, half: number): Point[] => rectangle(at.x - half, at.y - half, at.x + half, at.y + half);
+    const fencePosts = new Map<string, Material>();
     plot.fence.forEach((piece, n) => {
       const open = piece.type === "OPEN";
       const thickness = open ? OPEN_FENCE_THICKNESS : FENCE_THICKNESS;
       add({ id: `fence:${plot.name}:${n}`, kind: "railing", material: open ? "railing" : "wood", storey: groundIndex, footprint: tidy(band(piece.start, piece.end, thickness / 2, thickness / 2)), bottom: 0, top: FENCE_HEIGHT });
       const posts = Math.max(1, Math.round(Math.hypot(piece.end.x - piece.start.x, piece.end.y - piece.start.y) / FENCE_POST_SPACING));
+      // Two pieces share the post at their corner, of the first one's material.
       for (let k = 0; k <= posts; k += 1) {
         const at = { x: piece.start.x + (piece.end.x - piece.start.x) * k / posts, y: piece.start.y + (piece.end.y - piece.start.y) * k / posts };
-        add({ id: `fence:${plot.name}:${n}:post:${k}`, kind: "post", material: open ? "post" : "wood", storey: groundIndex, footprint: square(at, FENCE_POST / 2), bottom: 0, top: FENCE_HEIGHT + FENCE_POST_RISE });
+        const place = `${Math.round(at.x)},${Math.round(at.y)}`;
+        const material = fencePosts.get(place) ?? (open ? "post" : "wood");
+        fencePosts.set(place, material);
+        add({ id: `fence:${plot.name}:${n}:post:${k}`, kind: "post", material, storey: groundIndex, footprint: square(at, FENCE_POST / 2), bottom: 0, top: FENCE_HEIGHT + FENCE_POST_RISE });
       }
     });
     // A gate is a door one can walk through: shut in its gap in the fence.
@@ -2956,7 +2989,8 @@ function sceneOn(plan: ResolvedPlan, options: SceneOptions, land: number): Scene
     const { shaft } = stack;
     const last = shaft.storeys?.at(-1) ?? shaft.storey;
     const at = Math.max(0, storeys.findIndex((storey) => storey.name === last));
-    const base = levels[at + 1]! - SLAB_THICKNESS;
+    // Its foot is in the slab, a little over the ceiling.
+    const base = levels[at + 1]! - SLAB_THICKNESS + 10;
     const place = storeys[at]!.basement ? { storey: groundIndex } : { storey: at, ceiling: true };
     const id = shaftId(shaft);
     const box = (grow: number): Point[] => {

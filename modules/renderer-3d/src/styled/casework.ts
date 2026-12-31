@@ -59,8 +59,8 @@ function panel(f: StyledFrame, style: StyleName, { x0, x1, z0, z1, face, left, h
     border("metal", w * 0.05 + 9, 2, -3);
     for (const [r, d, D, material] of [
       [28, -6, 1, "metal"],
-      [22, 1, 3, "lacquer"],
-      [8, 3, 17, "metal"],
+      [22, 1, 4, "lacquer"],
+      [8, 4, 17, "metal"],
       [16, 17, 23, "metal"]
     ] as const)
       at(material, pullX - r, pullX + r, pullZ - r, pullZ + r, d, D, KNOB, true);

@@ -152,11 +152,11 @@ export function coatRack(s: Furnished, style: StyleName): StyledPart[] {
       profile(fabric, mirrored(cuff, sign), 0.37, 0.9);
       profile(country ? "linen" : fabric, mirrored(lapel, sign), 0.65, 0.892);
       profile(fabric, mirrored(pocket, sign), 0.763, 0.84);
-      if (deco) for (let i = 0; i < 4; i++) rod("metal", x + sign * 23, 6, y(0.77), y(0.87), z(0.22 + i * 0.094));
+      if (deco) for (let i = 0; i < 4; i++) rod("metal", x + sign * 23, 6, y(0.77), y(0.89), z(0.22 + i * 0.094));
     }
     if (deco) {
       // A belt.
-      parts.push(f.box("wood", x - 143, y(0.77), x + 143, y(0.85), z(0.39), z(0.435), rounded(3)));
+      parts.push(f.box("wood", x - 143, y(0.77), x + 143, y(0.87), z(0.39), z(0.435), rounded(3)));
       return;
     }
     // Buttons, or a zip.

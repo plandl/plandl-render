@@ -75,8 +75,12 @@ test("a walk-in shower keeps its one fixed screen, entered from either end", () 
     assert.equal(screens.length, 1);
     for (const style of STYLES) {
       assert.deepEqual(
-        glass(furnitureParts(shower, style)).map((part) => part.footprint),
-        screens.map((part) => part.footprint)
+        glass(furnitureParts(shower, style)).map((part) => part.footprint.map(({ x, y }) => [Math.round(x), Math.round(y)])),
+        // Its ends are 2 mm inside its frame.
+        screens.map(({ footprint }) => {
+          const xs = footprint.map(({ x }) => x);
+          return footprint.map(({ x, y }) => [x + (x === Math.min(...xs) ? 2 : -2), y]);
+        })
       );
       overTray(shower, style);
     }

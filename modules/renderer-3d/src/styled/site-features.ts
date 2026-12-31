@@ -84,11 +84,40 @@ function fitted(s: StyledSolid, item: ResolvedFurniture): StyledSolid {
   return fitting;
 }
 
+/** How far the top of a wall's slab edge lies under one finished in plaster where the two cross, mm. */
+const UNDER_PLASTER = 1.5;
 const sideMiddles = (footprint: readonly Point[]): Point[] =>
   footprint.map((a, i) => {
     const b = footprint[(i + 1) % footprint.length]!;
     return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
   });
+
+/**
+ * The middles of a slab edge's sides that look into one of `spaces`, and its footprint. A joint of two walls can stand
+ * where a void begins, with half a side in it: that side is drawn in behind the walls', which are finished each its own way.
+ */
+function voidSides(footprint: readonly Point[], spaces: readonly PlacedRoom[]): { lined: Point[]; footprint: Point[] } {
+  const middle = { x: footprint.reduce((sum, p) => sum + p.x, 0) / footprint.length, y: footprint.reduce((sum, p) => sum + p.y, 0) / footprint.length };
+  const drawn = footprint.map((p) => ({ ...p }));
+  const mids = sideMiddles(footprint);
+  const looks = mids.map((mid, i) => {
+    const a = footprint[i]!,
+      b = footprint[(i + 1) % footprint.length]!;
+    const length = Math.hypot(b.x - a.x, b.y - a.y);
+    const inside = (from: number, space: PlacedRoom): boolean => spaceContains(space, { x: mid.x + ((b.x - a.x) * from) / length, y: mid.y + ((b.y - a.y) * from) / length });
+    const half = Math.min(45, length * 0.4);
+    if (spaces.some((space) => [0, -half, half].every((from) => inside(from, space)))) return true;
+    if (!spaces.some((space) => [0, 10 - length / 2, length / 2 - 10].some((from) => inside(from, space)))) return false;
+    const across = { x: -(b.y - a.y) / length, y: (b.x - a.x) / length };
+    const inward = Math.sign((middle.x - mid.x) * across.x + (middle.y - mid.y) * across.y) * UNDER_PLASTER;
+    for (const p of [drawn[i]!, drawn[(i + 1) % footprint.length]!]) {
+      p.x += across.x * inward;
+      p.y += across.y * inward;
+    }
+    return false;
+  });
+  return { lined: sideMiddles(drawn).filter((_, i) => looks[i]), footprint: drawn };
+}
 
 const COOKING: ReadonlySet<string | undefined> = new Set(["OVEN", "COOKTOP", "HOOD"]);
 
@@ -148,10 +177,12 @@ export function siteFeatures(scene: StyledModel, plan: SitePlan): StyledModel {
     if (s.material === "terrace" && swept) return { ...s, finish: "path" };
     if (voids.size && s.sides === "outer-wall" && (s.kind === "slab" || s.kind === "roof")) {
       const spaces = voids.get(s.storey + (s.ceiling ? 1 : 0));
-      const lined = spaces ? sideMiddles(s.footprint).filter((mid) => spaces.some((v) => spaceContains(v, mid))) : [];
+      const { lined, footprint } = voidSides(s.footprint, spaces ?? []);
       // On the ground storey its top shows in the doors out of the house too: plastered only where it is a stairwell's edge.
-      const plastered = s.material === "roof" && (s.storey + (s.ceiling ? 1 : 0) > ground || lined.some((mid) => spaces!.some((v) => v.type !== "ROOM" && spaceContains(v, mid))));
+      const plastered = lined.length > 0 && s.material === "roof" && (s.storey + (s.ceiling ? 1 : 0) > ground || lined.some((mid) => spaces!.some((v) => v.type !== "ROOM" && spaceContains(v, mid))));
+      s = { ...s, footprint };
       if (lined.length) s = { ...s, lined, lining: "inner-wall", ...(plastered ? { finish: "inner-wall" } : {}) };
+      if (!plastered && /(^|\/)slab:[^:]*:(over|under):/.test(s.id)) s = { ...s, top: s.top - UNDER_PLASTER };
     }
     if (placements.size && (s.outdoors || s.lined) && s.kind !== "roof" && s.kind !== "slab") {
       const delta = placements.get(s.id.split("/")[0]!);

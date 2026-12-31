@@ -24,7 +24,7 @@ function gateLeaf(solid: StyledSolid, { start, end, inward }: { start: Point; en
     top
   });
   const parts = [
-    bar("door", 12, length - 12, 23, solid.bottom, solid.top),
+    bar("door", 16, length - 16, 23, solid.bottom, solid.top - 4),
     bar("post", 12, length - 12, 31, solid.top - 62, solid.top),
     bar("metal", length - 174, length - 65, 63, 780, 832)
   ];
