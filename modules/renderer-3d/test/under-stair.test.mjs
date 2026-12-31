@@ -101,7 +101,8 @@ test("a wardrobe under a flight is built to the slope: every leaf opens from its
   Object.assign(json["plan:House"]["storey:Ground"]["stair:Stair"], { up: "top", shape: "l", turn: "right" });
   const { solids } = sceneOf(JSON.stringify(json));
   const pieces = solids.filter(({ id, storey }) => storey === 0 && id.startsWith("furniture"));
-  const leaves = pieces.filter(({ id }) => id.includes(":door:"));
+  // Not the glass door of the shower beside it.
+  const leaves = pieces.filter(({ id, material }) => id.includes(":door:") && material !== "glass");
   assert.equal(leaves.length, 5);
   for (const { hinge, footprint, parts, grip } of leaves) {
     assert.ok(Math.abs(hinge.angle) > 1.5, "it opens square");

@@ -260,7 +260,7 @@ describe("in Chrome", { timeout: 120_000, skip: chromePath ? false : "no Chrome 
     assert.deepEqual(page.errors, []);
   });
 
-  test("with Animations off every change of view is there at once, and walking is free", async () => {
+  test("with Transitions off every change of view is there at once, and walking is free", async () => {
     const page = await openPage(1000, 800);
     const press = (selector) => page.run(`document.querySelector("${selector}").click()`);
     const model = () => page.until("document.querySelector('.plandl-3d canvas') && !document.querySelector('.plandl-busy-pill') && viewer.state().camera");
@@ -279,10 +279,10 @@ describe("in Chrome", { timeout: 120_000, skip: chromePath ? false : "no Chrome 
     await model();
     await page.run("new Promise((done) => setTimeout(done, 4000))");
     const [begun, later] = await cameras(".plandl-mode-3d");
-    assert.notEqual(begun, later, "with animations on the camera flies");
+    assert.notEqual(begun, later, "with transitions on the camera flies");
 
-    await press(".plandl-animations [data-animations=off]");
-    assert.equal(await page.run("document.querySelector('.plandl-animations [data-animations=off]').getAttribute('aria-pressed')"), "true");
+    await press(".plandl-transitions [data-transitions=off]");
+    assert.equal(await page.run("document.querySelector('.plandl-transitions [data-transitions=off]').getAttribute('aria-pressed')"), "true");
     for (const mode of ["outside", "3d", "walk", "3d", "outside"]) {
       const [soon, still] = await cameras(`.plandl-mode-${mode}`);
       assert.equal(soon, still, mode);
@@ -296,6 +296,33 @@ describe("in Chrome", { timeout: 120_000, skip: chromePath ? false : "no Chrome 
         return [viewer.state().mode, document.querySelectorAll(".plandl-paper").length];
       }, `.plandl-mode-${mode}`);
       assert.deepEqual(papers, [mode, 0]);
+    }
+    assert.deepEqual(page.errors, []);
+  });
+
+  test("the sun on terraces and balconies moves with the time's slider, on the drawing there is", async () => {
+    const page = await openPage(1000, 800);
+    for (const name of ["steps-and-railings", "sauna-pool-garage"]) {
+      await page.run(mount, plan(name), { state: { mode: "2d", sun: { latitude: 48.86, longitude: 2.35, dayOfYear: 172, minutes: 600, north: 20 } } });
+      await page.run(frame);
+      const seen = await page.run(async () => {
+        const svg = document.querySelector(".plandl-stage-drawing > svg, svg[viewBox]:has(.plandl-sunlight)");
+        const lit = () => [...svg.querySelectorAll(".plandl-sunlight > path")].map((path) => path.outerHTML);
+        const masked = () => [...svg.querySelectorAll(".plandl-sunlight > path[mask]")].every((path) => svg.querySelector(path.getAttribute("mask").slice(4, -1)));
+        const slider = document.querySelector(".plandl-sun-time");
+        const at = async (minutes) => {
+          slider.value = String(minutes);
+          slider.dispatchEvent(new Event("input", { bubbles: true }));
+          await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          return { floors: lit(), masked: masked(), same: svg.isConnected };
+        };
+        return [await at(540), await at(1020), await at(Number(slider.min))];
+      });
+      const [morning, evening, night] = seen;
+      assert.ok(morning.floors.length > 1 && evening.floors.length === morning.floors.length, name);
+      assert.notDeepEqual(morning.floors, evening.floors);
+      assert.deepEqual(night.floors, [], "none with the sun down");
+      assert.ok(seen.every(({ masked, same }) => masked && same), "each with its own mask, on the same drawing");
     }
     assert.deepEqual(page.errors, []);
   });

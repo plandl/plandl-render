@@ -47,8 +47,10 @@ test("in 3D it reaches the ceiling or its height, is walked round, and glass is 
 test("a shower has no glass of its own along a partition", () => {
   const glass = (partition) => {
     const plan = resolve(house({ shower: { wall: "top", offset: 0, width: 1000, depth: 1000 }, ...(partition ? { partition } : {}) }));
-    const solid = buildScene(plan).solids.find(({ kind, parts }) => kind === "furniture" && parts?.some(({ material }) => material === "glass"));
-    return solid.parts.filter(({ material }) => material === "glass").length;
+    // Its fixed glass, and its door, a solid of its own.
+    const { location } = plan.furniture.find(({ type }) => type === "SHOWER");
+    const own = buildScene(plan).solids.filter(({ id }) => id.split(":door:")[0] === `furniture@${location.line}`);
+    return own.flatMap(({ parts }) => parts).filter(({ material }) => material === "glass").length;
   };
   const beside = { wall: "top", offset: 1000, depth: 1000, type: "glass" };
   assert.equal(glass(), 2);

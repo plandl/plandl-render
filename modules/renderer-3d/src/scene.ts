@@ -1068,6 +1068,8 @@ const GARAGE_DOOR_DRUM = 300;
 
 /** How finely clearSwing tries a leaf's swing, radians: 3 degrees. */
 const SWING_STEP = Math.PI / 60;
+/** How far a shower's door opens where it has room beside its wall, whose handle stops it short of square, radians. */
+const SHOWER_DOOR_WIDE = (Math.PI * 75) / 180;
 
 /**
  * How far a hinged leaf swings, up to `angle` radians about its hinge, before it would run into one of `others`: a wall,
@@ -1868,7 +1870,7 @@ function sceneOn(plan: ResolvedPlan, options: SceneOptions, land: number): Scene
   const beams: Beam[] = [];
   const mirrors: MirrorGlass[] = [];
   const festive: FestiveString[] = [];
-  /** The ids of the wardrobes' leaves, whose swing is cut down to what is clear once every solid is in. */
+  /** The ids of the wardrobes' and showers' leaves, whose swing is cut down to what is clear once every solid is in. */
   const swingLeaves: string[] = [];
   /** The undersides of stairs over rooms, by storey. */
   const lowOver = new Map<number, LowCeiling[]>();
@@ -2695,13 +2697,17 @@ function sceneOn(plan: ResolvedPlan, options: SceneOptions, land: number): Scene
       if (item.type === "CAR") {
         for (const footprint of headlightPools(LocalFrame.of(item, L), FURNITURE_HEIGHTS.CAR, item.padding)) beams.push({ footprint, z: L, storey: index, car: `furniture${line}` });
       }
-      // A car's or a wardrobe's doors: each a solid of its own, which the viewer swings open on its hinge when a reader
-      // clicks its handle. A wardrobe's swing is cut down below to what the room leaves clear (clearSwing).
+      // A car's, a wardrobe's or a shower's doors: each a solid of its own, which the viewer swings open on its hinge, or
+      // slides, when a reader clicks it. All but a car's and a sliding one are cut down below to what the room leaves clear
+      // (clearSwing), and a shower's is hung there the best of the ways it can be (`instead`).
       (looks.doors ?? []).forEach((door, doorIndex) => {
         const id = `furniture${line}:door:${doorIndex}`;
-        if (item.type === "WARDROBE") swingLeaves.push(id);
-        const open = door.parts.map((piece) => ({ ...piece, footprint: piece.footprint.map((point) => turn(point, door.hinge.pivot, door.hinge.angle)) }));
-        add({ id, kind: "furniture", material: item.type === "CAR" ? "car" : "lacquer", storey: index, footprint: door.footprint, bottom: door.bottom, top: door.top, parts: door.parts, open, hinge: door.hinge, grip: door.grip });
+        if (item.type !== "CAR" && door.hinge && !door.track) swingLeaves.push(id);
+        [door, ...(door.instead ?? [])].forEach(({ parts, hinge, slide, grip, footprint, bottom, top }, way) => {
+          const moved = (point: Point): Point => (hinge ? turn(point, hinge.pivot, hinge.angle) : { x: point.x + slide!.x, y: point.y + slide!.y });
+          const open = parts.map((piece) => ({ ...piece, footprint: piece.footprint.map(moved) }));
+          add({ id: way === 0 ? id : `${id}~${way}`, kind: "furniture", material: item.type === "CAR" ? "car" : item.type === "SHOWER" ? "glass" : "lacquer", storey: index, footprint, bottom, top, parts, open, ...(hinge ? { hinge } : { slide: slide! }), grip });
+        });
       });
       if (item.type === "POOL") {
         // The water, POOL_WATER_DROP below the deck, filling the hole in the slab down to the slab's underside.
@@ -2979,21 +2985,42 @@ function sceneOn(plan: ResolvedPlan, options: SceneOptions, land: number): Scene
     }
   }
 
-  // A wardrobe's leaves open as far as the walls and furniture in front of it let them.
+  // A wardrobe's leaves and a shower's door open as far as the walls and furniture in front of it let them.
   // Under a stair's flight a leaf hinged at its higher edge turns out from under it freely; hinged at the lower, it runs into it.
   const freeOfFlight = ({ storey, hinge, footprint }: Solid): boolean => {
     const over = (point: Point): number => lowestOver(lowOver.get(storey) ?? [], rectangle(point.x - 10, point.y - 10, point.x + 10, point.y + 10))?.height ?? Infinity;
     const heights = footprint.map(over);
     return hinge !== undefined && over(hinge.pivot) >= Math.max(...heights.filter(Number.isFinite), 0) - 1;
   };
-  for (const id of swingLeaves) {
-    const at = solids.findIndex((solid) => solid.id === id);
-    const leaf = solids[at];
-    if (!leaf?.hinge || !leaf.parts) continue;
-    const owner = id.slice(0, id.indexOf(":door:"));
+  /** How far a leaf has room to swing, radians. */
+  const swingOf = (leaf: Solid): number => {
+    const owner = leaf.id.slice(0, leaf.id.indexOf(":door:"));
     const free = freeOfFlight(leaf);
-    const angle = clearSwing(leaf, leaf.hinge.angle, solids.filter((solid) => solid.storey === leaf.storey && solid.id !== owner && !solid.id.startsWith(`${owner}:`) && !(free && (solid.kind === "stair" && solid.surfaces || /^stair:.*:wall:/.test(solid.id)))));
-    // A leaf with no room to open at all stays shut, as a plain part of the wardrobe that a click does not take hold of.
+    return clearSwing(leaf, leaf.hinge!.angle, solids.filter((solid) => solid.storey === leaf.storey && solid.id !== owner && !solid.id.startsWith(`${owner}:`) && !(free && (solid.kind === "stair" && solid.surfaces || /^stair:.*:wall:/.test(solid.id)))));
+  };
+  /** Whether a leaf is hung on a wall: one stands just past its hinge, along its pane. */
+  const onWall = (leaf: Solid): boolean => {
+    const { pivot } = leaf.hinge!;
+    const [handle, end, , inner] = leaf.parts![0]!.footprint as [Point, Point, Point, Point];
+    const length = Math.hypot(end.x - handle.x, end.y - handle.y);
+    const depth = Math.hypot(inner.x - handle.x, inner.y - handle.y);
+    const past = { x: pivot.x + (end.x - handle.x) / length * 30 + (inner.x - handle.x) / depth * 60, y: pivot.y + (end.y - handle.y) / length * 30 + (inner.y - handle.y) / depth * 60 };
+    return solids.some((solid) => solid.kind === "wall" && solid.storey === leaf.storey && solid.bottom <= leaf.bottom && solid.top > leaf.bottom + 1000 && inside(past, solid.footprint));
+  };
+  for (const id of swingLeaves) {
+    const ways = solids.filter((solid) => solid.id === id || solid.id.startsWith(`${id}~`)).map((solid) => ({ solid, angle: swingOf(solid) }));
+    // A shower's door hangs on its wall where it opens nearly square there, else where it opens furthest: out, or in over
+    // the tray where it would open less than half of that outside.
+    const out = ways.slice(0, 2);
+    const wide = (way: (typeof ways)[number]): number => Math.abs(way.angle);
+    const best = (list: typeof ways): (typeof ways)[number] | undefined => [...list].sort((a, b) => wide(b) - wide(a))[0];
+    const chosen = out.find((way) => wide(way) >= SHOWER_DOOR_WIDE && onWall(way.solid)) ?? (wide(best(out)!) >= SHOWER_DOOR_WIDE / 2 ? best(out) : best(ways));
+    for (const { solid } of ways) if (solid !== chosen!.solid) solids.splice(solids.indexOf(solid), 1);
+    const { solid: hung, angle } = chosen!;
+    const at = solids.indexOf(hung);
+    const leaf = { ...hung, id };
+    if (!leaf.hinge || !leaf.parts) continue;
+    // A leaf with no room to open at all stays shut, as a plain part of the piece that a click does not take hold of.
     const { open: _open, hinge: _hinge, grip: _grip, ...shut } = leaf;
     const hinge = { pivot: leaf.hinge.pivot, angle };
     solids[at] = angle === 0 ? shut : { ...leaf, hinge, open: leaf.parts.map((piece) => ({ ...piece, footprint: piece.footprint.map((point) => turn(point, hinge.pivot, angle)) })) };
