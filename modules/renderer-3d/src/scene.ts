@@ -1407,11 +1407,12 @@ function curtainWave(a0: number, a1: number, d: number): Array<{ a: number; d: n
 
 /** A PLOT's fence: boards this high and thick, on square posts a little taller; a gate stands this far off the ground. */
 const FENCE_HEIGHT = 1200;
-const FENCE_THICKNESS = 40;
-const FENCE_POST = 100;
+export const FENCE_THICKNESS = 40;
+/** How thick a fence's posts are, mm. */
+export const FENCE_POST = 100;
 const FENCE_POST_RISE = 100;
 /** An open fence (FENCE=OPEN): a see-through panel of mesh or rails this thick, on metal posts. */
-const OPEN_FENCE_THICKNESS = 20;
+export const OPEN_FENCE_THICKNESS = 20;
 const GATE_CLEARANCE = 50;
 /** A socket nothing is plugged into: a bare pad this high above the lawn, mm. */
 const SOCKET_PAD = 100;
@@ -2624,10 +2625,18 @@ function sceneOn(plan: ResolvedPlan, options: SceneOptions, land: number): Scene
     // slab over the ground, which reaches past its grid lines as the outer walls do; a pitched one slopes up from the
     // eaves and stops against the house wall it leans on (roof.ts). Each post reaches up to the roof's underside.
     let carportPiece = 0;
+    // A post that stands inside a wall or a column all but a sliver is left out: its faces would lie in the plane of the wall's.
+    const freeStanding = (post: Point[]): boolean => {
+      const masonry = [...part.walls.filter((wall) => wall.thickness > 0).map((wall) => wallPoints(wall)), ...solids.filter((solid) => solid.storey === index && solid.id.startsWith("column:")).map((solid) => solid.footprint)];
+      const left = masonry.reduce((pieces, footprint) => pieces.flatMap((piece) => subtractConvex(piece, anticlockwise(footprint))), [anticlockwise(post)]);
+      return left.reduce((sum, piece) => sum + area(piece), 0) > area(post) * 0.1;
+    };
     for (const root of part.terraces) {
       // Under the house's roof (ROOF COVERS) there is only the posts' part to do: they stand up to the ceiling there.
       if (root.roof?.joined) {
-        root.roof.posts.forEach((post, postIndex) => add({ id: `terrace-roof:${root.name}:post:${postIndex}`, kind: "post", material: "post", storey: index, footprint: post, bottom: L, top }));
+        root.roof.posts.forEach((post, postIndex) => {
+          if (freeStanding(post)) add({ id: `terrace-roof:${root.name}:post:${postIndex}`, kind: "post", material: "post", storey: index, footprint: post, bottom: L, top });
+        });
         continue;
       }
       const shapes = coverShapes.filter((shape) => shape.terrace.name === root.name && shape.storey === index);
@@ -2668,6 +2677,7 @@ function sceneOn(plan: ResolvedPlan, options: SceneOptions, land: number): Scene
       }
       const eaves = Math.min(...shapes.map((shape) => shape.eaves));
       (root.roof?.posts ?? []).forEach((post, postIndex) => {
+        if (!freeStanding(post)) return;
         const middle = { x: post.reduce((sum, p) => sum + p.x, 0) / post.length, y: post.reduce((sum, p) => sum + p.y, 0) / post.length };
         const under = regions.map((region) => undersideAt(region.surfaces, middle)).find((z) => z !== undefined);
         add({ id: `${prefix}:${root.name}:post:${postIndex}`, kind: "post", material: "post", storey: index, footprint: post, bottom: L, top: under ?? eaves });

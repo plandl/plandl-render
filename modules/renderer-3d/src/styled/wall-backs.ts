@@ -1,6 +1,7 @@
 // What stands or hangs flat on a wall and is thinner there than the trim: a mirror, the back of a shoe bench or of a
 // wardrobe, a shower's tiles. The trim (interior.ts) ends at its sides instead of running on in front of it.
 import { SEE_THROUGH } from "./catalog.js";
+import { isChimneyBreast } from "./chimney.js";
 import { furnitureParts } from "./furniture.js";
 import type { StyledModel, StyledPart, StyledSolid, StyleName } from "./types.js";
 import type { WallRun } from "./interior.js";
@@ -18,17 +19,17 @@ interface WallBack extends WallArea {
   front: number;
 }
 
-/** How far from the wall a part's back may be and still be on it, mm: a cupboard's carcass is drawn 1 mm off it. */
-const TOUCHING = 2;
+/** How far from the wall a part's back may be and still be on it, mm: a cupboard's carcass is drawn 1 mm off it, and its door 4. */
+const TOUCHING = 4.5;
 /** A piece with a part thinner than this can have the trim in front of it, which stands up to 41 mm out below a door's head. */
 const THIN = 41;
 
 /**
  * How much of its box a part fills from the bottom up, 0 to 1: all of it unless it has a form, a board under a stair's
- * slope as far as its low corner, and none where its edges are rounded off, which would leave the trim's end in view.
+ * slope as far as its low corner, and none where its edges are well rounded off, which would leave the trim's end in view.
  */
 function filled({ form }: StyledPart): number {
-  if (!form) return 1;
+  if (!form || (form.shape === "rounded" && (form.radius ?? 0) <= 3)) return 1;
   if (form.shape !== "loft" || !form.sections) return 0;
   return Math.min(
     ...form.sections.map(({ ring }) => {
@@ -40,7 +41,7 @@ function filled({ form }: StyledPart): number {
 }
 
 /** The part of `run`'s wall a box covers, or nothing for one that is not on it or not square to it. */
-function onWall(run: WallRun, part: StyledPart): WallBack | undefined {
+function onWall(run: WallRun, part: Pick<StyledPart, "footprint" | "bottom" | "top">): WallBack | undefined {
   if (part.footprint.length !== 4) return undefined;
   const u = part.footprint.map((p) => (run.vertical ? p.y : p.x));
   const d = part.footprint.map((p) => run.sign * ((run.vertical ? p.x : p.y) - run.face));
@@ -49,7 +50,8 @@ function onWall(run: WallRun, part: StyledPart): WallBack | undefined {
     back = Math.min(...d),
     front = Math.max(...d);
   if (Math.abs(back) > TOUCHING || front < 1 || b <= run.start || a >= run.end) return undefined;
-  const square = part.footprint.every((_, i) => Math.min(u[i]! - a, b - u[i]!) < 0.1 && Math.min(d[i]! - back, front - d[i]!) < 0.1);
+  // The lip of a shower's tray is mitred at its corners.
+  const square = part.footprint.every((_, i) => (Math.min(u[i]! - a, b - u[i]!) < 0.1 || (front < THIN && front - d[i]! < 0.1)) && Math.min(d[i]! - back, front - d[i]!) < 0.1);
   return square ? { a, b, low: part.bottom - run.floor, high: part.top - run.floor, front } : undefined;
 }
 
@@ -59,6 +61,7 @@ function onWall(run: WallRun, part: StyledPart): WallBack | undefined {
  */
 export function wallBacks(model: StyledModel, style: StyleName): (run: WallRun) => { covered: WallArea[]; boards: WallBack[] } {
   const furniture = new Map<number, StyledSolid[]>();
+  const chimneys = model.solids.filter(isChimneyBreast);
   for (const solid of model.solids) {
     if (solid.kind !== "furniture" || !solid.parts?.length) continue;
     const storey = furniture.get(solid.storey);
@@ -87,6 +90,11 @@ export function wallBacks(model: StyledModel, style: StyleName): (run: WallRun) 
       // The thick parts beside a thin one count too, so that the trim ends outside the piece and not inside it.
       const whole = backs.filter(({ share }) => share > 0).map(({ back, share }) => ({ ...back, high: back.low + (back.high - back.low) * share }));
       if (whole.some((back) => back.front < THIN)) covered.push(...whole);
+    }
+    // The trim runs on a little way into a chimney's breast, and has nothing of its own inside it.
+    for (const solid of chimneys) {
+      const breast = solid.storey === run.storey && onWall(run, solid);
+      if (breast && breast.b - breast.a > 4 * UNDER && breast.front > 2 * THIN) covered.push({ ...breast, a: breast.a + UNDER, b: breast.b - UNDER });
     }
     return { covered, boards };
   };

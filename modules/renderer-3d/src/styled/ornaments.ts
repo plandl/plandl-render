@@ -38,7 +38,7 @@ export function ornaments(windows: readonly ExteriorWindow[], name: StyleName, e
         const center = sign * (width / 2 + sw / 2 + 0.1);
         trim(accent, center, h / 2, sw, h + 0.09, 0.06, 0.235);
         for (let n = 0; n < 12; n += 1) trim("#4c6855", center, 0.06 + (n * (h - 0.08)) / 12, sw - 0.06, 0.048, 0.028, 0.273);
-        for (const v of [0.1, h - 0.1]) trim("#252f29", center, v, sw * 0.72, 0.026, 0.025, 0.296);
+        for (const v of [0.1, h - 0.1]) trim("#252f29", center, v, sw * 0.72, 0.026, 0.029, 0.298);
       }
     } else if (deco) {
       for (const sign of [-1, 1]) {
@@ -47,16 +47,17 @@ export function ornaments(windows: readonly ExteriorWindow[], name: StyleName, e
       }
       trim(metal, 0, h * 0.77, width, 0.035, 0.044, 0.07);
       for (let step = 0; step < 3; step += 1)
-        trim(step === 1 ? metal : accent, 0, h + 0.12 + step * 0.06, width + 0.6 - step * 0.18, 0.061, 0.12, 0.27);
+        trim(step === 1 ? metal : accent, 0, h + 0.12 + step * 0.06, width + 0.59 - step * 0.18, 0.061, 0.12, 0.27);
     } else {
       trim(metal, 0, h + 0.082, width + 0.33, 0.048, 0.38, 0.34);
     }
   }
   if (elevation) {
     if (deco) {
+      // Each a little past the corners of the wall, its metal farther, so that their ends lie in no plane of the next wall's.
       for (const b of elevation.bands) {
-        box(accent, b.x, b.y, b.z, b.length, 0.075, 0.16, b.angle);
-        for (const s of [-1, 1]) box(metal, b.x, b.y, b.z + s * 0.095, b.length, 0.09, 0.03, b.angle);
+        box(accent, b.x, b.y, b.z, b.length + 0.006, 0.075, 0.16, b.angle);
+        for (const s of [-1, 1]) box(metal, b.x, b.y, b.z + s * 0.095, b.length + 0.012, 0.09, 0.03, b.angle);
       }
     }
     // The canopy, stepped in Art Deco.
@@ -64,7 +65,7 @@ export function ornaments(windows: readonly ExteriorWindow[], name: StyleName, e
     for (const { point, angle, width, face, head } of elevation.entries) {
       const { x, y } = point(face + depth / 2 - 0.018);
       for (let i = 0; i < (deco ? 3 : 1); i += 1) {
-        const across = width + (country ? 0.55 : deco ? 1.18 : 0.82) - i * 0.18;
+        const across = width + (country ? 0.54 : deco ? 1.17 : 0.81) - i * 0.18;
         box(deco && i !== 1 ? accent : metal, x, y, head + 0.19 + i * 0.1, across, depth, deco ? 0.1 : 0.085, angle);
       }
     }

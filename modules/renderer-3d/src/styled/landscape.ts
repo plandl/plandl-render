@@ -212,7 +212,7 @@ export function landscape({ model, plan, snowDepth, elevation, region = "tempera
         const point = entry.point(entry.face + 0.365 + j * 0.73);
         const width = entry.width + 0.52;
         if (walled(model, point, entry.angle, width) || point.y < street) break;
-        paving.push(paver(point.x, point.y, 0.022, width, 0.69, 0.05, 0xbab3a1, entry.angle));
+        paving.push(paver(point.x, point.y, 0.023, width, 0.69, 0.048, 0xbab3a1, entry.angle));
       }
     }
     const radius = Math.hypot(w, d) / 2;

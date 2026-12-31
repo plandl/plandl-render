@@ -84,11 +84,25 @@ function fitted(s: StyledSolid, item: ResolvedFurniture): StyledSolid {
   return fitting;
 }
 
+/** How far the top of a wall's slab edge lies under one finished in plaster where the two cross, mm. */
+const UNDER_PLASTER = 1.5;
 const sideMiddles = (footprint: readonly Point[]): Point[] =>
   footprint.map((a, i) => {
     const b = footprint[(i + 1) % footprint.length]!;
     return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
   });
+
+/** A little to each side of the middle of a side: a joint of two walls can have its middle where a void begins. */
+function alongside(footprint: readonly Point[], mid: Point): Point[] {
+  const i = footprint.findIndex((a, k) => {
+    const b = footprint[(k + 1) % footprint.length]!;
+    return Math.abs((a.x + b.x) / 2 - mid.x) + Math.abs((a.y + b.y) / 2 - mid.y) < 1e-6;
+  });
+  const a = footprint[i]!,
+    b = footprint[(i + 1) % footprint.length]!;
+  const by = Math.min(0.4, 45 / Math.hypot(b.x - a.x, b.y - a.y));
+  return [0.5 - by, 0.5 + by].map((t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }));
+}
 
 const COOKING: ReadonlySet<string | undefined> = new Set(["OVEN", "COOKTOP", "HOOD"]);
 
@@ -148,10 +162,11 @@ export function siteFeatures(scene: StyledModel, plan: SitePlan): StyledModel {
     if (s.material === "terrace" && swept) return { ...s, finish: "path" };
     if (voids.size && s.sides === "outer-wall" && (s.kind === "slab" || s.kind === "roof")) {
       const spaces = voids.get(s.storey + (s.ceiling ? 1 : 0));
-      const lined = spaces ? sideMiddles(s.footprint).filter((mid) => spaces.some((v) => spaceContains(v, mid))) : [];
+      const lined = spaces ? sideMiddles(s.footprint).filter((mid) => spaces.some((v) => spaceContains(v, mid) && alongside(s.footprint, mid).every((p) => spaceContains(v, p)))) : [];
       // On the ground storey its top shows in the doors out of the house too: plastered only where it is a stairwell's edge.
-      const plastered = s.material === "roof" && (s.storey + (s.ceiling ? 1 : 0) > ground || lined.some((mid) => spaces!.some((v) => v.type !== "ROOM" && spaceContains(v, mid))));
+      const plastered = lined.length > 0 && s.material === "roof" && (s.storey + (s.ceiling ? 1 : 0) > ground || lined.some((mid) => spaces!.some((v) => v.type !== "ROOM" && spaceContains(v, mid))));
       if (lined.length) s = { ...s, lined, lining: "inner-wall", ...(plastered ? { finish: "inner-wall" } : {}) };
+      if (!plastered && /(^|\/)slab:[^:]*:(over|under):/.test(s.id)) s = { ...s, top: s.top - UNDER_PLASTER };
     }
     if (placements.size && (s.outdoors || s.lined) && s.kind !== "roof" && s.kind !== "slab") {
       const delta = placements.get(s.id.split("/")[0]!);

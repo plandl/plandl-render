@@ -156,7 +156,7 @@ export function coatRack(s: Furnished, style: StyleName): StyledPart[] {
     }
     if (deco) {
       // A belt.
-      parts.push(f.box("wood", x - 143, y(0.77), x + 143, y(0.85), z(0.39), z(0.435), rounded(3)));
+      parts.push(f.box("wood", x - 147, y(0.77), x + 147, y(0.85), z(0.39), z(0.435), rounded(3)));
       return;
     }
     // Buttons, or a zip.

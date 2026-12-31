@@ -119,7 +119,7 @@ function hingedDoor({ hinge, closed, open, width: w }: ShowerHinge, floor: numbe
   const grasp = 70;
   const parts = [
     glass,
-    ...[SHOWER_DOOR_BOTTOM + 250, H - 250].map((z) => frame.box("metal", w - 60, 2, w - 4, 18, z - 40, z + 40, rounded(4))),
+    ...[SHOWER_DOOR_BOTTOM + 250, H - 250].map((z) => frame.box("metal", w - 60, 2, w - 7, 18, z - 40, z + 40, rounded(4))),
     ...handles(frame, grasp, near, far, true)
   ];
   // Its outline from above takes in the handle on the side it opens to, which stops it short of a wall there.

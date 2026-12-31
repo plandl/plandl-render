@@ -82,7 +82,7 @@ export function wardrobeParts(s: Furnished, style: StyleName): StyledPart[] {
       for (const z of [53, H - 144]) board("metal", x, x + 13, z, z + 91, D - 4, D);
     }
     roundPull("metal", 39, D - 4, D + 2);
-    roundPull("lacquer", 32, D + 2, D + 4);
+    roundPull("lacquer", 32, D + 2, D + 5);
     for (const z of [middle - 108, middle + 108]) board("metal", handleX - 6, handleX + 6, z - 6, z + 6, D - 4, D + 18);
     parts.push(f.ellipse("metal", handleX, D + 18, 8, 7, middle - 126, middle + 126));
   } else {

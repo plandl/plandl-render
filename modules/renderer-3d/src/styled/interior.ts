@@ -128,6 +128,8 @@ export const BEHIND_CURTAINS = 51;
 
 /** The furthest one strip of trim runs on past the end of the one it lies on, mm. */
 const MOST_PAST = 2;
+/** How far short of what is flat on the wall the lowest strip ends, mm. */
+const SHORT = 3;
 
 type Finish = "panel" | "base" | "edge" | "frame" | "crown";
 
@@ -203,16 +205,22 @@ export function interior(plan: SitePlan, model: StyledModel, style: StyleName, l
     const { covered, boards } = backsOn(run);
     const height = (room.roomHeight ?? model.storeys[storey]!.height) - SLAB_THICKNESS;
     const paneled = wallPanels(style, room.roomType);
-    const width = deco ? 78 : country ? 74 : 48;
+    const width = deco ? 78 : country ? 74 : 46;
     // A strip on the wall from `a` to `b` along it, `low` to `high` above the floor, `depth` out from its face. It ends
     // at the sides of a mirror and of what else is flat on the wall. Of strips laid on one another, each runs on `past`
     // the end of the one under it, so that at a corner where the wall stops their ends do not lie in one plane.
-    function strip(key: Finish, a: number, b: number, low: number, high: number, depth: number, { ceiling = false, past = 0 } = {}): void {
-      const across = face + (sign * depth) / 2;
-      for (const piece of uncovered({ a: a - past, b: b + past, low, high }, covered)) {
+    function strip(key: Finish, a: number, b: number, low: number, high: number, depth: number, { ceiling = false, past = 0, back = past, whole = false }: { ceiling?: boolean; past?: number; back?: number; whole?: boolean } = {}): void {
+      // Its back runs as far into the wall: over a window's head it shows from outside.
+      const thick = depth + back;
+      const across = face + (sign * (depth - back)) / 2;
+      // One that is drawn `whole` or not at all keeps clear of them too.
+      const clear = whole ? SHORT + 1 : past;
+      for (const piece of uncovered({ a: a - clear, b: b + clear, low, high }, covered)) {
+        if (whole && (piece.a > a - clear || piece.b < b + clear)) continue;
         // At a mirror the ones under it stop short instead.
-        const from = piece.a === a - past ? piece.a : piece.a + MOST_PAST - past,
-          to = piece.b === b + past ? piece.b : piece.b - MOST_PAST + past;
+        const from = whole ? a : piece.a === a - past ? piece.a : piece.a + SHORT - past,
+          to = whole ? b : piece.b === b + past ? piece.b : piece.b - SHORT + past;
+        if (to - from < 1) continue;
         const along = (from + to) / 2,
           length = to - from;
         box(
@@ -222,8 +230,8 @@ export function interior(plan: SitePlan, model: StyledModel, style: StyleName, l
           vertical ? across : along,
           vertical ? along : across,
           floor + (piece.low + piece.high) / 2,
-          vertical ? depth : length,
-          vertical ? length : depth,
+          vertical ? thick : length,
+          vertical ? length : thick,
           piece.high - piece.low
         );
       }
@@ -232,16 +240,16 @@ export function interior(plan: SitePlan, model: StyledModel, style: StyleName, l
     const vaulted = model.vaults?.some((v) => v.room === room.name) ?? false;
     function cornice(a: number, b: number): void {
       if (vaulted || b <= a) return;
-      for (const [drop, depth] of CORNICES[style]) strip("crown", a, b, height - drop, height, depth, { ceiling: true });
-      if (deco) strip("edge", a, b, height - 95, height - 86, 45, { ceiling: true, past: 1 });
+      for (const [drop, depth] of CORNICES[style]) strip("crown", a, b, height - drop, height, depth, { ceiling: true, past: 1 });
+      if (deco) strip("edge", a, b, height - 95, height - 86, 45, { ceiling: true, past: MOST_PAST });
     }
     function panels(a: number, b: number, cap = 840): void {
       if (b - a < 1) return;
-      const skirting = deco ? 132 : country ? 115 : 76;
+      const skirting = deco ? 130 : country ? 115 : 76;
       strip("base", a, b, 1, skirting, 28);
       strip(deco ? "edge" : country ? "frame" : "base", a, b, skirting - 10, skirting + 3, 32, { past: 1 });
       if (!paneled || cap < skirting + 100) return;
-      strip("panel", a, b, skirting, cap, 13);
+      strip("panel", a, b, skirting, cap - 3, 13);
       strip("base", a, b, cap - 38, cap, 26, { past: 1 });
       strip(deco ? "edge" : "frame", a, b, cap - 10, cap + 6, 34, { past: MOST_PAST });
       const count = Math.max(1, Math.round((b - a) / (country ? 114 : deco ? 800 : 590)));
@@ -255,7 +263,7 @@ export function interior(plan: SitePlan, model: StyledModel, style: StyleName, l
             hi = cap - 88;
           for (const z of [lo, hi]) strip("edge", l, r, z, z + 8, 17);
           for (const p of [l, r - 8]) strip("edge", p, p + 8, lo + 8, hi, 17);
-        } else if (i) strip("edge", x - 2, x + 2, skirting + 4, cap - 38, 16);
+        } else if (i) strip("edge", x - 2, x + 2, skirting + 4, cap - 38, 16, { whole: true });
       }
     }
     let cursor = start,
@@ -303,7 +311,7 @@ export function interior(plan: SitePlan, model: StyledModel, style: StyleName, l
           const cut = vertical ? rectangle(low, a, high, b) : rectangle(a, low, b, high);
           pieces = pieces.flatMap((p) => subtractConvex(p, cut));
         };
-        for (const c of covered) if (c.low < sill && c.high > low) cutBack(c.a, c.b, 0);
+        for (const c of covered) if (c.low < sill && c.high > low) cutBack(c.a - SHORT, c.b + SHORT, 0);
         for (const c of boards) if (c.low < sill && c.high >= sill && c.front > 35 && c.front < depth) cutBack(c.a, c.b, 35);
         for (const piece of pieces) {
           const xs = piece.map((p) => p.x),
@@ -317,9 +325,9 @@ export function interior(plan: SitePlan, model: StyledModel, style: StyleName, l
       }
       if (deco || country) {
         const accent = deco ? "edge" : "base";
-        strip(accent, left + 10, left + 19, low, head + width - 10, 39);
-        strip(accent, right - 19, right - 10, low, head + width - 10, 39);
-        strip(accent, left + 10, right - 10, head + width - 10, head + width, 41);
+        strip(accent, left + 10, left + 19, low - 3, head + width - 10, 39, { past: 1, back: 3 });
+        strip(accent, right - 19, right - 10, low - 3, head + width - 10, 39, { past: 1, back: 3 });
+        strip(accent, left + 10, right - 10, head + width - 10, head + width, 41, { past: 1, back: 3 });
         strip("frame", left, right, head + width, head + width + 18, BEHIND_CURTAINS);
       }
       cursor = right;

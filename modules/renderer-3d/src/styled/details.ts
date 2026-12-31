@@ -128,8 +128,9 @@ export function reveals(windows: readonly ExteriorWindow[], material: Material):
     };
     for (const sign of [-1, 1]) bar(sign * (width / 2 + 0.033), h / 2, 0.066, 0.1025, h);
     bar(0, h + 0.045, width + 0.19, 0.11, 0.09);
-    // A window down to the floor has a rail there already; a sill under it would lie flush with a terrace's tiles.
-    if (!tall) bar(0, -0.035, width + 0.23, 0.16, 0.07);
+    // A window down to the floor has a rail there already; a sill under it would lie flush with a terrace's tiles. A
+    // window can begin at the floor of its light well, which the sill stays just under.
+    if (!tall) bar(0, -0.038, width + 0.23, 0.16, 0.07);
   }
   const detail = new InstancedMesh(new BoxGeometry(), material, transforms.length);
   transforms.forEach((m, i) => detail.setMatrixAt(i, m));

@@ -111,7 +111,8 @@ export function carportFrame(roof: StyledSolid, solids: readonly StyledSolid[], 
         ];
     for (const [start, end] of runs) {
       const edge = i === 0 || i === n;
-      const point = (p: Pick<Under, "u" | "z">, h: number): Vector3 => at(p.u, v, p.z + h);
+      // The rafters end inside the posts, whose outer faces are flush with the roof's edge.
+      const point = (p: Pick<Under, "u" | "z">, h: number): Vector3 => at(Math.max(4, Math.min(W - 4, p.u)), v, p.z + h);
       beam(frame, point(start, -size * 0.43), point(end, -size * 0.43), edge ? 86 : 54, size);
       if (!edge) continue;
       const lip = (p: Pick<Under, "u" | "z">): Vector3 => point(p, 103).addScaledVector(vAxis, i === 0 ? -57 : 57);
@@ -120,7 +121,7 @@ export function carportFrame(roof: StyledSolid, solids: readonly StyledSolid[], 
   }
   if (!soffit) {
     // Cappings round a flat roof, and standing seams across it.
-    for (const u of [0, W]) beam(cap, at(u, 0, roof.top), at(u, L, roof.top), 52, 52);
+    for (const u of [0, W]) beam(cap, at(u, -24, roof.top), at(u, L + 24, roof.top), 52, 52);
     for (const v of [0, L]) beam(cap, at(0, v, roof.top), at(W, v, roof.top), 48, 48);
     const count = Math.ceil(W / 440);
     for (let i = 1; i < count; i++) beam(frame, at((i * W) / count, 23, roof.top + 8), at((i * W) / count, L - 23, roof.top + 8), 18, 22);

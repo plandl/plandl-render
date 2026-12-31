@@ -761,7 +761,7 @@ export function diningDecor(style: StyleName, lighting: LightingUniforms, decor:
     frame.userData["storey"] = storey;
     group.add(frame);
     const h = bed ? w / 2 : w * 1.375;
-    put(frame, new BoxGeometry(w + 0.06, 0.043, h + 0.06), trim, 0, -0.023, 0);
+    put(frame, new BoxGeometry(w + 0.06, 0.038, h + 0.06), trim, 0, -0.0205, 0);
     put(frame, new BoxGeometry(w + 0.018, 0.01, h + 0.018), mount, 0, -0.046, 0);
     const picture = put(
       frame,
@@ -777,7 +777,9 @@ export function diningDecor(style: StyleName, lighting: LightingUniforms, decor:
     if (item.type !== "bouquet") continue;
     const bunch = new Group();
     group.add(bunch);
+    // Off the table's top: the bottom of the vase shows inside it.
     bunch.position.copy(item.position);
+    bunch.position.z += 0.003;
     bunch.scale.setScalar(item.scale);
     bunch.userData["storey"] = item.storey;
     const profile = VASES[style];

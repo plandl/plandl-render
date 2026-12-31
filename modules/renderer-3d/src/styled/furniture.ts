@@ -53,6 +53,14 @@ function oval(part: StyledPart): StyledPart {
   };
 }
 
+/** A box `by` mm in from its sides, so that they lie in no plane of what it stands against. */
+function inset(part: StyledPart, by: number): StyledPart {
+  const middle = (k: "x" | "y"): number => part.footprint.reduce((sum, p) => sum + p[k], 0) / part.footprint.length;
+  const x = middle("x"),
+    y = middle("y");
+  return { ...part, footprint: part.footprint.map((p) => ({ ...p, x: p.x + Math.sign(x - p.x) * by, y: p.y + Math.sign(y - p.y) * by })) };
+}
+
 /** A part cut into `n` rounded channels, each `step` mm taller than the last up to the middle. */
 function flutes(part: StyledPart, n: number, step: number): StyledPart[] {
   return Array.from({ length: n }, (_, i) => {
@@ -201,7 +209,7 @@ export function furnitureParts(s: StyledSolid, style: StyleName): StyledPart[] {
   if (s.table) return parts.map((p) => (p.bottom >= s.top - 32 ? p : { ...p, material: deco ? "metal" : country ? "wood" : "dark" }));
   const drawn = parts.flatMap((p): StyledPart | StyledPart[] => {
     if (bed && p.material === "wood" && p.top - p.bottom > 600) {
-      if (deco) return flutes({ ...p, material: "soft" }, 9, 65);
+      if (deco) return flutes({ ...inset(p, 3), material: "soft" }, 9, 65);
       if (country) {
         const planks = Array.from({ length: 8 }, (_, j) => round(slice(p, j / 8, (j + 1) / 8), 6));
         return [...planks, { ...p, bottom: p.top, top: p.top + 65 }];
