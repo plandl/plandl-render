@@ -22,6 +22,7 @@ import { recline } from "./lounger.js";
 import { rainwater, type Drainage } from "./rainwater.js";
 import { carportFrame, isCarport } from "./roof-joinery.js";
 import { shrubParts } from "./shrubs.js";
+import { skin } from "./skin.js";
 import type { SkinLibrary } from "./skins.js";
 import type { Form, Point, SitePlan, StyledMaterial, StyledModel, StyledPart, StyledSolid, StyledSurface, StyleName } from "./types.js";
 
@@ -98,7 +99,8 @@ function turned(part: StyledPart, sink: MeshSink): boolean {
     const outline = new Shape(path(part.footprint));
     outline.holes.push(new Path(path(form.hole)));
     append(new ExtrudeGeometry(outline, { depth: part.top - part.bottom, bevelEnabled: false }), sink, 0, 0, part.bottom);
-  } else return false;
+  } else if (form?.shape === "skin") skin(form, sink);
+  else return false;
   return true;
 }
 

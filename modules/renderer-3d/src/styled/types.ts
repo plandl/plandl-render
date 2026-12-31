@@ -4,6 +4,8 @@ import type { CutEnds, Point, ResolvedFurniture, ResolvedOpening, ResolvedPlan, 
 import type { treeType } from "@plandl/core/geometry";
 import type { Form, LoftSection, Material, Part, Scene3D, Solid, Surface } from "../scene.js";
 import type { StyleName } from "../styles.js";
+import type { SkinPoint } from "./skin.js";
+import type { Vanity } from "./vanity.js";
 
 export type { Point, StyleName };
 
@@ -28,12 +30,13 @@ export type StyledMaterial =
   | "pollen"
   | "coping";
 
-/** A part's form: the scene's, or a turned profile, a hose through knots, or a rim round a hole. */
+/** A part's form: the scene's, or a turned profile, a hose through knots, a rim round a hole, or a skin through outlines (skin.ts). */
 export type StyledForm =
   | Form
   | { shape: "lathe"; profile: import("three").Vector2[] }
   | { shape: "hose"; knots: { x: number; y: number; z: number }[]; radius?: number }
-  | { shape: "rim"; hole: Point[] };
+  | { shape: "rim"; hole: Point[] }
+  | { shape: "skin"; rings: SkinPoint[][] };
 
 /** A lounger's back, turned up about a line across it. */
 export interface Recline {
@@ -113,6 +116,8 @@ export interface StyledSolid extends Omit<Solid, "parts" | "open" | "surfaces" |
   cornerUnit?: boolean;
   /** A wardrobe or a cabinet with an end cut: which, and how. Its footprint is its outline. */
   cutEnds?: CutEnds;
+  /** A bathroom's cabinet, a basin with a cabinet of its own or set into one, or the mirror over them. */
+  vanity?: Vanity;
   table?: boolean;
   desk?: boolean;
   bench?: boolean;
