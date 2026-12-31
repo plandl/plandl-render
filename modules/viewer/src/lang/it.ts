@@ -87,6 +87,8 @@ export default addWords<ViewerWords>("it", {
   fullScreenTitle: "Mostra la planimetria a schermo intero",
   fullScreenExit: "Esci da schermo intero",
   fullScreenExitTitle: "Esci da schermo intero (Esc)",
+  controlsHide: "Nascondi i comandi",
+  controlsShow: "Mostra i comandi",
   zoom: "Zoom",
   zoomIn: "Ingrandisci",
   zoomOut: "Riduci",

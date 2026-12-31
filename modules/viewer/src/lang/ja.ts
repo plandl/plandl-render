@@ -87,6 +87,8 @@ export default addWords<ViewerWords>("ja", {
   fullScreenTitle: "間取り図を全画面で表示",
   fullScreenExit: "全画面を終了",
   fullScreenExitTitle: "全画面を終了（Esc）",
+  controlsHide: "操作ボタンを隠す",
+  controlsShow: "操作ボタンを表示",
   zoom: "ズーム",
   zoomIn: "拡大",
   zoomOut: "縮小",

@@ -87,6 +87,8 @@ export default addWords<ViewerWords>("pl", {
   fullScreenTitle: "Pokaż plan na pełnym ekranie",
   fullScreenExit: "Zamknij pełny ekran",
   fullScreenExitTitle: "Zamknij pełny ekran (Esc)",
+  controlsHide: "Ukryj przyciski",
+  controlsShow: "Pokaż przyciski",
   zoom: "Powiększenie",
   zoomIn: "Powiększ",
   zoomOut: "Pomniejsz",

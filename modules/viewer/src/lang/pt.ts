@@ -87,6 +87,8 @@ export default addWords<ViewerWords>("pt", {
   fullScreenTitle: "Mostrar a planta em tela cheia",
   fullScreenExit: "Sair da tela cheia",
   fullScreenExitTitle: "Sair da tela cheia (Esc)",
+  controlsHide: "Ocultar os controles",
+  controlsShow: "Mostrar os controles",
   zoom: "Zoom",
   zoomIn: "Aproximar",
   zoomOut: "Afastar",

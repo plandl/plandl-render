@@ -87,6 +87,8 @@ export default addWords<ViewerWords>("de", {
   fullScreenTitle: "Den Plan im Vollbild zeigen",
   fullScreenExit: "Vollbild beenden",
   fullScreenExitTitle: "Vollbild beenden (Esc)",
+  controlsHide: "Bedienelemente ausblenden",
+  controlsShow: "Bedienelemente einblenden",
   zoom: "Zoom",
   zoomIn: "Vergrößern",
   zoomOut: "Verkleinern",

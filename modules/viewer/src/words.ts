@@ -103,6 +103,8 @@ export interface ControlWords {
   fullScreenTitle: string;
   fullScreenExit: string;
   fullScreenExitTitle: string;
+  controlsHide: string;
+  controlsShow: string;
   zoom: string;
   zoomIn: string;
   zoomOut: string;
@@ -253,6 +255,8 @@ export const ENGLISH: ControlWords = {
   fullScreenTitle: "Show the plan full screen",
   fullScreenExit: "Exit full screen",
   fullScreenExitTitle: "Exit full screen (Esc)",
+  controlsHide: "Hide the controls",
+  controlsShow: "Show the controls",
   zoom: "Zoom",
   zoomIn: "Zoom in",
   zoomOut: "Zoom out",

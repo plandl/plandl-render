@@ -87,6 +87,8 @@ export default addWords<ViewerWords>("ru", {
   fullScreenTitle: "Показать план на весь экран",
   fullScreenExit: "Выйти из полноэкранного режима",
   fullScreenExitTitle: "Выйти из полноэкранного режима (Esc)",
+  controlsHide: "Скрыть кнопки",
+  controlsShow: "Показать кнопки",
   zoom: "Масштаб",
   zoomIn: "Приблизить",
   zoomOut: "Отдалить",

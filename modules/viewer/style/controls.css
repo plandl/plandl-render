@@ -896,6 +896,38 @@ html.plandl-stage-overlay-open :has(.plandl-stage-overlaid) {
 .plandl-stage-full > .plandl-over > .plandl-north { right: 40px; bottom: 32px; }
 .plandl-stage-full:not([data-layout="line"]) > .plandl-over > .plandl-north { right: 20px; bottom: 20px; }
 
+/* Puts the controls away and brings them back, on a touch screen, whose plan has little room beside them. It stands in the
+   corner that neither the bar nor a phone turned on its side moves, and fades once it is all there is. */
+.plandl-bare-toggle { display: none; }
+
+@media (pointer: coarse) {
+  .plandl-stage-full > .plandl-over > .plandl-bare-toggle {
+    position: absolute;
+    top: calc(10px + env(safe-area-inset-top));
+    left: calc(10px + env(safe-area-inset-left));
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: var(--plandl-rule-hair) solid var(--plandl-color-rule-2);
+    border-radius: 50%;
+    background: var(--plandl-color-paper);
+    box-shadow: 0 1px 3px oklch(0% 0 0 / 0.18);
+    color: var(--plandl-color-ink);
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .plandl-stage-full > .plandl-over > .plandl-hint { max-width: calc(100% - 128px); }
+  /* Sideways the drawing reaches the corner: it stands clear of the button. */
+  .plandl-stage-full[data-layout="rail"]:not(.plandl-stage-bare) > .plandl-drawing { padding-left: calc(60px + env(safe-area-inset-left)); }
+}
+
+.plandl-stage-bare > .plandl-over > .plandl-bare-toggle:not(:focus-visible) { opacity: 0.45; }
+.plandl-stage-bare > .plandl-over > :is(.plandl-hint, .plandl-zoom, .plandl-north) { display: none; }
+/* Outranks how each layout of the bar is displayed, below. */
+.plandl-stage-bare > .plandl-controls { display: none !important; }
+
 .plandl-stage-full > .plandl-controls {
   display: flex;
   flex-direction: column;

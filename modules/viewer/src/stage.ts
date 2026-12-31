@@ -8,7 +8,7 @@ import type { PlanControls } from "./controls.js";
 import { onStyleChange, stylePreference } from "./style-preference.js";
 import { transitionPreference, onTransitionChange, reducedMotion } from "./transition-preference.js";
 import { connectCompass } from "./compass-pull.js";
-import { COMPASS, MINUS_ICON, PLUS_ICON } from "./icons.js";
+import { COMPASS, HIDE_ICON, MINUS_ICON, PLUS_ICON, SHOW_ICON } from "./icons.js";
 import { afterPaint, Busy } from "./busy.js";
 import { barLayout, sunOnOneLine, wordRoom } from "./bar-layout.js";
 import type { BarLayout, WordRoom } from "./bar-layout.js";
@@ -49,7 +49,8 @@ import type { Look, SunView } from "./view-state.js";
 // of all its houses), and while walking the houses and storeys to go to, and the ground outside the way in. A hidden
 // select keeps the choice of storey for the hosts. Outside shows the whole house: choosing a storey there goes to 3D.
 // Full screen (fullscreen.ts) is the page's viewer enlarged: the whole stage, with the bar along the foot of the screen,
-// or at the right on a phone held sideways (bar-layout.ts), in the same order. The Sun strip opens between the plan and
+// or at the right on a phone held sideways (bar-layout.ts), in the same order; on a touch screen a button in the corner
+// puts it all away (showBare). The Sun strip opens between the plan and
 // the bar there, and under the bar in the page, so that the bar never moves. Leaving puts the controls back.
 // "Sun", or "Sun & weather" over a styled model, opens the strip: in 2D the sunlit floor is drawn over the plan, in 3D the sun lights the model and casts its
 // shadows, and a compass stands bottom right, over the drawing or the model, whose camera it turns with. Pulling an arrow
@@ -202,6 +203,9 @@ export class PlanStage {
   private readonly compass: HTMLDivElement;
   private readonly needle: SVGGElement;
   private readonly toggle: FullscreenToggle;
+  /** Puts everything over and beside the plan away in full screen, and brings it back (showBare). */
+  private readonly bareButton: HTMLButtonElement;
+  private bare = false;
   /** Where the controls stand under the plan while full screen has them (placeControls). */
   private home?: Comment;
   /** How tall the plan stood on the page when full screen began: the model takes that height after it (modelHeight). */
@@ -293,7 +297,11 @@ export class PlanStage {
     for (const [name, value] of [["role", "slider"], ["aria-valuemin", "0"], ["aria-valuemax", "359"]]) this.compass.setAttribute(name!, value!);
     this.compass.innerHTML = COMPASS;
     this.needle = this.compass.querySelector<SVGGElement>(".plandl-north-needle")!;
-    over.append(this.hint, this.zoomGroup, this.compass, this.busy.element);
+    this.bareButton = document.createElement("button");
+    this.bareButton.type = "button";
+    this.bareButton.className = "plandl-bare-toggle";
+    this.bareButton.addEventListener("click", () => this.showBare(!this.bare));
+    over.append(this.hint, this.zoomGroup, this.compass, this.bareButton, this.busy.element);
     this.labelOver();
     canvas.classList.add("plandl-stage");
     canvas.replaceChildren(this.drawing, this.box, over);
@@ -963,6 +971,7 @@ export class PlanStage {
 
   /** The stage entered or left full screen: the controls come in or go back, and the plan fits its new size. */
   private fullscreenChanged(full: boolean): void {
+    if (this.bare) this.showBare(false);
     this.zoom.reset();
     if (this.viewer) this.viewer.wheelZooms = full;
     this.placeControls();
@@ -970,6 +979,28 @@ export class PlanStage {
     if (this.viewer?.isWalking) this.focusModel();
     // Back on the page in 3D: the model takes the drawing's height there again.
     if (!full && this.mode === "3d") this.box.style.height = `${this.modelHeight()}px`;
+  }
+
+  /**
+   * Only the plan, in full screen on a touch screen, with nothing on it but the faint button that brings the rest back;
+   * or everything again. The controls stay as they are meanwhile, out of sight (style/controls.css), and the plan can be
+   * moved, zoomed and walked through.
+   */
+  private showBare(bare: boolean): void {
+    this.bare = bare;
+    if (bare) {
+      this.parts.controls.more.open = false;
+      this.closeStoreyMenu();
+    }
+    this.parts.canvas.classList.toggle("plandl-stage-bare", bare);
+    this.labelBare();
+    if (!bare) this.arrange();
+  }
+
+  private labelBare(): void {
+    this.bareButton.innerHTML = this.bare ? SHOW_ICON : HIDE_ICON;
+    this.bareButton.title = this.speech.t(this.bare ? "controlsShow" : "controlsHide");
+    this.bareButton.setAttribute("aria-label", this.bareButton.title);
   }
 
   /**
@@ -1029,6 +1060,7 @@ export class PlanStage {
     }
     this.fitButton.textContent = speech.t("fit");
     this.fitButton.title = speech.t("fitTitle");
+    this.labelBare();
     this.compass.title = speech.t("northCompassTitle");
     this.compass.setAttribute("aria-label", speech.t("northLabel"));
     this.compass.querySelector("text")!.textContent = speech.compassPoint(0);

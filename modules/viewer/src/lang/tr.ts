@@ -87,6 +87,8 @@ export default addWords<ViewerWords>("tr", {
   fullScreenTitle: "Planı tam ekranda göster",
   fullScreenExit: "Tam ekrandan çık",
   fullScreenExitTitle: "Tam ekrandan çık (Esc)",
+  controlsHide: "Denetimleri gizle",
+  controlsShow: "Denetimleri göster",
   zoom: "Yakınlaştırma",
   zoomIn: "Yakınlaştır",
   zoomOut: "Uzaklaştır",

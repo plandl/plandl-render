@@ -20,6 +20,9 @@ export const MIRROR_ICON = icon('<path d="M8 1.8v12.4" stroke-dasharray="2 1.4"/
 export const EDIT_ICON = icon('<path d="M6.5 3H3v10h10V9.5M9.5 2.5h4v4M13.3 2.7 7.5 8.5"/>');
 export const ENTER_FULL_ICON = icon('<path stroke-width="1.6" d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/>');
 export const EXIT_FULL_ICON = icon('<path stroke-width="1.6" d="M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4"/>');
+/** An eye struck through, to put the controls away, and an eye, to bring them back. */
+export const HIDE_ICON = icon('<path d="M1.5 8S4 3.8 8 3.8 14.5 8 14.5 8 12 12.2 8 12.2 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="1.9"/><path d="M2.6 13.4 13.4 2.6" stroke-width="1.6"/>');
+export const SHOW_ICON = icon('<path d="M1.5 8S4 3.8 8 3.8 14.5 8 14.5 8 12 12.2 8 12.2 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="1.9"/>');
 export const MINUS_ICON = icon('<path d="M3 8h10"/>');
 export const PLUS_ICON = icon('<path d="M3 8h10M8 3v10"/>');
 /** Back to the day, the time and the weather the Sun strip opens at. */

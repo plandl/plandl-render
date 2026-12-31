@@ -102,10 +102,10 @@ const open = (selector, value) => `document.querySelector("${selector}").open = 
 describe("in Chrome", { timeout: 120_000, skip: chromePath ? false : "no Chrome here: set CHROME_PATH", concurrency: 3 }, () => {
   const browsers = [];
   /** A page in a browser of its own: Chrome lays out only the front page of each. */
-  async function openPage(width, height) {
+  async function openPage(width, height, options) {
     const browser = await openBrowser();
     browsers.push(browser);
-    const page = await browser.page(width, height);
+    const page = await browser.page(width, height, options);
     await page.open(address, "window.Viewer");
     return Object.assign(page, { errors: browser.errors });
   }
@@ -296,6 +296,41 @@ describe("in Chrome", { timeout: 120_000, skip: chromePath ? false : "no Chrome 
         return [viewer.state().mode, document.querySelectorAll(".plandl-paper").length];
       }, `.plandl-mode-${mode}`);
       assert.deepEqual(papers, [mode, 0]);
+    }
+    assert.deepEqual(page.errors, []);
+  });
+
+  test("in full screen on a touch screen a button leaves only the plan, and brings the controls back", async () => {
+    const page = await openPage(390, 844, { touch: true });
+    await page.run(mount, plan("two-storey"), { state: { mode: "2d", sun: { latitude: 51.5, longitude: 0, dayOfYear: 172, minutes: 720, north: 0 } } });
+    // What shows over and beside the plan, and how much of the screen the plan has.
+    const shown = () => page.run(() => {
+      const shows = (selector) => [...document.querySelectorAll(selector)].some((element) => element.getClientRects().length > 0 && getComputedStyle(element).visibility !== "hidden");
+      const { width, height } = document.querySelector(".plandl-drawing").getBoundingClientRect();
+      const button = document.querySelector(".plandl-bare-toggle").getBoundingClientRect();
+      return { bar: shows(".plandl-view-bar"), sun: shows(".plandl-sun-panel"), zoom: shows(".plandl-zoom"), compass: shows(".plandl-north"), button: shows(".plandl-bare-toggle"), at: [button.x, button.y], all: width === innerWidth && height === innerHeight };
+    });
+    const full = (on) => page.until(`document.querySelector(".plandl-stage").classList.contains("plandl-stage-full") === ${on}`);
+    const press = (selector) => page.run(`document.querySelector("${selector}").click()`).then(() => page.run(frame));
+    assert.equal((await shown()).button, false, "not in the page");
+    for (const [width, height, layout] of [[390, 844, "rows"], [844, 390, "rail"]]) {
+      await page.size(width, height);
+      await press(".plandl-fullscreen");
+      await full(true);
+      await page.until(`document.querySelector(".plandl-stage").dataset.layout === "${layout}"`);
+      const before = await shown();
+      assert.deepEqual({ ...before, at: 0 }, { bar: true, sun: true, zoom: true, compass: true, button: true, at: 0, all: false }, layout);
+      await press(".plandl-bare-toggle");
+      assert.deepEqual(await shown(), { bar: false, sun: false, zoom: false, compass: false, button: true, at: before.at, all: true }, `${layout}, only the plan`);
+      assert.equal(await page.run("document.querySelector('.plandl-bare-toggle').title"), "Show the controls");
+      await press(".plandl-bare-toggle");
+      assert.deepEqual(await shown(), before, `${layout}, the controls again`);
+      // Leaving full screen brings them back too.
+      await press(".plandl-bare-toggle");
+      await press(".plandl-fullscreen");
+      await full(false);
+      assert.equal((await shown()).bar, true);
+      assert.equal((await shown()).button, false);
     }
     assert.deepEqual(page.errors, []);
   });

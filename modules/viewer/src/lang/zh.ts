@@ -87,6 +87,8 @@ export default addWords<ViewerWords>("zh", {
   fullScreenTitle: "全屏显示平面图",
   fullScreenExit: "退出全屏",
   fullScreenExitTitle: "退出全屏（Esc）",
+  controlsHide: "隐藏控件",
+  controlsShow: "显示控件",
   zoom: "缩放",
   zoomIn: "放大",
   zoomOut: "缩小",
