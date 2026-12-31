@@ -4,15 +4,19 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { openingHeights, windowGlass } from "@plandl/core/geometry";
-import { Box2, Matrix4, MeshBasicMaterial, Vector3 } from "three";
+import { Box2, Box3, Matrix4, MeshBasicMaterial, Vector3 } from "three";
 import { buildScene } from "@plandl/3d";
 import { STYLES } from "../dist/styles.js";
+import { bathroomModel } from "../dist/styled/bathroom.js";
+import { diningModel } from "../dist/styled/dining.js";
 import { elevations, exteriorWindows, reveals } from "../dist/styled/details.js";
+import { furnitureParts } from "../dist/styled/furniture.js";
 import { interior, wallRuns } from "../dist/styled/interior.js";
 import { lightingUniforms } from "../dist/styled/lighting.js";
 import { ornaments } from "../dist/styled/ornaments.js";
 import { siteFeatures } from "../dist/styled/site-features.js";
 import { sitePlan } from "../dist/styled/site-plan.js";
+import { uncovered } from "../dist/styled/wall-backs.js";
 import { resolveAny } from "../../../test/plans.mjs";
 
 const NAMES = STYLES.filter((style) => style !== "off");
@@ -33,6 +37,62 @@ function* examples() {
     yield [file, styled(text)];
   }
 }
+
+/** Every piece of the trim in the rooms, mm, with its storey. */
+function trimBoxes(plan, model, style) {
+  const trim = interior(plan, model, style, lightingUniforms());
+  const placed = new Matrix4();
+  const boxes = trim.children
+    .filter((mesh) => mesh.isInstancedMesh)
+    .flatMap((mesh) => {
+      mesh.geometry.computeBoundingBox();
+      return Array.from({ length: mesh.count }, (_, i) => {
+        mesh.getMatrixAt(i, placed);
+        const box = mesh.geometry.boundingBox.clone().applyMatrix4(placed);
+        box.min.multiplyScalar(1000);
+        box.max.multiplyScalar(1000);
+        return Object.assign(box, { storey: mesh.userData.storey });
+      });
+    });
+  trim.dispose();
+  return boxes;
+}
+
+/** The box round a part or a solid, mm. */
+const around = ({ footprint, bottom, top }) => new Box3().setFromPoints(footprint.flatMap(({ x, y }) => [new Vector3(x, y, bottom), new Vector3(x, y, top)]));
+
+/** Whether two boxes share more than a face, or a rounding error of one. */
+function overlaps(a, b) {
+  const { min, max } = a.clone().intersect(b);
+  return max.x - min.x > 0.05 && max.y - min.y > 0.05 && max.z - min.z > 0.05;
+}
+
+/** A hall and a living room, panelled in the styles that panel, with mirrors on their walls: one 30 mm from a door. */
+const mirrored = {
+  version: "1.0",
+  "plan:House": {
+    grid: { lines_x: [4000, 9000], lines_y: [4000] },
+    "room:Hall": {
+      type: "circulation",
+      x: [0, 1],
+      y: [0, 1],
+      mirror: { wall: "right", offset: 970, width: 500, tall: true },
+      "mirror:2": { wall: "left", offset: 700, width: 500, tall: true },
+      shoe_bench: { wall: "left", offset: 1350, width: 1000 },
+      hooks: { wall: "left", offset: 1350, width: 1000 }
+    },
+    "room:Living": {
+      type: "living",
+      x: [1, 2],
+      y: [0, 1],
+      window: { wall: "right", offset: 1200, width: 1500 },
+      "mirror:1": { wall: "bottom", offset: 600, width: 500, tall: true },
+      "mirror:2": { wall: "top", offset: 3000, width: 600 }
+    },
+    "door:outside-Hall": { between: ["outside", "Hall"], side: "bottom", width: 1000 },
+    "door:Hall-Living": { between: ["Hall", "Living"], width: 900, at: "center" }
+  }
+};
 
 test("a window's casing stands on the wall's outer face, with a sill unless it reaches the floor", () => {
   let checked = 0;
@@ -180,4 +240,130 @@ test("each style has details of its own outside, over the front door too", () =>
   assert.equal(new Set(counts).size, 3);
   assert.ok(counts.every((n) => n > 0));
   NAMES.forEach((style, i) => assert.ok(count(ornaments(windows, style, elevation)) > counts[i], style));
+});
+
+test("no trim runs over a mirror, in any style", () => {
+  let checked = 0;
+  for (const [file, { plan, model }] of [...examples(), ["mirrors", styled(JSON.stringify(mirrored))]]) {
+    const mirrors = model.solids.filter((solid) => solid.kind === "furniture" && solid.material === "mirror");
+    if (!mirrors.length) continue;
+    checked += mirrors.length;
+    for (const style of NAMES) {
+      const boxes = trimBoxes(plan, model, style);
+      for (const mirror of mirrors) {
+        const area = around(mirror);
+        const over = boxes.filter((box) => box.storey === mirror.storey && overlaps(box, area));
+        assert.deepEqual(over, [], `${file} ${mirror.id}, ${style}`);
+      }
+    }
+  }
+  assert.ok(checked > 8, `${checked} mirrors`);
+});
+
+test("the rail ends at a mirror's frame on both sides, and the panels and the skirting go on under it", () => {
+  const { plan, model } = styled(JSON.stringify(mirrored));
+  // The full-length mirrors on the hall's left wall and on the living room's bottom one, and the axis along each wall.
+  const tall = model.solids.filter((solid) => solid.material === "mirror" && solid.bottom === 300).map((mirror) => around(mirror));
+  const hall = tall.find(({ min }) => min.x < 100),
+    living = tall.find(({ min }) => min.y < 100);
+  for (const [style, mirror, along, across] of [
+    ["country", hall, "y", "x"],
+    ["country", living, "x", "y"],
+    ["art-deco", living, "x", "y"]
+  ]) {
+    const beside = trimBoxes(plan, model, style).filter((box) => Math.abs(box.min[across] - mirror.min[across]) < 0.1 && box.max[across] - box.min[across] < 60);
+    const rail = beside.filter(({ min, max }) => Math.abs(min.z - 830) < 0.1 && Math.abs(max.z - 846) < 0.1);
+    for (const [end, side] of [["max", "min"], ["min", "max"]])
+      assert.ok(rail.some((box) => Math.abs(box[end][along] - mirror[side][along]) < 0.05), `${style}: the rail meets the frame's ${side}`);
+    const middle = (mirror.min[along] + mirror.max[along]) / 2;
+    const under = beside.filter(({ min, max }) => min[along] < middle && max[along] > middle && min.z < 300);
+    assert.ok(under.some(({ max }) => Math.abs(max.z - 300) < 0.05), `${style}: panelled up to the mirror`);
+    assert.ok(under.some(({ min }) => min.z < 2), `${style}: skirting under it`);
+  }
+});
+
+test("no trim comes through what is flat on a wall: the back of a shoe bench or a wardrobe, a shower's tiles", () => {
+  const seen = new Set();
+  for (const name of ["hall-furniture", "three-bedroom-house", "bedroom-furniture", "shower-shapes", "wardrobe-under-stairs"]) {
+    const { plan: raw } = resolveAny(readFileSync(`test/plans/${name}.plandl.json`, "utf8"));
+    const scene = buildScene(raw);
+    const plan = sitePlan(raw, scene);
+    const model = siteFeatures(diningModel(bathroomModel(scene, plan), plan), plan);
+    for (const style of NAMES) {
+      const boxes = trimBoxes(plan, model, style);
+      for (const solid of model.solids) {
+        if (!["SHOE_BENCH", "WARDROBE", "SHOWER"].includes(solid.fitting) || solid.id.includes(":door:")) continue;
+        for (const part of furnitureParts(solid, style)) {
+          // Only boxes as thin as a board, along the wall.
+          if (part.form || part.footprint.length !== 4 || !["wood", "lacquer", "shower-tile"].includes(part.material)) continue;
+          const area = around(part);
+          const [w, d, h] = area.getSize(new Vector3()).toArray();
+          if (Math.min(w, d) > 12.5 || Math.max(w, d) < 300 || h < 300) continue;
+          const through = boxes.filter((box) => box.storey === solid.storey && overlaps(box, area));
+          assert.deepEqual(through, [], `${name} ${solid.id}, ${style}`);
+          seen.add(solid.fitting);
+        }
+      }
+    }
+  }
+  assert.deepEqual([...seen].sort(), ["SHOE_BENCH", "SHOWER", "WARDROBE"]);
+});
+
+test("a window's sill stays behind the headboard in front of it", () => {
+  const { plan, model } = styled(
+    JSON.stringify({
+      version: "1.0",
+      "plan:House": {
+        grid: { lines_x: [5000], lines_y: [4000] },
+        "room:Bedroom": { type: "bedroom", x: [0, 1], y: [0, 1], window: { wall: "top", offset: 1200, width: 2400 }, bed: { wall: "top", offset: 1600, width: 1600 } },
+        "door:outside-Bedroom": { between: ["outside", "Bedroom"], side: "bottom", width: 900 }
+      }
+    })
+  );
+  const bed = around(model.solids.find((solid) => solid.fitting === "BED"));
+  const middle = (bed.min.x + bed.max.x) / 2;
+  for (const style of NAMES) {
+    const sill = trimBoxes(plan, model, style).filter(({ min, max }) => Math.abs(max.z - min.z - 65) < 0.05);
+    const reach = (at) => Math.round(Math.max(...sill.filter(({ min, max }) => min.x < at && max.x > at).map(({ min }) => bed.max.y - min.y)));
+    assert.equal(reach(bed.min.x - 20), 68, style);
+    assert.equal(reach(middle), style === "modern" ? 68 : 35, `${style}: Modern's headboard ends below the sill`);
+  }
+});
+
+test("the pictures hang clear of the trim", () => {
+  let checked = 0;
+  for (const [file, { plan, model: plain }] of examples()) {
+    const model = diningModel(plain, plan);
+    if (!model.artwork?.length) continue;
+    const pictures = model.artwork.map(({ x, y, z, w, angle, storey, bed }) => {
+      const [half, high] = [(w + 0.06) * 500, ((bed ? w / 2 : w * 1.375) + 0.06) * 500];
+      const across = Math.abs(Math.sin(angle)) > 0.5;
+      const reach = new Vector3(across ? 50 : half, across ? half : 50, high);
+      const middle = new Vector3(x, y, z).multiplyScalar(1000);
+      return Object.assign(new Box3(middle.clone().sub(reach), middle.clone().add(reach)), { storey });
+    });
+    for (const style of NAMES) {
+      const boxes = trimBoxes(plan, model, style);
+      for (const picture of pictures) {
+        assert.ok(!boxes.some((box) => box.storey === picture.storey && overlaps(box, picture)), `${file}, ${style}`);
+        checked += 1;
+      }
+    }
+  }
+  assert.ok(checked > 10);
+});
+
+test("what is left of a strip beside, below and above what covers it", () => {
+  const strip = { a: 0, b: 100, low: 0, high: 50 };
+  assert.deepEqual(uncovered(strip, []), [strip]);
+  assert.deepEqual(uncovered(strip, [{ a: 100, b: 200, low: 0, high: 50 }]), [strip], "one that only touches it");
+  assert.deepEqual(uncovered(strip, [{ a: 40, b: 60, low: -10, high: 90 }]), [
+    { a: 0, b: 40, low: 0, high: 50 },
+    { a: 60, b: 100, low: 0, high: 50 }
+  ]);
+  assert.deepEqual(uncovered(strip, [{ a: 40, b: 200, low: 20, high: 90 }]), [
+    { a: 0, b: 40, low: 0, high: 50 },
+    { a: 40, b: 100, low: 0, high: 20 }
+  ]);
+  assert.deepEqual(uncovered(strip, [{ a: -1, b: 101, low: -1, high: 51 }]), []);
 });
