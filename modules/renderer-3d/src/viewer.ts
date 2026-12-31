@@ -37,6 +37,7 @@ import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { hash, planarUvs, prism, shaped } from "./mesh.js";
 import type { MeshSink } from "./mesh.js";
+import { NEAR, nearFrom } from "./near.js";
 import { drawSolid, PLANT_ROLES, SEE_THROUGH } from "./plain.js";
 import type { Bucket } from "./plain.js";
 import type { Point } from "@plandl/core";
@@ -462,7 +463,7 @@ export class PlanViewer3D {
   private readonly renderer: WebGLRenderer;
   /** What is drawn: the plain look's scene, or the styled one's. */
   private scene = new Scene();
-  private readonly camera = new PerspectiveCamera(40, 4 / 3, 0.05, 500);
+  private readonly camera = new PerspectiveCamera(40, 4 / 3, NEAR, 500);
   private readonly controls: OrbitControls;
   private readonly hemisphere = new HemisphereLight("#eef4fb", "#a39a88", 0.9);
   private readonly ambient = new AmbientLight("#ffffff", 0.05);
@@ -2176,6 +2177,11 @@ export class PlanViewer3D {
 
   /** Draws a frame, with the roof as far on or off as it is at `now` (ms). */
   private paint(now: number): void {
+    const near = this.model ? nearFrom(this.camera.position, this.model.bounds) : NEAR;
+    if (near !== this.camera.near) {
+      this.camera.near = near;
+      this.camera.updateProjectionMatrix();
+    }
     this.aimMirrors();
     const draw = (): void => {
       if (this.look) this.look.draw();
