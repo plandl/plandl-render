@@ -94,6 +94,7 @@ test("the walls' and the furniture's shadows are read in the materials' own shad
   assert.equal(shader.uniforms.wallShadow, uniforms.wallShadow);
   assert.match(shader.fragmentShader, /texture2D\(wallShadow,/);
   assert.match(shader.fragmentShader, /texture2D\(floorShadow,/);
+  assert.match(shader.fragmentShader, /float ceilingEdge=.*outsideRoom/, "a ceiling's shade stays in its own room");
   assert.match(shader.fragmentShader, /const float spill=1\.80;/);
   assert.match(shader.fragmentShader, /reflectedLight\.indirectDiffuse\*=1\.-cornerShade/);
   material.dispose();

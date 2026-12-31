@@ -238,7 +238,8 @@ export function lightMaterials(materials: Iterable<[string, ThreeMaterial]>, u: 
         vec2 mask=texture2D(wallShadow,(cell+clamp(atRoom,.005,.995))/vec2(8.,4.)).rg;
         float fade=1.-smoothstep(.06,spill,outsideRoom);
         float floorEdge=1.-smoothstep(.02,.28,roomPoint.z-p.w);
-        float ceilingEdge=1.-smoothstep(.02,.18,c.w-roomPoint.z);
+        // Only in the room itself: past its walls the ceiling may be higher, and the shade would end there in a line.
+        float ceilingEdge=(1.-smoothstep(.02,.18,c.w-roomPoint.z))*(1.-smoothstep(0.,.04,outsideRoom));
         cornerShade=max(cornerShade,mask.y*fade*(.16+.44*floorEdge+.30*ceilingEdge));
         if(mask.x<.001 || dot(c.rgb,c.rgb)<.00001)continue;
         vec3 d=p.xyz-roomPoint;
