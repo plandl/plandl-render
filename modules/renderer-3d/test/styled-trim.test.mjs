@@ -11,6 +11,7 @@ import { bathroomModel } from "../dist/styled/bathroom.js";
 import { diningModel } from "../dist/styled/dining.js";
 import { elevations, exteriorWindows, reveals } from "../dist/styled/details.js";
 import { furnitureParts } from "../dist/styled/furniture.js";
+import { inhabited } from "../dist/styled/inhabited/index.js";
 import { interior, wallRuns } from "../dist/styled/interior.js";
 import { lightingUniforms } from "../dist/styled/lighting.js";
 import { ornaments } from "../dist/styled/ornaments.js";
@@ -144,7 +145,8 @@ test("the trim inside leaves each window's glass clear, at the height the plan g
           assert.ok(hole.head > hole.sill + 300, `${file} ${room.name}`);
           continue;
         }
-        assert.deepEqual(hole, { a, b, ...windowGlass(o, openingHeights(room.roomHeight ?? level.height, level.basement)) }, `${file} ${room.name}`);
+        const curtained = o.curtains ? { curtained: true } : {};
+        assert.deepEqual(hole, { a, b, ...windowGlass(o, openingHeights(room.roomHeight ?? level.height, level.basement)), ...curtained }, `${file} ${room.name}`);
         assert.equal(holes.filter((h) => h.a < b && h.b > a).length, 1, `${file} ${room.name}: one casing an opening`);
       }
     }
@@ -328,6 +330,32 @@ test("a window's sill stays behind the headboard in front of it", () => {
     assert.equal(reach(bed.min.x - 20), 68, style);
     assert.equal(reach(middle), style === "modern" ? 68 : 35, `${style}: Modern's headboard ends below the sill`);
   }
+});
+
+test("curtains hang in front of the trim, open and drawn", () => {
+  let checked = 0;
+  for (const [file, { plan, model }] of examples()) {
+    const stacks = new Map(model.solids.filter((solid) => solid.kind === "curtain").map((solid) => [solid.id.replace(/:\w+$/, ":rod"), 0]));
+    if (!stacks.size) continue;
+    const trim = NAMES.map((style) => trimBoxes(plan, model, style));
+    for (const amount of [0, 1]) {
+      const state = new Map([...stacks.keys()].map((id) => [`Curtain ${id}`, { target: amount, amount }]));
+      const life = inhabited(plan, model, undefined, [], state);
+      for (const cloth of life.group.children) {
+        if (cloth.name !== "Curtain" || !cloth.isMesh) continue;
+        cloth.updateMatrixWorld();
+        const { position } = cloth.geometry.attributes;
+        const corners = Array.from({ length: position.count }, (_, i) => new Vector3().fromBufferAttribute(position, i).applyMatrix4(cloth.matrixWorld).multiplyScalar(1000));
+        for (const [i, style] of NAMES.entries()) {
+          const near = trim[i].filter((box) => box.storey === cloth.userData.storey && box.intersectsBox(new Box3().setFromPoints(corners)));
+          assert.ok(!near.some((box) => corners.some((corner) => box.containsPoint(corner))), `${file}, ${style}, ${amount ? "drawn" : "open"}`);
+        }
+        checked += 1;
+      }
+      life.dispose();
+    }
+  }
+  assert.ok(checked > 20, `${checked} curtains`);
 });
 
 test("the pictures hang clear of the trim", () => {
