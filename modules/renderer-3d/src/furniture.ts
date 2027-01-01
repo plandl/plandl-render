@@ -592,6 +592,10 @@ const WARDROBE_ONE_LEAF = 700;
 const WARDROBE_BOARD = 18;
 const WARDROBE_LEAF = 20;
 const WARDROBE_PLINTH = 70;
+/** What a leaf keeps clear of the plinth and of the wardrobe's top, and how high it is where no stair cuts it down, mm. */
+const WARDROBE_LEAF_FOOT = 2;
+const WARDROBE_LEAF_HEAD = 4;
+export const WARDROBE_LEAF_HEIGHT = FURNITURE_HEIGHTS.WARDROBE - WARDROBE_LEAF_HEAD - WARDROBE_PLINTH - WARDROBE_LEAF_FOOT;
 /** A section lower than this has shelves behind a pair of leaves too: a shirt on a rail would touch its floor. */
 const WARDROBE_RAIL_LEAST = 1350;
 /** A garment on a hanger, seen from its front: straight sides, sloping shoulders and a collar. */
@@ -695,7 +699,7 @@ function wardrobe(frame: LocalFrame, H: number, over?: (point: Point) => number)
   });
   // The leaves: each turns about the upright at its hinge edge, on its front face, out into the room; a bar handle near
   // its other edge.
-  const top = H - 4;
+  const top = H - WARDROBE_LEAF_HEAD;
   const doors = leaves.map((leaf) => wardrobeLeaf(frame, leaf, z0, top, heightAt));
   return { body: parts, doors };
 }
@@ -715,7 +719,7 @@ function wardrobeLeaf(frame: LocalFrame, leaf: { a0: number; a1: number; hinge: 
   const handle = freeA - toFree * 50;
   // Under a slope the handle stays below the leaf's low corner.
   const middle = Math.min(1100, (z0 + top) / 2, heightAt(freeA, [D]) - 230);
-  const panel = frame.box("lacquer", a0, front, a1, D - 2, z0 + 2, top);
+  const panel = frame.box("lacquer", a0, front, a1, D - 2, z0 + WARDROBE_LEAF_FOOT, top);
   const bar = frame.box("metal", handle - 8, D - 2, handle + 8, D + 23, middle - 150, middle + 150);
   const pivot = frame.at(hingeA, D - 2), free = frame.at(freeA, D - 2), out = frame.at(hingeA, D + 100);
   const turn = (free.x - pivot.x) * (out.y - pivot.y) - (free.y - pivot.y) * (out.x - pivot.x);
@@ -773,7 +777,7 @@ function angledWardrobeEnd(frame: LocalFrame, unit: CutEndUnit, H: number, seed:
   // The leaf keeps clear of the one beside it, whose back it would run into at the turn.
   const wide = unit.front.width;
   const leaf = atEnd ? { a0: 8, a1: wide, hinge: "a0" as const } : { a0: 0, a1: wide - 8, hinge: "a1" as const };
-  return { body, doors: [wardrobeLeaf(turned, leaf, z0, H - 4, (a, depths) => heightAt(turned, depths.map((d) => [a, d] as const)))] };
+  return { body, doors: [wardrobeLeaf(turned, leaf, z0, H - WARDROBE_LEAF_HEAD, (a, depths) => heightAt(turned, depths.map((d) => [a, d] as const)))] };
 }
 
 function roundedWardrobeEnd(frame: LocalFrame, unit: CutEndUnit, H: number): { body: Part[]; doors: FurnitureDoor[] } {
