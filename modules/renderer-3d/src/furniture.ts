@@ -6,11 +6,12 @@ import { type FurnitureDoor, carParts } from "./car.js";
 import { cornerBasinLayout } from "./corner-basin.js";
 import { cornerUnitLayout } from "./corner-unit.js";
 import { cutEndsLayout, halfOf, type CutEndUnit } from "./cut-ends.js";
+import { WARDROBE_BOARD } from "./overhead.js";
 import { deskThings, OFFICE_CHAIR_BACK, OFFICE_CHAIR_KNEES, officeChair } from "./desk.js";
 import { hash } from "./mesh.js";
 import type { Form, LoftSection, Material, Part } from "./scene.js";
 import { PLANT_KINDS, plantSeed } from "./season.js";
-import { curvedDoors, hingedFront, namedHinge, slidingSide, trayGlass, type TrayEdge } from "./shower-door.js";
+import { curvedDoors, hingedFront, namedHinge, SHOWER_HANDLE, slidingSide, trayGlass, type TrayEdge } from "./shower-door.js";
 
 /** A cross-section in a piece's frame: `a` along its wall, `z` up from its floor. */
 export type LocalRing = Array<{ a: number; z: number }>;
@@ -555,26 +556,35 @@ function vanityDesk(frame: LocalFrame, H: number): Part[] {
 }
 
 /** Where the glass of a vanity desk's oval mirror is, `floor` up, as mirrorGlass says it: the box round it, inside its frame. */
-export function vanityGlass(item: ResolvedFurniture): { a0: number; a1: number; d: number; z0: number; z1: number } {
+export function vanityGlass(item: ResolvedFurniture, room?: Headroom): { a0: number; a1: number; d: number; z0: number; z1: number } {
   const { a0, a1, d } = vanityMirror(item.width);
-  const { bottom, top } = VANITY_DESK.mirror;
+  const { bottom } = VANITY_DESK.mirror;
+  const top = vanityTop(item, room);
   const edge = Math.min(MIRROR_FRAME, (a1 - a0) / 6);
   return { a0: a0 + edge, a1: a1 - edge, d: d - MIRROR_RECESS, z0: bottom + edge, z1: top - edge };
 }
 
+/** How high a vanity desk's mirror is: lower under a stair or a slope. */
+const vanityTop = (item: ResolvedFurniture, room?: Headroom): number => Math.min(VANITY_DESK.mirror.top, room?.clear(partOf(LocalFrame.of(item, 0), 0, 0, item.width, vanityMirror(item.width).d).box("metal", 0, 0, item.width, vanityMirror(item.width).d, 0, 1).footprint) ?? Infinity);
+
 /** How many straight pieces an oval mirror's edge is drawn in, an even number: the viewer's reflection has as many. */
 export const OVAL_MIRROR_SEGMENTS = 64;
 
-/** A vanity desk's mirror, facing who sits there: an oval pane in a thin metal frame, on a post from the desk's top. */
-export function vanityMirrorParts(item: ResolvedFurniture, floor: number): Part[] {
+/**
+ * A vanity desk's mirror, facing who sits there: an oval pane in a thin metal frame, on a post from the desk's top. None
+ * where what is over it leaves it less than LEAST_MIRROR.
+ */
+export function vanityMirrorParts(item: ResolvedFurniture, floor: number, room?: Headroom): Part[] {
   const frame = LocalFrame.of(item, floor);
   const H = furnitureHeight(item);
   const { a0, a1, d } = vanityMirror(item.width);
-  const { bottom, top } = VANITY_DESK.mirror;
+  const { bottom } = VANITY_DESK.mirror;
+  const top = vanityTop(item, room);
+  if (top - bottom < LEAST_MIRROR) return [];
   const centre = (a0 + a1) / 2;
   const foot = Math.min(110, (a1 - a0) * 0.3);
   return [
-    ...ovalGlass(frame, vanityGlass(item), a0, a1, d, bottom, top),
+    ...ovalGlass(frame, vanityGlass(item, room), a0, a1, d, bottom, top),
     frame.ellipse("metal", centre, d / 2, 10, 10, H, bottom + 4, ROUND, 16),
     frame.polygon("metal", Array.from({ length: 33 }, (_, k) => {
       const angle = (Math.PI * k) / 32;
@@ -589,7 +599,6 @@ const WARDROBE_LEAF_NARROWEST = 450;
 /** A front this narrow or narrower is one leaf. */
 const WARDROBE_ONE_LEAF = 700;
 /** The carcass's boards, the leaves' thickness, and the plinth under it all, mm. */
-const WARDROBE_BOARD = 18;
 const WARDROBE_LEAF = 20;
 const WARDROBE_PLINTH = 70;
 /** What a leaf keeps clear of the plinth and of the wardrobe's top, and how high it is where no stair cuts it down, mm. */
@@ -835,8 +844,8 @@ function fridge(frame: LocalFrame, H: number): Part[] {
     frame.box("lacquer", 0, 0, W, D - 30, 0, H, rounded(15)),
     frame.box("lacquer", 4, D - 30, W - 4, D - 4, 20, split - 6, rounded(8)),
     frame.box("lacquer", 4, D - 30, W - 4, D - 4, split + 6, H - 4, rounded(8)),
-    frame.box("metal", W - 70, D - 4, W - 52, D + 26, split - 420, split - 90, rounded(6)),
-    frame.box("metal", W - 70, D - 4, W - 52, D + 26, split + 60, split + 320, rounded(6))
+    frame.box("metal", W - 70, D - 4, W - 52, D + 26, Math.max(40, split - 420), split - 90, rounded(6)),
+    frame.box("metal", W - 70, D - 4, W - 52, D + 26, split + 60, Math.min(split + 320, H - 40), rounded(6))
   ];
 }
 
@@ -987,6 +996,8 @@ function wallCabinet(frame: LocalFrame, H: number): Part[] {
 function hood(frame: LocalFrame, H: number, ceiling: number): Part[] {
   const { width: W, depth: D } = frame;
   const z0 = HOOD_BOTTOM;
+  // A hood keeps its height over the hob: where that leaves it no room, there is none.
+  if (H < z0 + 60) return [];
   const rim = Math.min(H, z0 + 60);
   const chimney = Math.min(300, W * 0.5);
   const back = Math.min(250, D * 0.6);
@@ -1081,14 +1092,21 @@ function washer(frame: LocalFrame, H: number, porthole: boolean): Part[] {
   return parts;
 }
 
-function tvStand(frame: LocalFrame, H: number): Part[] {
+/** A television on its stand, as large as the stand lets it be and as what is over it does; none where that is too small. */
+function tvStand(frame: LocalFrame, H: number, room?: Headroom): Part[] {
   const { width: W, depth: D } = frame;
-  const screen = Math.min(W * 0.8, 1450);
-  const tall = screen * 9 / 16;
-  return [
+  const usual = Math.min(W * 0.8, 1450);
+  const high = room ? room.clear(frame.box("dark", 0, 0, W, D * 0.35, 0, 1).footprint) - H - 82 : Infinity;
+  const tall = Math.min(usual * 9 / 16, high);
+  const screen = tall < usual * 9 / 16 ? tall * 16 / 9 : usual;
+  const stand = [
     frame.box("dark", 30, 30, W - 30, D - 30, 0, 60),
     frame.box("wood", 0, 0, W, D, 60, H, rounded(10)),
-    ...fronts(frame, 0, W, D, 70, H - 10, Math.max(2, Math.round(W / 600)), "none"),
+    ...fronts(frame, 0, W, D, 70, H - 10, Math.max(2, Math.round(W / 600)), "none")
+  ];
+  if (tall < LEAST_SCREEN) return stand;
+  return [
+    ...stand,
     frame.box("dark", W / 2 - 120, D * 0.25, W / 2 + 120, D * 0.55, H, H + 15, rounded(5)),
     frame.box("dark", W / 2 - 25, D * 0.18, W / 2 + 25, D * 0.24, H, H + 120),
     frame.box("dark", (W - screen) / 2, D * 0.12, (W + screen) / 2, D * 0.18, H + 80, H + 80 + tall, rounded(8))
@@ -1185,7 +1203,7 @@ export function toilet(frame: LocalFrame, H: number, { radius, facets = false, h
  * round the bowl, a hood over the bowl's end toward the wall, a footrest each side toward the open end and the drain at
  * the bottom of the bowl. The flush cistern hangs high on the wall behind it, its pipe down the wall and into the hood.
  */
-function squatToilet(frame: LocalFrame, H: number): Part[] {
+function squatToilet(frame: LocalFrame, H: number, room?: Headroom): Part[] {
   const { width: W, depth: D } = frame;
   const pan = Math.min(D, D * SQUAT_TOILET.pan / 700);
   const top = D - pan;
@@ -1210,8 +1228,11 @@ function squatToilet(frame: LocalFrame, H: number): Part[] {
     const angle = Math.PI * k / 8;
     return { a: middle - (r + rim) * Math.cos(angle), d: bowl.top + r - (r + rim) * Math.sin(angle) };
   });
-  const cistern = SQUAT_TOILET.cistern;
   const across = Math.min(W * 0.45, 200);
+  // Under a stair or a slope the cistern hangs lower, with room for a style's lid on it.
+  const { bottom: usual, top: highest, depth } = SQUAT_TOILET.cistern;
+  const drop = room ? Math.max(0, highest + 30 - room.clear(frame.box("sanitary", middle - across, 0, middle + across, depth + 5, 0, 1).footprint)) : 0;
+  const cistern = { bottom: Math.max(H + 200, usual - drop), top: highest - drop, depth };
   const foot = { width: W * 0.17, d0: d(0.46), d1: d(0.86) };
   return [
     frame.box("sanitary", 0, top, W, D, 0, plate, rounded(Math.min(90, W * 0.2))),
@@ -1384,7 +1405,7 @@ function bathtub(frame: LocalFrame, H: number): Part[] {
 }
 
 /** A shower: its tray, the glass round it that does not move and its head, and its doors (shower-door.ts). */
-function shower(item: ResolvedFurniture, floor: number, H: number, partitions: readonly ResolvedPartition[]): { body: Part[]; doors: FurnitureDoor[] } {
+function shower(item: ResolvedFurniture, floor: number, H: number, partitions: readonly ResolvedPartition[], room?: Headroom): { body: Part[]; doors: FurnitureDoor[] } {
   const tray = 100;
   const shape = item.enclosure?.shape;
   const geometry = item.enclosure ? showerGeometry(item.width, item.depth, item.enclosure.shape, item.enclosure.at) : undefined;
@@ -1393,6 +1414,9 @@ function shower(item: ResolvedFurniture, floor: number, H: number, partitions: r
   const inside = shape ? { a: W * 0.35, d: D * 0.35 } : { a: W / 2, d: D / 2 };
   const named = namedHinge(item);
   const doors: FurnitureDoor[] = [];
+  // Its glass is cut to what is over it (scene.ts); its handles and its head are hung where they fit.
+  const grasp = Math.min(SHOWER_HANDLE, room ? room.clear(item.footprint) - 200 : Infinity);
+  const headAt = (a: number): number => Math.min(H, room?.clear(frame.box("metal", a - 110, 0, a + 110, 330, 0, 1).footprint) ?? Infinity);
   /** The glass's lines along an edge of the tray: all of it, but where a partition stands along it. */
   const edges = (p: LocalPoint, q: LocalPoint): TrayEdge[] => {
     const [from, to] = [frame.at(p.a, p.d), frame.at(q.a, q.d)];
@@ -1404,7 +1428,7 @@ function shower(item: ResolvedFurniture, floor: number, H: number, partitions: r
   };
   const glass = (p: LocalPoint, q: LocalPoint): Part[] => edges(p, q).map((edge) => trayGlass(edge, floor + tray, floor + H));
   const front = (p: LocalPoint, q: LocalPoint): Part[] => {
-    const hung = hingedFront(edges(p, q), named, floor, tray, H);
+    const hung = hingedFront(edges(p, q), named, floor, tray, H, grasp);
     doors.push(...hung.doors);
     return hung.fixed;
   };
@@ -1416,7 +1440,7 @@ function shower(item: ResolvedFurniture, floor: number, H: number, partitions: r
       ...glass({ a: W, d: D }, { a: W, d: 0 }),
       // A door the plan hangs may hang on glass at either end.
       ...(named ? glass({ a: 0, d: D }, { a: 0, d: 0 }) : []),
-      ...showerHead(frame, W / 2, H)
+      ...showerHead(frame, W / 2, headAt(W / 2))
     ];
     return { body, doors };
   }
@@ -1440,13 +1464,13 @@ function shower(item: ResolvedFurniture, floor: number, H: number, partitions: r
       // Each side from its wall to the open corner.
       const [side, along] = sides as [(typeof sides)[number], (typeof sides)[number]];
       for (const [p, q] of [side, [along[1], along[0]] as const]) {
-        const { fixed, door } = slidingSide(edges(p, q)[0]!, floor, tray, H);
+        const { fixed, door } = slidingSide(edges(p, q)[0]!, floor, tray, H, grasp);
         body.push(...fixed);
         doors.push(door);
       }
     } else if (shape === "QUADRANT" && whole) {
       const [first, last] = [sides[0]!, sides.at(-1)!];
-      const curved = curvedDoors(sides.slice(1, -1).map(([p, q]) => edges(p, q)[0]!), frame.at(W - geometry.radius!, D - geometry.radius!), floor, H);
+      const curved = curvedDoors(sides.slice(1, -1).map(([p, q]) => edges(p, q)[0]!), frame.at(W - geometry.radius!, D - geometry.radius!), floor, H, grasp);
       body.push(...glass(...first), ...curved.fixed.map((edge) => trayGlass(edge, floor + tray, floor + H)), ...glass(...last), ...curved.tracks);
       doors.push(...curved.doors);
     } else {
@@ -1456,13 +1480,13 @@ function shower(item: ResolvedFurniture, floor: number, H: number, partitions: r
       }
     }
   }
-  body.push(...showerHead(frame, W * 0.4, H));
+  body.push(...showerHead(frame, W * 0.4, headAt(W * 0.4)));
   return { body, doors };
 }
 
 function showerHead(frame: LocalFrame, a: number, H: number): Part[] {
   return [
-    frame.box("metal", a - 10, 0, a + 10, 30, 1000, H - 80),
+    frame.box("metal", a - 10, 0, a + 10, 30, Math.min(1000, H - 500), H - 80),
     frame.box("metal", a - 10, 0, a + 10, 220, H - 100, H - 80),
     frame.ellipse("metal", a, 220, 100, 100, H - 120, H - 100, ROUND, 24)
   ];
@@ -1534,26 +1558,31 @@ function saunaBench(frame: LocalFrame, tiers: number): Part[] {
 
 /**
  * A row of coat hooks on the wall: a board up to H, a hook every 150mm or so at HOOKS_LINE, and a coat hanging down to
- * HOOKS_HEM from some of them, at least 450mm apart and clear of the ends. All of it stays within its DEPTH.
+ * HOOKS_HEM from some of them, at least 450mm apart and clear of the ends. All of it stays within its DEPTH. Under a stair
+ * or a slope all of it hangs lower, its coats clear of the bench under it.
  */
-function hooks(frame: LocalFrame, H: number): Part[] {
+function hooks(frame: LocalFrame, H: number, room?: Headroom): Part[] {
   const { width: W, depth: D } = frame;
   const board = Math.min(22, D * 0.25);
-  const parts: Part[] = [frame.box("wood", 0, 0, W, board, HOOKS_LINE - 80, H, rounded(4))];
+  const drop = room ? Math.max(0, H - room.clear(frame.box("wood", 0, 0, W, D, 0, 1).footprint)) : 0;
+  const line = HOOKS_LINE - drop;
+  const lowest = drop > 0 ? Math.max(HOOKS_HEM - drop, 120, room!.below > 0 ? room!.below + 40 : 0) : HOOKS_HEM;
+  const parts: Part[] = [frame.box("wood", 0, 0, W, board, line - 80, H - drop, rounded(4))];
   const count = Math.max(2, Math.round(W / 150));
   const at = Array.from({ length: count }, (_, index) => W * (index + 0.5) / count);
   for (const a of at) {
     // The stem out from the board, and its tip turned up.
-    parts.push(frame.box("metal", a - 8, board, a + 8, D - 12, HOOKS_LINE - 10, HOOKS_LINE + 6, rounded(4)));
-    parts.push(frame.box("metal", a - 8, D - 24, a + 8, D - 6, HOOKS_LINE - 10, HOOKS_LINE + 40, rounded(4)));
+    parts.push(frame.box("metal", a - 8, board, a + 8, D - 12, line - 10, line + 6, rounded(4)));
+    parts.push(frame.box("metal", a - 8, D - 24, a + 8, D - 6, line - 10, line + 40, rounded(4)));
   }
   let last = -Infinity;
   let coats = 0;
   for (const a of at) {
     if (a < 200 || a > W - 200 || a - last < 450) continue;
     last = a;
-    // Every other one a long coat and a shorter jacket, in two colours.
-    parts.push(...coat(frame, a, board + 4, D - 6, coats % 2 === 0 ? "soft" : "linen", HOOKS_HEM + (coats % 2) * 200));
+    // Every other one a long coat and a shorter jacket, in two colours; no coat where there is no height for one.
+    const hem = lowest + (coats % 2) * 200;
+    if (line - hem >= 400) parts.push(...coat(frame, a, board + 4, D - 6, coats % 2 === 0 ? "soft" : "linen", hem, line));
     coats += 1;
   }
   return parts;
@@ -1563,22 +1592,39 @@ function hooks(frame: LocalFrame, H: number): Part[] {
 const MIRROR_FRAME = 18;
 const MIRROR_RECESS = 4;
 
+/** A mirror less high than this, mm, is none, and so is a television; one that has to be lower keeps this much of its height. */
+const LEAST_MIRROR = 150;
+const LEAST_SCREEN = 220;
+const LOWERED_MIRROR = 450;
+
+/** Where a mirror hangs, its frame and all, above the floor: lower, and then less high, under a stair or a slope. */
+function mirrorSpan(item: ResolvedFurniture, ceiling: number, room?: Headroom): { z0: number; z1: number } {
+  const usual = item.tall ? MIRROR_TALL_BOTTOM : MIRROR_BOTTOM;
+  const top = Math.min(item.tall ? MIRROR_TALL_TOP : FURNITURE_HEIGHTS.MIRROR, ceiling - 50);
+  const edge = Math.min(MIRROR_FRAME, item.width / 6);
+  const clear = room?.clear(item.footprint) ?? Infinity;
+  if (clear >= top) return { z0: usual, z1: Math.max(usual + 3 * edge, top) };
+  // Clear of what stands under it, and its tap.
+  const lowest = Math.max(MIRROR_TALL_BOTTOM, room!.below > 0 ? room!.below + 100 : 0);
+  return { z0: Math.min(usual, Math.max(lowest, clear - LOWERED_MIRROR)), z1: clear };
+}
+
 /**
  * Where a MIRROR's glass is, `floor` up: its bottom and top, and its face, `d` from the wall. One over a basin or a chest
  * runs from MIRROR_BOTTOM to H, a full-length (TALL) one from MIRROR_TALL_BOTTOM to MIRROR_TALL_TOP, both under the
  * ceiling. The viewer hangs its reflection there.
  */
-export function mirrorGlass(item: ResolvedFurniture, ceiling = Infinity): { a0: number; a1: number; d: number; z0: number; z1: number } {
-  const z0 = item.tall ? MIRROR_TALL_BOTTOM : MIRROR_BOTTOM;
-  const top = Math.min(item.tall ? MIRROR_TALL_TOP : FURNITURE_HEIGHTS.MIRROR, ceiling - 50);
+export function mirrorGlass(item: ResolvedFurniture, ceiling = Infinity, room?: Headroom): { a0: number; a1: number; d: number; z0: number; z1: number } {
+  const { z0, z1 } = mirrorSpan(item, ceiling, room);
   const edge = Math.min(MIRROR_FRAME, item.width / 6);
-  return { a0: edge, a1: item.width - edge, d: Math.max(2, item.depth - MIRROR_RECESS), z0: z0 + edge, z1: Math.max(z0 + 3 * edge, top) - edge };
+  return { a0: edge, a1: item.width - edge, d: Math.max(2, item.depth - MIRROR_RECESS), z0: z0 + edge, z1: z1 - edge };
 }
 
 /** A mirror: a thin metal frame on the wall round a pane of mirror glass, set back a little in it. */
-function mirror(item: ResolvedFurniture, frame: LocalFrame, ceiling: number): Part[] {
+function mirror(item: ResolvedFurniture, frame: LocalFrame, ceiling: number, room?: Headroom): Part[] {
   const { width: W, depth: D } = frame;
-  const glass = mirrorGlass(item, ceiling);
+  const glass = mirrorGlass(item, ceiling, room);
+  if (room && glass.z1 - glass.z0 + 2 * glass.a0 < LEAST_MIRROR && room.clear(item.footprint) < Infinity) return [];
   return framedGlass(frame, glass, 0, W, D, glass.z0 - glass.a0, glass.z1 + glass.a0);
 }
 
@@ -1618,10 +1664,10 @@ function ovalGlass(frame: LocalFrame, glass: ReturnType<typeof mirrorGlass>, a0:
  * A coat hung by its collar from the hook at `a`, flat against the wall between d0 and d1: a collar round the hook,
  * rounded shoulders, a body oval in plan that flares out to its hem, and a sleeve down each side.
  */
-function coat(frame: LocalFrame, a: number, d0: number, d1: number, material: Material, hem: number): Part[] {
+function coat(frame: LocalFrame, a: number, d0: number, d1: number, material: Material, hem: number, line: number): Part[] {
   const d = (d0 + d1) / 2;
   const half = (d1 - d0) / 2;
-  const top = HOOKS_LINE - 30;
+  const top = line - 30;
   const shoulders = top - 150;
   const cuff = Math.max(hem + 60, shoulders - 430);
   return [
@@ -1718,7 +1764,7 @@ function logsAndFlames(frame: LocalFrame, a: number, d: number, across: number, 
  * TYPE=FREESTANDING a black metal stove on a hearth plate, with a glass door, its flue pipe rising from its top and
  * running back to its wall. Its logs lie in the firebox; the flames are the fire's, shown only once it is lit.
  */
-function fireplace(item: ResolvedFurniture, floor: number, H: number): { parts: Part[]; fire: Fire } {
+function fireplace(item: ResolvedFurniture, floor: number, H: number, room?: Headroom): { parts: Part[]; fire: Fire } {
   const W = item.width;
   const D = item.depth;
   const kind = item.fireplace?.type;
@@ -1728,6 +1774,9 @@ function fireplace(item: ResolvedFurniture, floor: number, H: number): { parts: 
     const wall = 60;
     const bottom = 160;
     const door = { a0: W * 0.18, a1: W * 0.82, z0: bottom + 120, z1: H - 200 };
+    // The flue rises as far as what is over it lets it, or leaves through the stove's back.
+    const pipe = { a0: W / 2 - 75, a1: W / 2 + 75, d1: D * 0.35 + 75 };
+    const rise = Math.min(650, room ? room.clear(frame.box("dark", pipe.a0, -item.padding, pipe.a1, pipe.d1, 0, 1).footprint) - H : Infinity);
     const parts: Part[] = [
       frame.box("stone", -HEARTH_SIDE, back, W + HEARTH_SIDE, D + HEARTH_DEPTH, 0, 20),
       ...legs(frame, "dark", wall, wall, W - wall, D - wall, 40, 20, bottom),
@@ -1741,8 +1790,10 @@ function fireplace(item: ResolvedFurniture, floor: number, H: number): { parts: 
       frame.box("glass", door.a0, D - 20, door.a1, D - 12, door.z0, door.z1),
       frame.box("metal", door.a1 - 50, D, door.a1 - 30, D + 30, (door.z0 + door.z1) / 2 - 60, (door.z0 + door.z1) / 2 + 60),
       // The flue pipe: up from the top, then back into the wall behind.
-      frame.ellipse("dark", W / 2, D * 0.35, 75, 75, H, H + 650, ROUND, 20),
-      frame.box("dark", W / 2 - 75, -item.padding, W / 2 + 75, D * 0.35 + 75, H + 500, H + 650, ROLLER, true)
+      ...(rise >= 160 ? [
+        frame.ellipse("dark", W / 2, D * 0.35, 75, 75, H, H + rise, ROUND, 20),
+        frame.box("dark", pipe.a0, -item.padding, pipe.a1, pipe.d1, H + rise - 150, H + rise, ROLLER, true)
+      ] : [frame.box("dark", pipe.a0, -item.padding, pipe.a1, 5, H - 220, H - 70, ROLLER, true)])
     ];
     const { logs, flames } = logsAndFlames(frame, W / 2, D * 0.62, (door.a1 - door.a0) * 0.8, door.z0 - 100, (door.z1 - door.z0) * 0.6);
     return { parts: [...parts, ...logs], fire: { flames, light: lightAt(frame, W / 2, D + 200, (door.z0 + door.z1) / 2) } };
@@ -2308,9 +2359,29 @@ export interface FurnitureParts {
   fire?: Fire;
 }
 
+/** What is over a piece of furniture where that is lower than the ceiling, heights above its floor, mm. */
+export interface Headroom {
+  /** How high it is at a point. */
+  over: (point: Point) => number;
+  /** How high a thing can be that takes this outline. */
+  clear: (outline: readonly Point[]) => number;
+  /** How high the furniture is that stands under it, where it hangs on the wall: 0 for none. */
+  below: number;
+}
+
+/** Pieces that are made lower, not cut, where they do not fit: a slice off one would be no fridge, stove or plant at all. */
+const LOWERED: ReadonlySet<string> = new Set(["FRIDGE", "HOOD", "PLANT"]);
+
+/** How high a piece stands: as high as its kind does, or as it can be where it is. A potted plant grows no higher than the ceiling lets it. */
+export function heightIn(item: ResolvedFurniture, ceiling: number, room?: Headroom): number {
+  const usual = item.type === "PLANT" ? Math.min(furnitureHeight(item), ceiling - PLANT_HEADROOM) : furnitureHeight(item);
+  return room && (LOWERED.has(item.type) || item.fireplace?.type === "FREESTANDING") ? Math.min(usual, room.clear(item.footprint)) : usual;
+}
+
 /** `ceiling`: how high the storey's ceiling is above `floor`, which a wall unit stops under and a hood's chimney reaches. `over`: how high a stair is over a point there, for a wardrobe built to its slope. `partitions`: those of its storey, where a shower has no glass of its own. */
-export function furnitureParts(item: ResolvedFurniture, floor: number, ceiling = Infinity, over?: (point: Point) => number, partitions: readonly ResolvedPartition[] = []): FurnitureParts {
-  const H = item.type === "PLANT" ? Math.min(furnitureHeight(item), ceiling - PLANT_HEADROOM) : furnitureHeight(item);
+export function furnitureParts(item: ResolvedFurniture, floor: number, ceiling = Infinity, room?: Headroom, partitions: readonly ResolvedPartition[] = []): FurnitureParts {
+  const over = room?.over;
+  const H = heightIn(item, ceiling, room);
   const frame = LocalFrame.of(item, floor);
   // Set into an island, a sink or a cooktop may be used from the side toward the island's wall.
   const [p0, p1, p2, p3] = item.footprint as [Point, Point, Point, Point];
@@ -2355,13 +2426,13 @@ export function furnitureParts(item: ResolvedFurniture, floor: number, ceiling =
       const { body, doors } = item.cutEnds ? cutWardrobe(item, floor, H, over) : wardrobe(frame, H, over);
       return { main: body, attached: attached.map(() => []), doors };
     }
-    case "HOOKS": return main(hooks(frame, H));
-    case "MIRROR": return main(mirror(item, frame, ceiling));
+    case "HOOKS": return main(hooks(frame, H, room));
+    case "MIRROR": return main(mirror(item, frame, ceiling, room));
     case "SHOE_BENCH": return main(shoeBench(frame, H));
     case "WASHER": return main(washer(frame, H, true));
     case "DISHWASHER": return main(washer(frame, H, false));
-    case "TV_STAND": return main(tvStand(frame, H));
-    case "TOILET": return main(item.toiletType === "SQUAT" ? squatToilet(frame, H) : toilet(frame, H));
+    case "TV_STAND": return main(tvStand(frame, H, room));
+    case "TOILET": return main(item.toiletType === "SQUAT" ? squatToilet(frame, H, room) : toilet(frame, H));
     case "BIDET": {
       if (!item.boxed) return main(bidet(frame, H, item.bidetType === "WALL_HUNG"));
       // In front of the box round its frame, which is a solid of its own (scene.ts).
@@ -2371,7 +2442,7 @@ export function furnitureParts(item: ResolvedFurniture, floor: number, ceiling =
     }
     case "BATHTUB": return main(item.corner ? cornerBath(item, floor, H) : bathtub(frame, H));
     case "SHOWER": {
-      const { body, doors } = shower(item, floor, H, partitions);
+      const { body, doors } = shower(item, floor, H, partitions, room);
       return { ...main(body), doors };
     }
     case "LOUNGER": return main(lounger(frame, H));
@@ -2384,7 +2455,7 @@ export function furnitureParts(item: ResolvedFurniture, floor: number, ceiling =
     case "BENCH": return main(item.tiers ? saunaBench(frame, item.tiers) : bench(frame, H));
     case "HEATER": return main(heater(frame, H));
     case "FIREPLACE": {
-      const { parts, fire } = fireplace(item, floor, H);
+      const { parts, fire } = fireplace(item, floor, H, room);
       return { ...main(parts), fire };
     }
     case "BARBECUE": return main(barbecue(frame, H));

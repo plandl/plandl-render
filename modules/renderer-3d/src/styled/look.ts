@@ -85,8 +85,7 @@ import type { DisposableGroup, Furnished, SitePlan, StyledMaterial, StyledModel,
 import { shelterVaults } from "./vaults.js";
 import type { WallDoor } from "./wall-shadow.js";
 import { vehicleDoorParts } from "./vehicles.js";
-import { showerDoorParts } from "./shower.js";
-import { wardrobeParts } from "./wardrobe.js";
+import { furnitureParts } from "./furniture.js";
 import { weatherDusk, WeatherEffects, weatherSun } from "./weather.js";
 
 // How a house looks in a style: its own scene, light, materials, furniture and garden, which the viewer (viewer.ts) shows
@@ -367,8 +366,7 @@ export class StyledLook {
   /** The parts of a door that opens and shuts, in the style. */
   doorParts(solid: StyledSolid): readonly StyledPart[] {
     const door = solid as Furnished;
-    if (solid.wardrobe) return wardrobeParts(door, this.style);
-    if (solid.showerDoor) return showerDoorParts(door, this.style);
+    if (solid.wardrobe || solid.showerDoor) return furnitureParts(solid, this.style);
     if (solid.material === "car") return vehicleDoorParts(door, this.style);
     return roomDoorParts(door, this.style, this.model!.entrances);
   }

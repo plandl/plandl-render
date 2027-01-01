@@ -89,7 +89,7 @@ export interface StyledSurface extends Omit<Surface, "material"> {
   vault?: boolean;
 }
 
-export interface StyledSolid extends Omit<Solid, "parts" | "open" | "surfaces" | "material" | "sides" | "finish" | "lining" | "inside" | "under"> {
+export interface StyledSolid extends Omit<Solid, "parts" | "open" | "surfaces" | "material" | "sides" | "finish" | "lining" | "inside" | "under" | "whole"> {
   material: StyledMaterial;
   sides?: StyledMaterial;
   finish?: StyledMaterial;
@@ -101,6 +101,8 @@ export interface StyledSolid extends Omit<Solid, "parts" | "open" | "surfaces" |
   surfaces?: StyledSurface[];
   /** What is drawn of a roof over an attic in place of `surfaces`, its underside plastered in the rooms. */
   displaySurfaces?: StyledSurface[];
+  /** A piece cut down to what is over it, before: see Solid. */
+  whole?: { parts: StyledPart[]; top: number };
   /** A floor's top in two finishes, where a kitchen's tiles meet a room's boards. */
   regions?: { wood: Point[][]; tiles: Point[][] };
   /** The lawn or wood past the plot's edge, drawn further out than it is walked on. */

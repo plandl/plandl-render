@@ -1,14 +1,11 @@
 import type { Point, ResolvedPlan, ResolvedRoom } from "@plandl/core";
-import { lowestOver, openEdges, STAIR_DEPTH, STAIR_RAILING_HEIGHT, stairUnderside, undersideAbove, undersideAt } from "@plandl/core/geometry";
-import type { LowCeiling } from "@plandl/core/geometry";
+import { openEdges, STAIR_DEPTH, STAIR_RAILING_HEIGHT, stairUnderside, undersideAt } from "@plandl/core/geometry";
 import { anticlockwise as ccw, area as areaOf, clipConvex, subtractConvex } from "./geometry.js";
-import type { Material, Part, Solid, Surface } from "./scene.js";
+import type { Material, Surface } from "./scene.js";
 
 // A stair's steps, a thin flight with a sloping underside, open to the floor. Where rooms take the floor under it, their
-// walls end inside the flight, and what stands there is cut down to fit.
+// walls end inside the flight, and what stands there is cut down to fit (overhead.ts).
 
-/** A piece under a flight stops this far short of it, mm. */
-const FIT = 10;
 /** A step of a thin flight is at least this thick, mm. */
 const LEAST_STEP = 40;
 /** How far a riser stands in front of the walls that end inside its step, mm. */
@@ -217,64 +214,4 @@ export function wallOver(plan: ResolvedPlan, stair: ResolvedRoom, pieces: readon
       });
     });
   });
-}
-
-/**
- * A plain part cut along the underside over it: whole where that is higher, with a sloping top (a `loft`) under a flight,
- * and gone where the part has no room left. Undefined for a part of another form or outline, cut level instead.
- */
-function slopeUnder(part: Part, ceilings: readonly LowCeiling[], floor: number): Part[] | undefined {
-  if (part.form || part.footprint.length !== 4) return undefined;
-  let left = [part.footprint];
-  const cut: Part[] = [];
-  const boxed = (footprint: Point[], box: Parameters<typeof rectangleOf>[0]): Point[] | undefined => {
-    const piece = ccw(clipConvex(footprint, rectangleOf(box)));
-    return piece.length >= 3 && areaOf(piece) > 1 ? piece : undefined;
-  };
-  for (const { part: under, box } of ceilings) {
-    const over = left.map((piece) => boxed(piece, box)).filter((piece) => piece !== undefined);
-    if (over.length === 0) continue;
-    left = left.flatMap((piece) => subtractConvex(piece, rectangleOf(box))).filter((piece) => areaOf(piece) > 1);
-    const whole = undersideAbove(under, part.top - floor + FIT);
-    const some = undersideAbove(under, part.bottom - floor + 2 * FIT);
-    for (const piece of over) {
-      const full = whole && boxed(piece, whole);
-      if (full) cut.push({ ...part, footprint: full });
-      const rest = (whole ? subtractConvex(piece, rectangleOf(whole)) : [piece]).map((low) => some && boxed(low, some)).filter((low) => low !== undefined);
-      for (const footprint of rest) {
-        const heights = footprint.map((point) => Math.min(part.top, floor + undersideAt(under, point) - FIT));
-        const top = Math.max(...heights);
-        const low = Math.min(...heights);
-        // Turned to the slope, a part's outline has corners a loft cannot take: it is cut level.
-        if (top - low < 1 || footprint.length !== 4) cut.push({ ...part, footprint, top: low });
-        else {
-          const [a, b, c, d] = heights.map((height) => (height - part.bottom) / (top - part.bottom)) as [number, number, number, number];
-          cut.push({ ...part, footprint, top, form: { shape: "loft", sections: [{ v: 0, ring: [[0, 0], [1, 0], [1, b], [0, a]] }, { v: 1, ring: [[0, 0], [1, 0], [1, c], [0, d]] }] } });
-        }
-      }
-    }
-  }
-  return [...left.map((footprint) => ({ ...part, footprint })), ...cut];
-}
-
-/** A piece of furniture cut down to fit under the stair over it: its plain parts to the slope, the others level. */
-export function fitUnder(solid: Solid, ceilings: readonly LowCeiling[], floor: number): Solid {
-  const limit = (footprint: readonly Point[]): number => {
-    const over = lowestOver(ceilings, footprint);
-    return over ? floor + over.height - FIT : Infinity;
-  };
-  if (solid.top <= limit(solid.footprint)) return solid;
-  const fit = (parts: Part[]): Part[] => parts.flatMap((part) => {
-    const high = limit(part.footprint);
-    if (part.top <= high) return [part];
-    return slopeUnder(part, ceilings, floor) ?? (part.bottom >= high - FIT ? [] : [{ ...part, top: high }]);
-  });
-  const parts = solid.parts && fit(solid.parts);
-  const top = Math.max(solid.bottom + FIT, parts && parts.length > 0 ? Math.min(solid.top, Math.max(...parts.map((part) => part.top))) : Math.min(solid.top, limit(solid.footprint)));
-  // A leaf swings out from under the stair as it stands shut: as high as it is there.
-  const open = solid.open && solid.parts ? solid.open.flatMap((part, k) => {
-    const shut = solid.parts![k] ? fit([solid.parts![k]!]) : [part];
-    return shut.length > 0 ? [{ ...part, top: Math.min(part.top, Math.max(...shut.map((piece) => piece.top))) }] : [];
-  }) : undefined;
-  return { ...solid, top, ...(parts ? { parts } : {}), ...(open ? { open } : {}), ...(solid.grip ? { grip: { ...solid.grip, top: Math.min(solid.grip.top, top) } } : {}) };
 }

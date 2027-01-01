@@ -21,21 +21,20 @@ import { interior } from "../dist/styled/interior.js";
 import { landscape } from "../dist/styled/landscape.js";
 import { fixture, layoutLights, lightingUniforms } from "../dist/styled/lighting.js";
 import { ornaments } from "../dist/styled/ornaments.js";
-import { showerDoorParts } from "../dist/styled/shower.js";
 import { siteFeatures } from "../dist/styled/site-features.js";
 import { sitePlan } from "../dist/styled/site-plan.js";
 import { SkinLibrary } from "../dist/styled/skins.js";
 import { surroundings } from "../dist/styled/surroundings.js";
 import { ravines } from "../dist/styled/terrain.js";
 import { vehicleDoorParts } from "../dist/styled/vehicles.js";
-import { wardrobeParts } from "../dist/styled/wardrobe.js";
+import { furnitureParts } from "../dist/styled/furniture.js";
 import { Faces } from "./flicker.mjs";
 
 /** What shows less than this through a face that fades out, 0 to 1, is not seen to flicker. */
 const FAINT = 0.05;
 
 /** A canvas that draws nothing: the materials' textures are told apart, never looked at. */
-function blankCanvas() {
+export function blankCanvas() {
   const context = new Proxy({}, { get: (_, name) => (width, height) => ({ addColorStop() {}, ...(name === "createImageData" ? { data: new Uint8ClampedArray(4 * width * height) } : {}) }), set: () => true });
   globalThis.document ??= { createElement: () => ({ getContext: () => context }) };
 }
@@ -192,7 +191,7 @@ function styledSolids(faces, model, style, houses, entrances = []) {
   }
   model.solids.forEach((solid, index) => {
     if (!moves(solid)) return;
-    const parts = solid.wardrobe ? wardrobeParts(solid, style) : solid.showerDoor ? showerDoorParts(solid, style) : solid.material === "car" ? vehicleDoorParts(solid, style) : roomDoorParts(solid, style, entrances);
+    const parts = solid.wardrobe || solid.showerDoor ? furnitureParts(solid, style) : solid.material === "car" ? vehicleDoorParts(solid, style) : roomDoorParts(solid, style, entrances);
     addDoor(faces, solid, index, parts, owner);
   });
 }

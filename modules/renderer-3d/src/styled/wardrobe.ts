@@ -1,6 +1,6 @@
 import { WARDROBE_LEAF_HEIGHT } from "../furniture.js";
 import { StyledFrame, rounded } from "./frame.js";
-import { along, inside, level, lowest, topOf, type Top } from "./slope-top.js";
+import { boards, inside, lowest, topOf, type Top } from "./slope-top.js";
 import type { Furnished, StyledForm, StyledMaterial, StyledPart, StyleName } from "./types.js";
 
 // Draws a wardrobe in each style: its case, and each of its doors, which are solids of their own.
@@ -47,13 +47,7 @@ export function wardrobeParts(s: Furnished, style: StyleName): StyledPart[] {
   const parts: StyledPart[] = [];
   /** A board from x0 to x1, between two heights or as high as a line along the leaf's top: a box where both are level. */
   function board(mat: StyledMaterial, x0: number, x1: number, z0: number | Top, z1: number | Top, d0: number, d1: number, form?: StyledForm): void {
-    const [low, high] = [z0, z1].map((z) => (typeof z === "number" ? level(x0, x1, z) : along(z, x0, x1))) as [Top, Top];
-    if (low.length === 2 && high.length === 2 && low[0]!.z === low[1]!.z && high[0]!.z === high[1]!.z) {
-      parts.push(f.box(mat, x0, d0, x1, d1, low[0]!.z, high[0]!.z, form));
-      return;
-    }
-    const ring = [...low, ...high.toReversed()];
-    parts.push(f.loft(mat, [d0, d1].map((d) => ({ d, ring }))));
+    parts.push(...boards(f, mat, x0, x1, z0, z1, d0, d1, form));
   }
   /** A border `rail` wide, `inset` in from the sides, `bottom` up from the foot and `drop` down from the top, which it follows. */
   function frame(mat: StyledMaterial, inset: number, bottom: number, drop: number, rail: number, depth: number): void {

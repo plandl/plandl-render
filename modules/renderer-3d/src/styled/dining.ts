@@ -21,6 +21,7 @@ import {
 } from "three";
 import type { BufferGeometry, MeshStandardMaterialParameters } from "three";
 import { SLAB_THICKNESS, area, clipConvex, rectangle, tableFlowers } from "@plandl/core/geometry";
+import { heightOver, keepWhere, roofOverheads } from "../overhead.js";
 import { wallRuns } from "./interior.js";
 import type { WallRun } from "./interior.js";
 import { lightMaterials } from "./lighting.js";
@@ -598,6 +599,9 @@ function under(positions: readonly number[], outline: readonly Point[], height: 
 /** How a picture turns to hang on a wall that looks to the `sign` side. */
 const facing = (vertical: boolean, sign: number): number => (vertical ? (sign * Math.PI) / 2 : sign === 1 ? Math.PI : 0);
 
+/** How high the pictures in a dining room reach over its floor, with a little to spare, mm. */
+const GALLERY_TOP = 2100;
+
 /** The prints over the beds, and up to three pictures in a row in each room with a dining table, on its longest wall clear of openings and tall furniture. */
 function galleryLayout(plan: SitePlan, model: StyledModel, rooms: ReadonlySet<PlacedRoom>): Artwork[] {
   const art: Artwork[] = [];
@@ -615,6 +619,26 @@ function galleryLayout(plan: SitePlan, model: StyledModel, rooms: ReadonlySet<Pl
         if (Math.min(...d) > 200 || Math.max(...d) < 0) continue;
         const u = s.footprint.map((p) => (vertical ? p.y : p.x));
         taken.push({ a: Math.min(...u), b: Math.max(...u) });
+      }
+      // Where a stair or the slope of a roof comes down in front of the wall.
+      const v = vertical ? "x" : "y",
+        u = vertical ? "y" : "x";
+      const [near, far] = [Math.min(face, face + sign * 60), Math.max(face, face + sign * 60)];
+      const strip = vertical ? rectangle(near, start, far, end) : rectangle(start, near, end, far);
+      for (const s of model.solids) {
+        if (s.storey !== storey || (s.kind !== "stair" && s.kind !== "roof") || s.bottom > floor + GALLERY_TOP || s.top < floor + 970) continue;
+        if (!s.surfaces) {
+          const low = clipConvex(s.footprint, strip);
+          if (area(low) > 1) taken.push({ a: Math.min(...low.map((p) => p[u])), b: Math.max(...low.map((p) => p[u])) });
+          continue;
+        }
+        for (const { material, positions } of s.surfaces) {
+          if (s.kind === "roof" && material !== "soffit") continue;
+          for (const over of roofOverheads(Array.from({ length: positions.length / 9 }, (_, k) => [0, 3, 6].map((j) => ({ x: positions[9 * k + j]!, y: positions[9 * k + j + 1]!, z: positions[9 * k + j + 2]! }))))) {
+            const low = keepWhere(clipConvex(over.outline, strip), (p) => floor + GALLERY_TOP - heightOver(over, p));
+            if (area(low) > 1) taken.push({ a: Math.min(...low.map((p) => p[u])), b: Math.max(...low.map((p) => p[u])) });
+          }
+        }
       }
       let cursor = start;
       for (const h of [...taken.sort((a, b) => a.a - b.a), { a: end, b: end }]) {

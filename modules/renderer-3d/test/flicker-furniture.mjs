@@ -80,9 +80,9 @@ function house(pieces) {
   return { version: "1.0", "plan:House": plan };
 }
 
-/** The houses all of it stands in. */
-export function furnished() {
-  const pieces = Object.keys(FURNITURE_DEFAULT_WIDTHS)
+/** Every kind in each of the ways it is made: the kind, how it is made, and the type of room it stands in. */
+export function pieces() {
+  const all = Object.keys(FURNITURE_DEFAULT_WIDTHS)
     .filter((type) => !OUTDOORS.includes(type))
     .flatMap((type) => {
       const kind = type.toLowerCase();
@@ -93,6 +93,11 @@ export function furnished() {
       return rooms.flatMap((room) => ways.map((way) => [kind, way, room]));
     });
   const basins = [{ width: 400, shape: "quadrant", corner: "start" }, { width: 500, depth: 450, shape: "pentagon", corner: "end" }].map((way) => ["sink", way, "bathroom"]);
-  const all = [...pieces, ...basins];
+  return [...all, ...basins];
+}
+
+/** The houses all of it stands in. */
+export function furnished() {
+  const all = pieces();
   return Array.from({ length: Math.ceil(all.length / 36) }, (_, i) => house(all.slice(i * 36, (i + 1) * 36)));
 }

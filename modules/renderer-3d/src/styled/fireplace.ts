@@ -214,7 +214,7 @@ function stove(s: Furnished, style: StyleName): StyledPart[] {
   if (!(l > 0 && r > l && top > high)) return s.parts;
   const body = deco ? "lacquer" : country ? "door" : "cast-iron";
   const accent = deco ? "metal" : country ? "copper" : "trim";
-  const parts: StyledPart[] = [{ ...plate, form: rounded(4) }, { ...glass, bottom: bed }, ...fuel, ...rest.filter((p) => p.bottom >= cap.top)];
+  const parts: StyledPart[] = [{ ...plate, form: rounded(4) }, { ...glass, bottom: bed }, ...fuel, ...rest.filter((p) => p.bottom >= cap.top || (p.material === "dark" && p.form?.shape === "roller"))];
   const box = (mat: StyledMaterial, x0: number, y0: number, x1: number, y1: number, z0: number, z1: number, radius = 0) =>
     parts.push(f.box(mat, x0, y0, x1, y1, z0, z1, radius ? rounded(radius) : undefined));
   if (style === "modern") {

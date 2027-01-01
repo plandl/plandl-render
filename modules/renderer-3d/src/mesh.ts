@@ -381,7 +381,7 @@ export function shaped(footprint: readonly Point[], bottom: number, top: number,
     case "round": prism(footprint, bottom, top, { caps: sink, sides: sink }, true, form.taper ?? 1); break;
     case "ellipsoid": ellipsoid(footprint, bottom, top, sink, form.rough ?? 0, seed); break;
     case "roller": roller(footprint, bottom, top, sink, form.segments); break;
-    case "loft": loft(footprint, bottom, top, form.sections ?? [], sink); break;
+    case "loft": loft(footprint, bottom, top, form.sections ?? [], sink, form.crease); break;
     default: prism(footprint, bottom, top, { caps: sink, sides: sink }, false, form?.taper ?? 1);
   }
 }
