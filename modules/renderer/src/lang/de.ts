@@ -7,6 +7,7 @@ export default addWords<DrawingWords>("de", {
   stairUp: "AUF",
   stairDown: "AB",
   openBelow: "Luftraum",
+  corridor: "Hausflur",
   storeyCount: { one: "{n} Geschoss", other: "{n} Geschosse" },
   metres: "{n} m",
   squareMetres: "{n} m²",

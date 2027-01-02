@@ -7,6 +7,7 @@ export default addWords<DrawingWords>("pl", {
   stairUp: "GÓRA",
   stairDown: "DÓŁ",
   openBelow: "pustka",
+  corridor: "Korytarz",
   storeyCount: { one: "{n} kondygnacja", few: "{n} kondygnacje", many: "{n} kondygnacji", other: "{n} kondygnacji" },
   metres: "{n} m",
   squareMetres: "{n} m²",

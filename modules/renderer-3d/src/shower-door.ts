@@ -14,6 +14,8 @@ const WIDEST = 1000;
 const BESIDE_PANEL = 900;
 /** The narrowest gap a door is hung in: less is a fixed pane. */
 const NARROWEST = 400;
+/** How high the middle of a door's handle is, mm: lower where the door is. */
+export const SHOWER_HANDLE = 1040;
 /** How far a handle stands out from the glass, mm. */
 const HANDLE = 50;
 /** Fixed glass, this far in from the tray's edge, mm, and a sliding pane's, past it. */
@@ -65,7 +67,7 @@ export const trayGlass = (edge: TrayEdge, bottom: number, top: number): Part => 
  * door sold, with a fixed pane beside it. `named`: where the plan hangs it. Without that it hangs at whichever end lets it
  * open further, which scene.ts tries (`instead`), and turns in over the tray where it cannot open out.
  */
-export function hingedFront(runs: readonly TrayEdge[], named: ShowerHinge | undefined, floor: number, tray: number, H: number): { fixed: Part[]; doors: FurnitureDoor[] } {
+export function hingedFront(runs: readonly TrayEdge[], named: ShowerHinge | undefined, floor: number, tray: number, H: number, grasp = SHOWER_HANDLE): { fixed: Part[]; doors: FurnitureDoor[] } {
   const glass = (edge: TrayEdge, a0: number, a1: number): Part[] => (a1 - a0 < 1 ? [] : [pane(edge, a0, a1, floor + tray, floor + H)]);
   const widest = [...runs].sort((a, b) => lengthOf(b) - lengthOf(a))[0];
   const whole = runs.flatMap((edge) => glass(edge, 0, lengthOf(edge)));
@@ -79,7 +81,7 @@ export function hingedFront(runs: readonly TrayEdge[], named: ShowerHinge | unde
       const L = lengthOf(edge);
       return [...glass(edge, 0, Math.min(L, d0)), ...glass(edge, Math.max(0, d1), L)];
     });
-    return { fixed, doors: [hingedDoor(named, floor, H)] };
+    return { fixed, doors: [hingedDoor(named, floor, H, grasp)] };
   }
   const L = lengthOf(widest);
   const width = L > WIDEST ? BESIDE_PANEL : L;
@@ -89,29 +91,30 @@ export function hingedFront(runs: readonly TrayEdge[], named: ShowerHinge | unde
     { hinge: widest.from, closed: along, open, width },
     { hinge: step(widest.from, along, width), closed: { x: -along.x, y: -along.y }, open, width }
   ];
-  const [first, ...instead] = [...ends.map((end) => hingedDoor(end, floor, H)), ...ends.map((end) => hingedDoor(end, floor, H, true))];
+  const [first, ...instead] = [...ends.map((end) => hingedDoor(end, floor, H, grasp)), ...ends.map((end) => hingedDoor(end, floor, H, grasp, true))];
   return { fixed: [...glass(widest, width, L), ...runs.filter((edge) => edge !== widest).flatMap((edge) => glass(edge, 0, lengthOf(edge)))], doors: [{ ...first!, instead }] };
 }
 
 /** An upright handle at `a` along a pane between d0 and d1, on its inner side, and on its outer side where there is room. */
-function handles(frame: LocalFrame, a: number, d0: number, d1: number, outside: boolean): Part[] {
+function handles(frame: LocalFrame, a: number, d0: number, d1: number, outside: boolean, height: number): Part[] {
+  const low = height - 110, high = height + 110;
   return [
-    ...[930, 1150].map((z) => frame.box("metal", a - 6, d1, a + 6, d1 + HANDLE - 8, z - 6, z + 6)),
-    frame.box("metal", a - 8, d1 + HANDLE - 20, a + 8, d1 + HANDLE - 8, 900, 1180, rounded(6)),
+    ...[low, high].map((z) => frame.box("metal", a - 6, d1, a + 6, d1 + HANDLE - 8, z - 6, z + 6)),
+    frame.box("metal", a - 8, d1 + HANDLE - 20, a + 8, d1 + HANDLE - 8, low - 30, high + 30, rounded(6)),
     ...(outside
-      ? [...[930, 1150].map((z) => frame.box("metal", a - 6, d0 - HANDLE + 8, a + 6, d0, z - 6, z + 6)), frame.box("metal", a - 8, d0 - HANDLE + 8, a + 8, d0 - HANDLE + 20, 900, 1180, rounded(6))]
-      : [frame.box("metal", a - 12, d0 - 3, a + 12, d0, 980, 1100, rounded(3))])
+      ? [...[low, high].map((z) => frame.box("metal", a - 6, d0 - HANDLE + 8, a + 6, d0, z - 6, z + 6)), frame.box("metal", a - 8, d0 - HANDLE + 8, a + 8, d0 - HANDLE + 20, low - 30, high + 30, rounded(6))]
+      : [frame.box("metal", a - 12, d0 - 3, a + 12, d0, height - 60, height + 60, rounded(3))])
   ];
 }
 
 /** The box round a handle that a click takes hold of. */
-function gripAt(frame: LocalFrame, a: number, d0: number, d1: number): FurnitureDoor["grip"] {
-  const { footprint, bottom, top } = frame.box("metal", a - 50, d0 - HANDLE - 20, a + 50, d1 + HANDLE + 20, 850, 1230);
+function gripAt(frame: LocalFrame, a: number, d0: number, d1: number, height: number): FurnitureDoor["grip"] {
+  const { footprint, bottom, top } = frame.box("metal", a - 50, d0 - HANDLE - 20, a + 50, d1 + HANDLE + 20, height - 190, height + 190);
   return { footprint, bottom, top };
 }
 
 /** A door on two hinges, with a handle on each side at its other end. It turns about the tray's edge, out into the room, or `into` the tray. */
-function hingedDoor({ hinge, closed, open, width: w }: ShowerHinge, floor: number, H: number, into = false): FurnitureDoor {
+function hingedDoor({ hinge, closed, open, width: w }: ShowerHinge, floor: number, H: number, height: number, into = false): FurnitureDoor {
   const at = (s: number, t: number): Point => step(step(hinge, closed, s), open, -t);
   const frame = new LocalFrame([at(w, 0), at(0, 0), at(0, 20), at(w, 20)], w, 20, floor);
   const [near, far] = FIXED;
@@ -119,8 +122,8 @@ function hingedDoor({ hinge, closed, open, width: w }: ShowerHinge, floor: numbe
   const grasp = 70;
   const parts = [
     glass,
-    ...[SHOWER_DOOR_BOTTOM + 250, H - 250].map((z) => frame.box("metal", w - 60, 2, w - 7, 18, z - 40, z + 40, rounded(4))),
-    ...handles(frame, grasp, near, far, true)
+    ...[SHOWER_DOOR_BOTTOM + 250, Math.min(H, height < SHOWER_HANDLE ? height + 200 : H) - 250].map((z) => frame.box("metal", w - 60, 2, w - 7, 18, z - 40, z + 40, rounded(4))),
+    ...handles(frame, grasp, near, far, true, height)
   ];
   // Its outline from above takes in the handle on the side it opens to, which stops it short of a wall there.
   const reach = into ? far + HANDLE : near - HANDLE;
@@ -130,7 +133,7 @@ function hingedDoor({ hinge, closed, open, width: w }: ShowerHinge, floor: numbe
   return {
     parts,
     hinge: into ? { pivot: at(0, 20), angle: -turns * INWARD } : { pivot: hinge, angle: (turns * Math.PI) / 2 },
-    grip: gripAt(frame, grasp, near, far),
+    grip: gripAt(frame, grasp, near, far, height),
     footprint,
     bottom: glass.bottom,
     top: glass.top
@@ -141,7 +144,7 @@ function hingedDoor({ hinge, closed, open, width: w }: ShowerHinge, floor: numbe
  * A side of a corner entry, from the wall to the open corner: a fixed pane by the wall, and one that slides behind it from
  * the corner, under a track.
  */
-export function slidingSide(edge: TrayEdge, floor: number, tray: number, H: number): { fixed: Part[]; door: FurnitureDoor } {
+export function slidingSide(edge: TrayEdge, floor: number, tray: number, H: number, grasp = SHOWER_HANDLE): { fixed: Part[]; door: FurnitureDoor } {
   const L = lengthOf(edge);
   const half = L / 2;
   // From the corner, where its handle is; clear of the other side's pane.
@@ -156,7 +159,7 @@ export function slidingSide(edge: TrayEdge, floor: number, tray: number, H: numb
       pane(edge, 0, half + LAP, floor + tray, floor + H),
       pane(edge, half + LAP, L - FIXED[0], floor + H - TRACK, floor + H, FIXED, "metal")
     ],
-    door: { parts: [glass, ...handles(frame, 65, 0, frame.depth, false)], slide: { x: along.x * travel, y: along.y * travel }, grip: gripAt(frame, 65, 0, frame.depth), footprint: glass.footprint, bottom: glass.bottom, top: glass.top }
+    door: { parts: [glass, ...handles(frame, 65, 0, frame.depth, false, grasp)], slide: { x: along.x * travel, y: along.y * travel }, grip: gripAt(frame, 65, 0, frame.depth, grasp), footprint: glass.footprint, bottom: glass.bottom, top: glass.top }
   };
 }
 
@@ -164,7 +167,7 @@ export function slidingSide(edge: TrayEdge, floor: number, tray: number, H: numb
  * A quadrant's two doors, which meet in the middle of its curve and slide apart round it, each behind the fixed glass
  * beside it. `curve` is the pieces the curve is drawn in, in order: a door is a quarter of them.
  */
-export function curvedDoors(curve: readonly TrayEdge[], centre: Point, floor: number, H: number): { fixed: TrayEdge[]; tracks: Part[]; doors: FurnitureDoor[] } {
+export function curvedDoors(curve: readonly TrayEdge[], centre: Point, floor: number, H: number, height = SHOWER_HANDLE): { fixed: TrayEdge[]; tracks: Part[]; doors: FurnitureDoor[] } {
   const quarter = curve.length / 4;
   const middle = curve.length / 2;
   const point = (corner: Point, d: number): Point => {
@@ -185,10 +188,10 @@ export function curvedDoors(curve: readonly TrayEdge[], centre: Point, floor: nu
     const turned = Math.atan2(cross(from, to), from.x * to.x + from.y * to.y);
     const grasp = Math.min(45, width / 2);
     return {
-      parts: [...panes, ...handles(frame, grasp, 0, frame.depth, false)],
+      parts: [...panes, ...handles(frame, grasp, 0, frame.depth, false, height)],
       hinge: { pivot: centre, angle: turned * 0.94 },
       track: true,
-      grip: gripAt(frame, grasp, 0, frame.depth),
+      grip: gripAt(frame, grasp, 0, frame.depth, height),
       footprint: [...panes.map(({ footprint }) => footprint[0]!), panes.at(-1)!.footprint[1]!, panes.at(-1)!.footprint[2]!, ...panes.map(({ footprint }) => footprint[3]!).reverse()],
       bottom: panes[0]!.bottom,
       top: panes[0]!.top

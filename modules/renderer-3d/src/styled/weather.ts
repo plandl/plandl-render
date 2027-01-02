@@ -242,6 +242,9 @@ function wetRoof(material: ThreeMaterial, moisture: { value: number }): void {
   };
 }
 
+/** How thick the weather's fog is over the city, of what it is round a house: the houses across the street stay in it. */
+const CITY_SHARE = 0.4;
+
 export class WeatherEffects {
   readonly uniforms: WeatherUniforms;
   /** The falling rain or snow. */
@@ -308,7 +311,9 @@ export class WeatherEffects {
     // Winter's snow, which knows the latitude, is what falls then: flurries in clear weather, and more as it worsens.
     const snow = outdoors ? this.look.season.snow : 0;
     this.blizzard = storm && snow > 0;
-    if (this.blizzard && !this.banks) {
+    // An apartment has no ground outside for the snow to drift on, or the rain to lie on.
+    const ground = this.look.city === undefined;
+    if (this.blizzard && ground && !this.banks) {
       this.banks = snowBanks(this.look);
       if (this.banks) scene.add(this.banks);
     }
@@ -317,7 +322,7 @@ export class WeatherEffects {
     u.snowfall.value = snow > 0 ? Math.max(Math.sqrt(snow), u.rainfall.value) : 0;
     if (snow > 0) this.drops.geometry.instanceCount = storm ? 72000 : mode === "rain" ? 23000 : 14000;
     u.darkness.value = dusk;
-    u.rainGround.value = this.look.model!.ground / 1000;
+    u.rainGround.value = ground ? this.look.model!.ground / 1000 : -this.look.city!.height;
     if (mode === "clear") return;
     const horizon = u.horizon.value.set(fog ? 0xf8e8d4 : storm ? 0x738da4 : 0xb3c5d3).lerp(new Color(fog ? 0x455878 : 0x2b405d), dusk);
     scene.fog?.color.copy(horizon);
@@ -337,7 +342,7 @@ export class WeatherEffects {
       scene.environmentIntensity *= storm ? 0.44 : 0.78;
       if (!snow) {
         this.drops.geometry.instanceCount = storm ? 48000 : 31000;
-        if (this.paving === undefined) {
+        if (ground && this.paving === undefined) {
           this.paving = wetPaving(this.look, u) ?? null;
           if (this.paving) scene.add(this.paving.film);
         }
@@ -369,7 +374,7 @@ export class WeatherEffects {
       // The house stays readable from far off, and on a large plot.
       const distance = Math.max(1, camera.position.distanceTo(key.target.position));
       const [most, share] = this.blizzard ? [0.042, 0.52] : u.mist.value ? [0.034, 0.42] : [0.019, 0.28];
-      if (scene.fog) (scene.fog as FogExp2).density = Math.min(most, share / distance);
+      if (scene.fog) (scene.fog as FogExp2).density = this.look.city ? most * CITY_SHARE : Math.min(most, share / distance);
     }
     if (!overcast && !snow) {
       u.seconds.value = time;

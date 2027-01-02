@@ -7,6 +7,7 @@ export default addWords<DrawingWords>("pt", {
   stairUp: "SOBE",
   stairDown: "DESCE",
   openBelow: "vazio",
+  corridor: "Corredor",
   storeyCount: { one: "{n} andar", other: "{n} andares" },
   metres: "{n} m",
   squareMetres: "{n} m²",

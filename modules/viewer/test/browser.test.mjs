@@ -260,6 +260,26 @@ describe("in Chrome", { timeout: 120_000, skip: chromePath ? false : "no Chrome 
     assert.deepEqual(page.errors, []);
   });
 
+  test("an apartment is not seen from outside, and is walked into from the building's corridor", async () => {
+    const page = await openPage(1000, 800);
+    const model = () => page.until("document.querySelector('.plandl-3d canvas') && !document.querySelector('.plandl-busy-pill') && viewer.state().camera");
+    const now = () => page.run(() => ({ look: viewer.state().look, outside: document.querySelector(".plandl-mode-outside").offsetWidth > 0, storey: document.querySelector(".plandl-storey-name").textContent }));
+    await page.run(mount, plan("apartment"));
+    await page.run("viewer.apply({ mode: '3d', look: 'outside', style: 'off' })");
+    await model();
+    assert.deepEqual(await now(), { look: "top", outside: false, storey: "One storey" });
+    await page.run("document.querySelector('.plandl-mode-walk').click()");
+    await page.until("document.querySelector('.plandl-storey-name').textContent === 'Corridor'");
+    await page.run("document.querySelector('.plandl-storey-button').click()");
+    assert.deepEqual(await page.run("[...document.querySelectorAll('.plandl-storey-menu button')].map((item) => item.textContent)"), ["Indoors", "In the corridor, at the front door"]);
+    // A house is seen from outside as ever.
+    await page.run(mount, plan("first-plan"));
+    await page.run("viewer.apply({ mode: '3d', look: 'outside', style: 'off' })");
+    await model();
+    assert.deepEqual(await now(), { look: "outside", outside: true, storey: "One storey" });
+    assert.deepEqual(page.errors, []);
+  });
+
   test("with Transitions off every change of view is there at once, and walking is free", async () => {
     const page = await openPage(1000, 800);
     const press = (selector) => page.run(`document.querySelector("${selector}").click()`);

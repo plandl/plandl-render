@@ -2,7 +2,9 @@
 // them, behind fronts that open (furniture-motion.ts).
 import { cornerUnitLayout } from "../corner-unit.js";
 import { cutEndsLayout } from "../cut-ends.js";
+import { fits, type Overhead } from "../overhead.js";
 import { StyledFrame, distance, rounded } from "./frame.js";
+import { boards, either, frontUnder, inside, level, lowest, type Top } from "./slope-top.js";
 import type { CabinetDoor, Furnished, Point, StyledForm, StyledMaterial, StyledPart, StyleName } from "./types.js";
 
 const KNOB: StyledForm = { shape: "roller", segments: 16 };
@@ -84,8 +86,96 @@ function panel(f: StyledFrame, style: StyleName, { x0, x1, z0, z1, face, left, h
   const cabinetDoor: CabinetDoor = {
     side: left ? "left" : "right",
     hinge: f.at(left ? x0 : x1, face),
-    angle: Math.sign(turn) * (left ? 1 : -1) * Math.PI * 0.47
+    angle: Math.sign(turn) * (left ? 1 : -1) * SWING
   };
+  return parts.map((part) => ({ ...part, cabinetDoor }));
+}
+
+/** How far a front of a wall cabinet swings open, radians. */
+const SWING = Math.PI * 0.47;
+
+/**
+ * A wall cabinet's front cut to what is over it, in the same design: its border runs along the slope, and it is hung at its
+ * higher side, to open clear of it. One with no room for its handle, or that would run into the slope, is a fixed panel.
+ */
+function cutPanel(f: StyledFrame, style: StyleName, front: Front, over: readonly Overhead[]): StyledPart[] {
+  const { z0, z1, face } = front;
+  const cut = frontUnder(f, over, front.x0, front.x1, z0, z1, face - 18, face);
+  if (!cut) return [];
+  const { x0, x1, top } = cut;
+  const w = x1 - x0;
+  const own = new StyledFrame([f.at(x0, 0), f.at(x1, 0), f.at(x1, f.depth), f.at(x0, f.depth)], w, f.depth, f.floor + z0);
+  const parts: StyledPart[] = [];
+  const at = (material: StyledMaterial, a: number, b: number, low: number | Top, high: number | Top, d: number, D: number, form?: StyledForm): void => {
+    if (b - a > 1) parts.push(...boards(own, material, a, b, low, high, face + d, face + D, form));
+  };
+  const line = (by: number): Top => (by > 0 ? either(inside(top, by), level(0, w, -1), 0, w, Math.max) : top);
+  const under = (z: number, high: Top): Top => either(level(0, w, z), high, 0, w, Math.min);
+  const above = (z: number, low: Top): Top => either(level(0, w, z), low, 0, w, Math.max);
+  const border = (material: StyledMaterial, offset: number, width: number, d: number): void => {
+    const [outer, inner] = [line(offset), line(offset + width)];
+    for (const a of [offset, w - offset - width]) at(material, a, a + width, offset, outer, -6, d);
+    at(material, offset + width, w - offset - width, offset, under(offset + width, outer), -6, d);
+    at(material, offset + width, w - offset - width, above(offset + width, inner), outer, -6, d);
+  };
+  // Hung at the higher side, and the handle as near the other as there is height for it.
+  const ends = [top[0]!.z, top.at(-1)!.z] as const;
+  const left = Math.abs(ends[0] - ends[1]) < 1 ? front.left : ends[0] > ends[1];
+  const usual = z1 - z0;
+  const pullZ = Math.min(66, usual * 0.2);
+  const edge = Math.min(w * 0.25, 46);
+  let pull: number | undefined;
+  for (let off = edge; off <= w - 32 && pull === undefined; off += 10) {
+    const x = left ? w - off : off;
+    if (lowest(top, Math.max(0, x - 32), Math.min(w, x + 32)) > pullZ + 34) pull = x;
+  }
+  const knob = (material: StyledMaterial, r: number, d: number, D: number, form: StyledForm = KNOB): void => {
+    if (pull !== undefined) parts.push(own.box(material, pull - r, face + d, pull + r, face + D, pullZ - r, pullZ + r, form, true));
+  };
+  if (style === "art-deco") {
+    at("lacquer", 0, w, 0, top, -18, -6);
+    border("metal", w * 0.05, 4, -1);
+    border("metal", w * 0.05 + 9, 2, -3);
+    knob("metal", 28, -6, 1);
+    knob("lacquer", 22, 1, 4);
+    knob("metal", 8, 4, 17);
+    knob("metal", 16, 17, 23);
+  } else if (style === "country") {
+    at("wood", 0, w, 0, top, -18, -6);
+    const rail = Math.min(44, w * 0.15, usual * 0.13);
+    border("lacquer", 0, rail, 0);
+    const count = Math.max(2, Math.round((w - 2 * rail) / 74));
+    const step = (w - 2 * rail) / count;
+    for (let i = 0; i < count; i++) at("frame", rail + step * i + 1, rail + step * (i + 1) - 1, rail, line(rail), -6, -3, rounded(1));
+    knob("metal", 10, -3, 10);
+    knob("sanitary", 17, 7, 26, { shape: "ellipsoid" });
+  } else {
+    at("dark", 0, w, 0, top, -18, -8);
+    at("lacquer", 0, w, 27, top, -8, 0);
+    at("wood", 0, w, 0, under(8, top), -8, 3);
+    pull ??= left ? w : 0;
+  }
+  if (!front.hinged || pull === undefined) return parts;
+  const turn = Math.sign(f.along.x * f.inward.y - f.along.y * f.inward.x) * (left ? 1 : -1);
+  return hung(parts, { side: left ? "left" : "right", hinge: own.at(left ? 0 : w, face), angle: turn * SWING }, over);
+}
+
+/** How a front stands on its way open, the share of its swing in steps of a twelfth, and the least it is worth opening. */
+const STEPS = 12;
+const LEAST_STEPS = 4;
+
+/** A front's parts on a hinge that stops where they would run into what is over them: fixed where that is at once. */
+function hung(parts: StyledPart[], door: CabinetDoor, over: readonly Overhead[]): StyledPart[] {
+  const { x, y } = door.hinge;
+  const clear = (angle: number): boolean => {
+    const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+    const turned = <P extends Point>(p: P): P => ({ ...p, x: x + (p.x - x) * cos - (p.y - y) * sin, y: y + (p.x - x) * sin + (p.y - y) * cos });
+    return parts.every((part) => fits({ ...part, footprint: part.footprint.map(turned) }, over, 0));
+  };
+  let steps = 0;
+  while (steps < STEPS && clear((door.angle * (steps + 1)) / STEPS)) steps += 1;
+  if (steps < LEAST_STEPS) return parts.map(({ cabinetDoor: _, ...part }) => part);
+  const cabinetDoor: CabinetDoor = { ...door, angle: (door.angle * steps) / STEPS };
   return parts.map((part) => ({ ...part, cabinetDoor }));
 }
 
@@ -186,7 +276,11 @@ export function cabinetParts(s: Furnished, style: StyleName): StyledPart[] {
   for (let i = 0; i < count; i++) {
     const a = inset + i * bay;
     const face = island ? d - 2 : d - 1;
-    parts.push(...panel(f, style, { x0: a + 2, x1: a + bay - 2, z0: bottom + 3, z1: top - 3, face, left: i % 2 === 0, hinged: !island, high }));
+    const front: Front = { x0: a + 2, x1: a + bay - 2, z0: bottom + 3, z1: top - 3, face, left: i % 2 === 0, hinged: !island, high };
+    const cut = high && s.overhead && !fits(f.box("dark", front.x0, face - 18, front.x1, face + 3, front.z0, front.z1), s.overhead);
+    const drawn = cut ? cutPanel(f, style, front, s.overhead!) : panel(f, style, front);
+    const door = high && !cut && s.overhead ? drawn.find(({ cabinetDoor }) => cabinetDoor)?.cabinetDoor : undefined;
+    parts.push(...(door ? hung(drawn, door, s.overhead!) : drawn));
     if (island) continue;
     const mid = a + bay / 2;
     const shelf = bottom + (top - bottom) * (s.underSink ? 0.36 : 0.48);

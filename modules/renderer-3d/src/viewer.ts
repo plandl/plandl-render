@@ -9,6 +9,7 @@ import {
   Color,
   DirectionalLight,
   DoubleSide,
+  FogExp2,
   Frustum,
   FrontSide,
   Group,
@@ -46,6 +47,9 @@ import { DOOR_SWING, DoorStates, doorGroup, doorKey, opensForWalkers, swing, swi
 import { kelvinColour, LAMP_TEMPERATURE, lampsOn, skyLight, sunColour, sunStrength } from "./daylight.js";
 import type { SkyLight } from "./daylight.js";
 import { northInView, sunVector } from "./sun.js";
+import { cityBlocks } from "./city-blocks.js";
+import { CITY_STOREY } from "./city-plan.js";
+import { cityHaze, corridorLamps, dropLamps, lightCorridor, seeAsFar } from "./city-mesh.js";
 import { GROUND_REACH, GroundMaterial, groundGeometry } from "./ground.js";
 import { OVAL_MIRROR_SEGMENTS } from "./furniture.js";
 import { cutStorey, solidShown } from "./cut.js";
@@ -134,6 +138,8 @@ const NIGHT_GLOSS = { inside: 0.1, outside: 0.03 };
 /** A car's lamps at night: its headlights' cool white and its tail lights' red, and how brightly each glows. */
 const CAR_LAMPS = { lens: { colour: "#eef4ff", glow: 2.4 }, brake: { colour: "#ff2a12", glow: 1.8 } } as const;
 
+/** How far the camera sees, m: from an apartment over the city, further, for its height. */
+const FAR = 500;
 /** The field of view from outside and while walking, degrees; and how long the camera takes between views, ms. */
 const VIEW_FOV = 40;
 const WALK_FOV = 70;
@@ -463,7 +469,7 @@ export class PlanViewer3D {
   private readonly renderer: WebGLRenderer;
   /** What is drawn: the plain look's scene, or the styled one's. */
   private scene = new Scene();
-  private readonly camera = new PerspectiveCamera(40, 4 / 3, NEAR, 500);
+  private readonly camera = new PerspectiveCamera(40, 4 / 3, NEAR, FAR);
   private readonly controls: OrbitControls;
   private readonly hemisphere = new HemisphereLight("#eef4fb", "#a39a88", 0.9);
   private readonly ambient = new AmbientLight("#ffffff", 0.05);
@@ -473,6 +479,9 @@ export class PlanViewer3D {
   private groundCut: number | undefined;
   private readonly groundTexture?: Texture;
   private readonly groundMaterial: GroundMaterial;
+  /** For an apartment in the plain look: the city a walker sees from it, and the lamps of the corridor outside its door. */
+  private city: ReturnType<typeof cityBlocks> | undefined;
+  private corridor: ReturnType<typeof corridorLamps> = [];
   private readonly environment: Texture;
   /** What a car's paint, glass and trim reflect (skySurround). */
   private readonly skyEnvironment: Texture;
@@ -727,6 +736,12 @@ export class PlanViewer3D {
     return walking !== undefined && walking.world.outdoors(walking.walker.x, walking.walker.y, walking.walker.z);
   }
 
+  /** Whether the walker stands in the building's corridor, outside an apartment's front door (WalkWorld.inCorridor). */
+  get isInCorridor(): boolean {
+    const walking = this.walking;
+    return walking !== undefined && walking.world.inCorridor(walking.walker.x, walking.walker.y);
+  }
+
   /**
    * Walks into the model on a storey (index, lowest first), every storey and the roof shown and the doors open: from
    * outside to the ground storey, down to the front door and in through it; else the camera goes to eye height in the
@@ -755,7 +770,8 @@ export class PlanViewer3D {
   /**
    * Walks in from outside: on the ground a few metres in front of the house's way in, facing it (WalkWorld.entrance).
    * On a site, `plan` names the house (its PLAN line's NAME); without it, the site's gate, or the most fitting way into
-   * any house. While walking, the camera flies there, as startWalk's does. False when there is nowhere outside to stand.
+   * any house. An apartment's is the building's corridor. While walking, the camera flies there, as startWalk's does. False
+   * when there is nowhere outside to stand.
    */
   walkOutside(plan?: string): boolean {
     if (!this.model) return false;
@@ -1610,6 +1626,10 @@ export class PlanViewer3D {
       this.scene.remove(mesh);
       mesh.geometry.dispose();
     }
+    this.city?.dispose();
+    this.city = undefined;
+    dropLamps(this.corridor);
+    this.corridor = [];
     this.glow = this.beams = undefined;
     this.look?.clear();
   }
@@ -1652,6 +1672,12 @@ export class PlanViewer3D {
     this.ground.scale.set(2 * GROUND_REACH, 2 * GROUND_REACH, 1);
     this.ground.position.set((min.x + max.x) / 2000, (min.y + max.y) / 2000, 0);
     this.groundCut = undefined;
+    this.groundMaterial.setPlain(model.apartment !== undefined);
+    if (model.apartment) {
+      this.city = cityBlocks(model.apartment);
+      this.corridor = corridorLamps(model.apartment);
+      this.scene.add(this.city.group, ...this.corridor.flatMap(({ light, fitting }) => [light, fitting]));
+    }
   }
 
   /** Shows the season: the shared snow and grass uniforms, and the plants grown, shrunk and coloured for it. */
@@ -1683,6 +1709,8 @@ export class PlanViewer3D {
   set(options: ViewOptions, animated = false): void {
     this.endTransition();
     const { model, options: before } = this;
+    // An apartment has no roof to put on, and nothing outside to be seen from.
+    if (model?.apartment && options.roof) options = { ...options, roof: false };
     this.options = options;
     if (!model) return;
     // Walking, the whole house stands round you, roofed, with its doors open.
@@ -1706,6 +1734,8 @@ export class PlanViewer3D {
     this.aimDoors(walking, this.atOnce);
     for (const fire of this.fires) fire.shown = fire.solid.storey <= cut;
     this.showFires();
+    const height = (model.apartment?.level ?? 0) * CITY_STOREY;
+    seeAsFar(this.camera, walking && model.apartment ? FAR * 1.3 + 3 * height : FAR);
     if (this.look) this.look.set(options, cut, walking);
     else this.setPlain(model, options, cut, walking);
     this.render();
@@ -1736,6 +1766,9 @@ export class PlanViewer3D {
     this.layGround(model, cut);
     // Cut to a basement, the house is gone from the ground, and so is its shadow there.
     this.ground.receiveShadow = cut >= (model.groundStorey ?? 0);
+    // The city is for whoever stands inside: from above an apartment is laid on plain ground.
+    if (this.city) this.city.group.visible = walking;
+    this.ground.visible = !(this.city && walking);
     for (const bucket of this.buckets) {
       const shown = solidShown(bucket, cut, options.roof === true || walking);
       // A cut-away solid still shades what is below it; those that cast no shadow simply go.
@@ -1762,6 +1795,10 @@ export class PlanViewer3D {
       if (look.bounce !== undefined) this.materials.get(name)!.envMapIntensity = (sky.environment + (look.sky ? lamplit : 0)) * look.bounce;
     }
     (this.scene.background as Color).set(sun ? sky.background : "#eef2f6");
+    this.scene.fog = this.city && walking ? new FogExp2(sky.background, cityHaze(model.apartment!.level * CITY_STOREY)) : null;
+    const dusk = sun ? lampsOn(sun.altitude) : 0;
+    this.city?.evening(dusk);
+    lightCorridor(this.corridor, walking, dusk);
     // The sky is lit by the same sun as the model, or by the fixed light's direction without one.
     this.groundMaterial.setHaze(sun ? sky.background : "#dbe8f4");
     this.sky.setHaze(season.cold);

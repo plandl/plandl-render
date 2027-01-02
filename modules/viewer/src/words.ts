@@ -47,6 +47,9 @@ export interface ControlWords {
   outdoors: string;
   outsideGate: string;
   outsideDoor: string;
+  /** The building's corridor outside an apartment's front door. */
+  inCorridor: string;
+  corridorDoor: string;
   options: string;
   optionsTitle: string;
 
@@ -203,6 +206,8 @@ export const ENGLISH: ControlWords = {
   outdoors: "Outdoors",
   outsideGate: "Outside, at the gate",
   outsideDoor: "Outside, at the front door",
+  inCorridor: "Corridor",
+  corridorDoor: "In the corridor, at the front door",
   options: "Options",
   optionsTitle: "Options: the alternatives this plan offers, such as a room's furniture or a porch",
 

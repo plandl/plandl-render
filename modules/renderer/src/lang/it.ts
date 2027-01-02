@@ -7,6 +7,7 @@ export default addWords<DrawingWords>("it", {
   stairUp: "SU",
   stairDown: "GIÙ",
   openBelow: "vuoto sottostante",
+  corridor: "Corridoio",
   storeyCount: { one: "{n} piano", other: "{n} piani" },
   metres: "{n} m",
   squareMetres: "{n} m²",

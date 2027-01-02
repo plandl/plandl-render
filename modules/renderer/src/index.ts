@@ -1,6 +1,7 @@
 import { allSpaces, lineLabel, storeyPlan, groundStorey } from "@plandl/core";
 import type { Diagnostic, Point, ResolvedFurniture, ResolvedOpening, ResolvedPlacement, ResolvedPlan, ResolvedPlot, ResolvedPlotEdge, ResolvedRamp, ResolvedRoom, ResolvedShaft, ResolvedWall, Units, ResolvedPartition, ResolvedRailing } from "@plandl/core";
-import { atticProfile, railingOutlines, openCorners, stackedWith, stairCut, subtractConvex, rectangle, stepRailings, voidRailings, takenCells, openingReaches, wayOntoStair, area as polygonArea, glassSpans, offsetRingsWithSources, openEdges, rampGround, terraceRoofs, DOOR_LEAF_THICKNESS, FENCE_POST_SPACING, doorFrame, doorLeafWidth, GARAGE_DOOR_DRUM, GARAGE_DOOR_HEIGHT, GARAGE_DOOR_TILT_OUT, isDiagonal, leftAtEnd, openingHostWalls, openingInward, openingLeaves, POCKET_MIN_WALL, SLIDING_DOOR_REACH, slidingLeaves, spaceOutline, stairDrawing, stairFloor, WALL_HUNG, wallInStair, wallPoints, wellWalls, partitionSlats, LOW_PARTITION, runsOut, railingSlats } from "@plandl/core/geometry";
+import { apartmentCorridors, atticProfile, railingOutlines, openCorners, stackedWith, stairCut, subtractConvex, rectangle, stepRailings, voidRailings, takenCells, openingReaches, wayOntoStair, area as polygonArea, glassSpans, offsetRingsWithSources, openEdges, rampGround, terraceRoofs, DOOR_LEAF_THICKNESS, FENCE_POST_SPACING, doorFrame, doorLeafWidth, GARAGE_DOOR_DRUM, GARAGE_DOOR_HEIGHT, GARAGE_DOOR_TILT_OUT, isDiagonal, leftAtEnd, openingHostWalls, openingInward, openingLeaves, POCKET_MIN_WALL, SLIDING_DOOR_REACH, slidingLeaves, spaceOutline, stairDrawing, stairFloor, WALL_HUNG, wallInStair, wallPoints, wellWalls, partitionSlats, LOW_PARTITION, runsOut, railingSlats } from "@plandl/core/geometry";
+import { corridorPoints, corridorSymbol } from "./corridor.js";
 import { project } from "./frame.js";
 import { AREA_SIZE, DIMENSION_SIZE, labelBox, labelObstacles, NAME_SIZE, placeLabel, textWidth } from "./labels.js";
 import type { Frame } from "./frame.js";
@@ -1282,6 +1283,7 @@ function planPoints(plan: ResolvedPlan, joins: readonly WallJoin[]): Point[] {
     ...plan.openings.flatMap(openingGap),
     ...plan.openings.flatMap((opening) => [...opening.well?.outline ?? [], ...wellWalls(opening).flat()]),
     ...(plan.ramps ?? []).flatMap(rampGround),
+    ...apartmentCorridors(plan).flatMap((corridor) => corridorPoints(corridor)),
     ...(plan.steps ?? []).flatMap((steps) => steps.outline),
     ...plan.openings.filter((opening) => opening.type === "DOOR" && !opening.overhead).flatMap((opening) => {
       if (opening.slide) {
@@ -1477,6 +1479,9 @@ function drawPart(
   const roofOf = (room: ResolvedRoom) => roots.get(room.compound)?.roof;
   const covered = new Set(spaces.filter((room) => room.type === "TERRACE" && roofOf(room)).map((room) => room.name));
   const carports = new Set([...covered].filter((name) => roofOf(roots.get(name)!)!.joined || roofOf(roots.get(name)!)!.overhang === 0));
+  // An apartment's piece of its building's corridor lies under everything of its own.
+  const corridors = apartmentCorridors(plan).map((corridor) => corridorSymbol(corridor, frame, options.labels === false ? undefined : say.word("corridor")));
+  for (const corridor of corridors) output.push(corridor.svg);
   for (const room of spaces) {
     const fill = room.terraceType === "GARDEN" ? LAWN_FILL : covered.has(room.name) ? "#e2e8f0" : room.type === "TERRACE" ? "#edf2f7" : room.type === "VOID" ? "white" : "#f7fafc";
     // A terrace's ground reaches past its grid lines where it faces the open, flush with the outer walls' faces.
@@ -1626,6 +1631,7 @@ function drawPart(
 
   const walls = options.labels === false ? [] : [...plan.walls.filter((wall) => wall.type !== "TERRACE").map(wallPoints), ...joins.map(({ outline }) => outline)];
   const obstacles = options.labels === false ? [] : labelObstacles(plan, words);
+  for (const { label } of corridors) if (label) labelled?.push(label);
   const mergedChildren = new Set(spaces.flatMap((room) => room.merge));
   for (const room of spaces) {
     if (options.labels === false) break;

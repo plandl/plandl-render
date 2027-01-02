@@ -18,7 +18,7 @@ export function threshold(model: Scene3D, spot: Walker): { x: number; y: number 
     const dx = candidate.x - spot.x;
     const dy = candidate.y - spot.y;
     const distance = dx * ahead.x + dy * ahead.y;
-    return distance >= 1400 && distance <= 5300 && Math.abs(dx * ahead.y - dy * ahead.x) <= 1;
+    return distance >= (model.apartment ? 600 : 1400) && distance <= 5300 && Math.abs(dx * ahead.y - dy * ahead.x) <= 1;
   });
   return entrance && past(entrance);
 }

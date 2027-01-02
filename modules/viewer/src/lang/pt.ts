@@ -37,6 +37,8 @@ export default addWords<ViewerWords>("pt", {
   outdoors: "Fora",
   outsideGate: "Fora, no portão",
   outsideDoor: "Fora, na porta de entrada",
+  inCorridor: "Corredor",
+  corridorDoor: "No corredor, na porta de entrada",
   options: "Opções",
   optionsTitle: "Opções: as alternativas que esta planta oferece, como os móveis de um cômodo ou uma varanda",
   show: "Mostrar no desenho",

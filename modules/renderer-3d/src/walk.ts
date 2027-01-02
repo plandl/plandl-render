@@ -15,12 +15,15 @@ import type { Entrance, Scene3D, Solid } from "./scene.js";
 // Outside, the ground is walked on out to the yard: YARD_MARGIN past the model on every side, the plot's fence or a
 // site's edge and the roofs' eaves included. Nearing its edge you slow down, and at it you stop. A plan with no PLOT
 // can be stood on anywhere in its yard (standAt); a plot's land, or a site's ground as given, is where that is.
+// An apartment has no ground outside: its balconies' edges stop you, and its way in is from the building's corridor.
 
 /** Eyes above the floor, mm. */
 export const EYE_HEIGHT = 1600;
 /** A person, as a cylinder: how wide round (the radius) and how tall, mm. */
 export const BODY_RADIUS = 150;
 export const BODY_HEIGHT = 1800;
+/** How far from the middle of an apartment's front door its doorway reaches, mm: half the widest door, and the wall. */
+const DOORWAY = 700;
 /** The highest step up that can be walked onto, and the deepest step down, mm: more than that is a wall or a drop. */
 export const STEP_UP = 300;
 export const STEP_DOWN = 600;
@@ -126,6 +129,11 @@ function isFence(solid: Solid): boolean {
   return /(^|\/)fence:/.test(solid.id);
 }
 
+/** Whether a solid is part of the building's corridor outside an apartment, whose walls are the building's. */
+function isCorridor(solid: Solid): boolean {
+  return solid.id.startsWith("corridor:");
+}
+
 /**
  * Whether free walking passes through a solid: furniture (a car, a tree and a pool's water among it), curtains, a
  * door's leaf, jambs and head, an inner wall and where inner walls meet, and posts other than a fence's. Outer walls and
@@ -138,7 +146,7 @@ export function passable(solid: Solid): boolean {
     case "door":
       return true;
     case "wall":
-      return solid.sides === "inner-wall";
+      return solid.sides === "inner-wall" && !isCorridor(solid);
     case "post":
       return !isFence(solid) && !/(^|\/)stair:[^:]+:post$/.test(solid.id) && !/(^|\/)partition@\d+:outside:/.test(solid.id);
     default:
@@ -229,7 +237,7 @@ export class WalkWorld {
    */
   floorAt(x: number, y: number, z: number): number {
     const dug = this.scene.groundHoles?.some((ring) => inside(ring, x, y)) ?? false;
-    let floor = dug || z + STEP_UP < this.scene.ground ? -Infinity : this.scene.ground;
+    let floor = dug || this.scene.apartment || z + STEP_UP < this.scene.ground ? -Infinity : this.scene.ground;
     for (const block of this.fixed) {
       const { solid } = block;
       if (solid.material === "water" || solid.material === "glass" || solid.material === "railing") continue;
@@ -308,9 +316,11 @@ export class WalkWorld {
 
   /**
    * Where open ground counts as a floor to be put down on when no other is given (standAt): the yard, round a plan with
-   * no PLOT. Undefined round a plot, whose land is where to stand, and on a site, whose ground the caller gives.
+   * no PLOT. Undefined round a plot, whose land is where to stand, on a site, whose ground the caller gives, and for an
+   * apartment, which has none.
    */
   get openGround(): Point[] | undefined {
+    if (this.scene.apartment) return undefined;
     if (this.scene.solids.some((solid) => solid.id.includes("/") || solid.id.startsWith("plot:"))) return undefined;
     return this.yardOutline();
   }
@@ -534,6 +544,13 @@ export class WalkWorld {
     return !this.scene.solids.some((solid) => solid.kind === "slab" && solid.material === "floor" && Math.abs(solid.top - z) < 1 && inside(solid.footprint, x, y));
   }
 
+  /** Whether a point is in the building's corridor, outside an apartment's front door, or in that door's own doorway. */
+  inCorridor(x: number, y: number): boolean {
+    if (!this.scene.apartment) return false;
+    if (this.scene.solids.some((solid) => solid.kind === "slab" && isCorridor(solid) && inside(solid.footprint, x, y))) return true;
+    return this.scene.entrances.some((door) => Math.hypot(x - door.x, y - door.y) < DOORWAY && this.outdoors(x, y, door.z));
+  }
+
   /**
    * The ways in to start outside at: the placed plan's named (its PLAN line's NAME) on a site; without one, a site's
    * own gates, else every house's. Most fitting first, as the scene ranks them.
@@ -551,10 +568,11 @@ export class WalkWorld {
    * where someone could be put down and could walk to the door from. On the plot's land or the site's ground, if there
    * is such a spot; else on the yard's. With no way in, or no room in front of any, in front of the middle of the
    * house's bottom side, facing up the drawing. On a site, `plan` names the house; without it, a gate of the site's
-   * own, or the most fitting way into any house, and `house` says which house's it is. Undefined when there is nowhere
-   * outside to stand.
+   * own, or the most fitting way into any house, and `house` says which house's it is. For an apartment, in the
+   * building's corridor, by its far wall. Undefined when there is nowhere outside to stand.
    */
   entrance(plan?: string): (Walker & { house?: string }) | undefined {
+    if (this.scene.apartment) return this.fromCorridor();
     const free = this.walking;
     this.walking = "free";
     try {
@@ -580,6 +598,17 @@ export class WalkWorld {
     } finally {
       this.walking = free;
     }
+  }
+
+  /** In the building's corridor straight in front of an apartment's front door, as far back as the corridor goes. */
+  private fromCorridor(): Walker | undefined {
+    for (const { x, y, z, out } of this.scene.entrances) {
+      for (let distance = ENTRANCE_FAR; distance >= 600; distance -= 50) {
+        const at = { x: x + out.x * distance, y: y + out.y * distance };
+        if (this.inCorridor(at.x, at.y) && !this.blocked(at.x, at.y, z)) return { ...at, z, heading: Math.atan2(-out.y, -out.x), pitch: 0 };
+      }
+    }
+    return undefined;
   }
 
   /** The open ground that is part of the plan: none round a plot (its land is slabs), a site's extent, else the yard. */

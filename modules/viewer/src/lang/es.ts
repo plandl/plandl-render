@@ -37,6 +37,8 @@ export default addWords<ViewerWords>("es", {
   outdoors: "Fuera",
   outsideGate: "Fuera, en el portón",
   outsideDoor: "Fuera, en la puerta de entrada",
+  inCorridor: "Pasillo",
+  corridorDoor: "En el pasillo, ante la puerta de entrada",
   options: "Opciones",
   optionsTitle: "Opciones: las alternativas que ofrece este plano, como los muebles de una habitación o un porche",
   show: "Mostrar en el dibujo",

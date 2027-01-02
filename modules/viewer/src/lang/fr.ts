@@ -37,6 +37,8 @@ export default addWords<ViewerWords>("fr", {
   outdoors: "Dehors",
   outsideGate: "Dehors, au portail",
   outsideDoor: "Dehors, à la porte d’entrée",
+  inCorridor: "Couloir",
+  corridorDoor: "Dans le couloir, à la porte d’entrée",
   options: "Options",
   optionsTitle: "Options : les variantes que ce plan propose, comme les meubles d’une pièce ou un porche",
   show: "Afficher sur le dessin",

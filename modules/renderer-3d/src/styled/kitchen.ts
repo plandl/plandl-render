@@ -2,6 +2,7 @@ import { cooktopGlass, cooktopZones, sinkBowl } from "@plandl/core/geometry";
 import type { LocalBox } from "@plandl/core/geometry";
 import { cornerUnitLayout } from "../corner-unit.js";
 import { cornerUnitBase } from "./casework.js";
+import { FIT, lowestUnder } from "../overhead.js";
 import { StyledFrame, distance, rounded } from "./frame.js";
 import type { Furnished, Point, StyledForm, StyledMaterial, StyledPart, StyleName } from "./types.js";
 
@@ -21,7 +22,7 @@ export function kitchenParts(s: Furnished, style: StyleName): StyledPart[] {
   }
   const [a, b, c, d] = s.footprint as [Point, Point, Point, Point];
   const f = new StyledFrame(s.reversed ? [c, d, a, b] : s.footprint, distance(a, b), distance(a, d), s.kitchen === "HOOD" ? s.bottom : s.top);
-  if (s.kitchen === "HOOD") return hood(f, style, s.top - s.bottom);
+  if (s.kitchen === "HOOD") return hood(f, style, s.top - s.bottom, lowestUnder(s.overhead ?? [], s.footprint) - FIT - s.bottom);
   if (s.kitchen === "SINK") {
     const bowl = sinkBowl(f.width, f.depth);
     // The bowl and the tap come after any doors, pulls and worktop. Inset sinks have no cabinet here.
@@ -36,7 +37,8 @@ export function kitchenParts(s: Furnished, style: StyleName): StyledPart[] {
   return parts;
 }
 
-function hood(f: StyledFrame, style: StyleName, h: number): StyledPart[] {
+/** A hood `h` high with its chimney, its bell no higher than `low`, where something is over it. */
+function hood(f: StyledFrame, style: StyleName, h: number, low: number): StyledPart[] {
   const { width: w, depth: d } = f;
   const deco = style === "art-deco",
     country = style === "country";
@@ -55,7 +57,7 @@ function hood(f: StyledFrame, style: StyleName, h: number): StyledPart[] {
     tier("wood", w - 5, d - 4, 60, 110, 5);
     tier("wood", w, d, 109, 124, 4);
     // A plaster bell, drawn with the same curved profile on both sides.
-    const height = Math.min(h, 510);
+    const height = Math.min(h, 510, low);
     if (height > 124) {
       const sections = (
         [

@@ -1,7 +1,9 @@
 import type { ResolvedPartition } from "@plandl/core";
 import { edgeWithoutPartitions } from "@plandl/core/geometry";
-import { SHOWER_DOOR_BOTTOM } from "../shower-door.js";
+import { FIT, fits, lowestUnder, type Overhead } from "../overhead.js";
+import { SHOWER_DOOR_BOTTOM, SHOWER_HANDLE } from "../shower-door.js";
 import { StyledFrame, distance, rounded } from "./frame.js";
+import { boards, either, frontUnder, inside, level, lowest, type Top } from "./slope-top.js";
 import type { Furnished, PlacedFurniture, Point, ShowerLayout, StyledForm, StyledMaterial, StyledPart, StyledSolid, StyleName } from "./types.js";
 
 // Draws a shower: its tray and drain, tiles on the solid walls behind it, the glass round it, and its fittings.
@@ -22,7 +24,9 @@ function trayFrame(tray: StyledPart): StyledFrame {
 }
 
 /** How a shower stands against the walls of its room: undefined for one drawn without a tray, or too small for this. */
-export function showerLayout(s: StyledSolid, item: PlacedFurniture, solids: readonly StyledSolid[]): ShowerLayout | undefined {
+export function showerLayout(solid: StyledSolid, item: PlacedFurniture, solids: readonly StyledSolid[]): ShowerLayout | undefined {
+  // Whole: what is over it cuts it once it is drawn (furniture.ts).
+  const s = solid.whole ? { ...solid, ...solid.whole } : solid;
   const tray = s.parts?.[0];
   if (!s.parts || tray?.material !== "sanitary" || tray.footprint.length < 4) return;
   const rect = tray.footprint;
@@ -37,7 +41,9 @@ export function showerLayout(s: StyledSolid, item: PlacedFurniture, solids: read
     if (other.kind === "post" && /(^|\/)partition@/.test(other.id)) {
       if (other.material !== "wood") partitions.push({ footprint: other.footprint, height: other.top - other.bottom });
     }
-    if (other.kind === "wall" && other.bottom <= tray.top && other.top >= s.top) walls.push(other);
+    // A wall that ends at what is over it is as high as it can be.
+    const high = s.overhead ? Math.min(s.top, lowestUnder(s.overhead, other.footprint)) - 1 : s.top;
+    if (other.kind === "wall" && other.bottom <= tray.top && other.top >= high) walls.push(other);
   }
   // Intersect with the wall faces, not the room rectangle. Tile only solid masonry, avoiding low sills, windows,
   // openings and glass partitions.
@@ -133,13 +139,33 @@ export function showerParts(s: Furnished, style: StyleName): StyledPart[] {
   // outline of the tray.
   const base = tray.top - floor,
     inset = country ? 28 : deco ? 21 : 16;
-  for (const [a, b] of back) {
+  const over = s.overhead && !fits({ footprint: tray.footprint, bottom: floor, top: s.top }, s.overhead, FIT) ? s.overhead : undefined;
+  /** The tiles on a wall, `f` along it, to just under the strip along what is over them. */
+  function lining(f: StyledFrame, a: number, b: number, thick: number): void {
+    const front = frontUnder(f, over!, a, b, 0, H, 0, thick + 4);
+    if (!front) return;
+    const own = new StyledFrame([f.at(front.x0, 0), f.at(front.x1, 0), f.at(front.x1, f.depth), f.at(front.x0, f.depth)], front.x1 - front.x0, f.depth, f.floor);
+    const line = (by: number): Top => inside(front.top, by);
+    const strip = (mat: StyledMaterial, lo: number | Top, hi: Top, d0: number, d1: number): void => {
+      parts.push(...boards(own, mat, 0, own.width, lo, hi, d0, d1));
+    };
+    strip("shower-tile", base, line(2), 0, thick);
+    strip(edge, line(8), front.top, thick, thick + 4);
+    if (deco) strip(edge, line(42), line(37), thick, thick + 3);
+  }
+  if (over) {
+    for (const [a, b] of back) lining(f, a, b, 12);
+    for (const [i, runs] of sides.entries()) {
+      const side = StyledFrame.of([f.at(i * w, 0), f.at(i * w, d), f.at(w - i * w, d), f.at(w - i * w, 0)], floor);
+      for (const [a, b] of runs) lining(side, a, b, 11);
+    }
+  } else for (const [a, b] of back) {
     // To just under the top of the strip that ends them.
     box("shower-tile", a, 0, b, 12, base, H - 2);
     box(edge, a, 12, b, 16, H - 8, H);
     if (deco) box(edge, a, 12, b, 15, H - 42, H - 37);
   }
-  for (const [i, runs] of sides.entries()) {
+  if (!over) for (const [i, runs] of sides.entries()) {
     for (const [a, b] of runs) {
       const strip = (mat: StyledMaterial, t0: number, t1: number, lo: number, hi: number) =>
         box(mat, sideX(i, i ? t1 : t0), a, sideX(i, i ? t0 : t1), b, lo, hi);
@@ -177,18 +203,21 @@ export function showerParts(s: Furnished, style: StyleName): StyledPart[] {
     for (let n = 0; n < 5; n++) box("dark", x - r + 9, cy - 21 + n * 9, x + r - 9, cy - 16 + n * 9, base - 11, base - 9);
   }
 
-  // Wall flanges, mixer, exposed supply and overhead rose.
-  const arm = Math.min(365, d * 0.43),
-    head = H - 68,
-    valve = 1080;
+  // Wall flanges, mixer, exposed supply and overhead rose: all of it lower where something is over it.
+  const arm = Math.min(365, d * 0.43);
+  const wet = [f.at(Math.max(0, x - 200), 0), f.at(Math.min(w, x + 200), 0), f.at(Math.min(w, x + 200), arm + 150), f.at(Math.max(0, x - 200), arm + 150)];
+  const high = over ? Math.min(H, lowestUnder(over, wet) - FIT - floor) : H;
+  const lowered = high < H;
+  const head = high - 68,
+    valve = lowered ? Math.min(1080, high - 560) : 1080;
   const radius = Math.min(w * 0.21, d * 0.22, country ? 110 : deco ? 124 : 142);
-  for (const height of [valve, H - 188]) {
+  for (const height of [valve, high - 188]) {
     socket(finish, x, height, 34, 0, 24);
     socket(finish, x, height, 13, 22, 70);
   }
-  disc(finish, x, 67, 12, valve, H - 17);
-  box(finish, x - 12, 67, x + 12, arm, H - 40, H - 16, roller, true);
-  disc(finish, x, arm, 11, head - 4, H - 17);
+  disc(finish, x, 67, 12, valve, high - 17);
+  box(finish, x - 12, 67, x + 12, arm, high - 40, high - 16, roller, true);
+  disc(finish, x, arm, 11, head - 4, high - 17);
   disc(edge, x, arm, 20, head - 1, head + 14);
   if (country) {
     disc(finish, x, arm, radius, head - 28, head + 2, 0.35, 32);
@@ -228,9 +257,9 @@ export function showerParts(s: Furnished, style: StyleName): StyledPart[] {
 
   // Height-adjustable hand shower and the hanging loop of its hose.
   const hand = x + Math.min(172, w * 0.24),
-    cradle = 1480;
-  for (const h of [1250, 1630]) socket(finish, hand, h, 16, 0, 58);
-  disc(finish, hand, 56, 9, 1238, 1642);
+    cradle = lowered ? Math.min(1480, high - 220) : 1480;
+  for (const h of lowered ? [cradle - 230, cradle + 150] : [1250, 1630]) socket(finish, hand, h, 16, 0, 58);
+  disc(finish, hand, 56, 9, lowered ? cradle - 242 : 1238, lowered ? cradle + 162 : 1642);
   socket(finish, hand, cradle, 20, 45, 113);
   disc(country ? "sanitary" : finish, hand, 110, 15, cradle - 105, cradle + 86);
   if (deco || country) {
@@ -256,11 +285,11 @@ export function showerParts(s: Furnished, style: StyleName): StyledPart[] {
       [hand + 18, 158, 670],
       [hand, 110, cradle - 115]
     ] as const
-  ).map(([a, b, h]) => ({ ...f.at(a, b), z: floor + h }));
-  box(country ? "metal" : "trim", x - 32, 54, hand + 32, 206, 444, cradle - 110, { shape: "hose", knots });
+  ).map(([a, b, h], k) => ({ ...f.at(a, b), z: floor + (lowered && k > 0 && k < 6 ? (h * valve) / 1080 : h) }));
+  box(country ? "metal" : "trim", x - 32, 54, hand + 32, 206, lowered ? (444 * valve) / 1080 : 444, cradle - 110, { shape: "hose", knots });
 
   // A small shelf with pump and capped bottles on the other side.
-  if (w >= 680 && back.some(([a, b]) => a <= x - 220 && b >= x - 54)) {
+  if (w >= 680 && high > 1500 && back.some(([a, b]) => a <= x - 220 && b >= x - 54)) {
     const u = x - 181;
     box(finish, u - 65, 10, u + 65, 116, 1300, 1310, rounded(5));
     for (const [a, mat, h] of [
@@ -274,13 +303,18 @@ export function showerParts(s: Furnished, style: StyleName): StyledPart[] {
     }
     box(finish, u - 37, 56, u - 1, 68, 1464, 1472, rounded(3));
   }
-  for (const [i, pane] of panes.entries()) {
+  // A curve's glass is level all round.
+  const round = over && shape === "QUADRANT" ? Math.min(...panes.map((pane) => lowestUnder(over, pane.footprint))) - FIT : Infinity;
+  for (const [i, whole] of panes.entries()) {
+    const pane = whole.top > round ? { ...whole, top: round } : whole;
     const curved = shape === "QUADRANT" && i > 0 && i < panes.length - 1;
     const slides = shape === "CORNER_ENTRY" && !doored;
     panel(parts, pane, floor, style, {
       curved,
       screen: shape === "WALK_IN",
       slides,
+      over,
+      grasp: over && Math.min(SHOWER_HANDLE, lowestUnder(over, tray.footprint) - FIT - 200 - floor),
       hinged: pane.door,
       // A quadrant drawn with no doors of its own has a handle in the middle of its curve.
       handle: slides ? (i === 0 ? "end" : "start") : pane.door || (curved && !doored && i === Math.floor(panes.length / 2)) ? "start" : undefined
@@ -296,8 +330,11 @@ export function showerDoorParts(s: Furnished, style: StyleName): StyledPart[] {
   const parts: StyledPart[] = [];
   const panes = s.parts.filter((p) => p.material === "glass");
   const slides = s.id.includes(":door:") && (s.slide !== undefined || panes.length > 1);
+  const floor = s.bottom - SHOWER_DOOR_BOTTOM;
+  // The handle where the scene hung it, which is the middle of what a click takes hold of.
+  const lower = s.overhead && s.grip ? { over: s.overhead, grasp: s.grip.bottom + 190 - floor } : {};
   for (const [i, pane] of panes.entries()) {
-    panel(parts, pane, s.bottom - SHOWER_DOOR_BOTTOM, style, { curved: panes.length > 1, hinged: !slides, handle: i === 0 ? "start" : undefined, outside: slides ? "flush" : "handle" });
+    panel(parts, pane, floor, style, { ...lower, curved: panes.length > 1, hinged: !slides, handle: i === 0 ? "start" : undefined, outside: slides ? "flush" : "handle" });
   }
   joinArc(parts);
   return parts;
@@ -343,6 +380,9 @@ interface PaneLook {
   handle?: "start" | "end" | undefined;
   /** What is on the outside of a door that opens: the same handle, or a pull flush with the glass where fixed glass passes it. */
   outside?: "handle" | "flush" | undefined;
+  /** What is over it, and how high its handle is then. */
+  over?: readonly Overhead[] | undefined;
+  grasp?: number | undefined;
 }
 
 // Use the clipped panes as local frames. Each pane's second axis points towards the tray, so handles stay on the right
@@ -352,7 +392,7 @@ function panel(
   pane: StyledPart,
   floor: number,
   style: StyleName,
-  { curved, screen, slides, hinged, handle, outside }: PaneLook
+  { curved, screen, slides, hinged, handle, outside, over, grasp = SHOWER_HANDLE }: PaneLook
 ): void {
   const deco = style === "art-deco",
     country = style === "country";
@@ -363,24 +403,52 @@ function panel(
   const top = pane.top - floor,
     base = pane.bottom - floor;
   const box = (...args: Parameters<StyledFrame["box"]>) => parts.push(f.box(...args));
+  // Under a slope its frame runs along it.
+  const front = over && !curved && !fits(pane, over, FIT) ? frontUnder(f, over, 0, width, base, top, -5, depth + 6) : undefined;
+  if (over && !curved && !front && !fits(pane, over, FIT)) return;
+  const line = (by: number): Top => either(inside(front!.top, by), level(0, front!.x1 - front!.x0, -1), 0, front!.x1 - front!.x0, Math.max);
+  /** How high it is from a to b. */
+  const high = (a: number, b: number): number => {
+    if (!front) return top;
+    const [from, to] = [a, b].map((x) => Math.min(front.x1 - front.x0, Math.max(0, x - front.x0))) as [number, number];
+    return to > from ? base + lowest(front.top, from, to) : base;
+  };
   const glass = curved || width < 4 * INSIDE ? pane.footprint : [f.at(INSIDE, 0), f.at(width - INSIDE, 0), f.at(width - INSIDE, depth), f.at(INSIDE, depth)];
-  parts.push({ ...pane, footprint: glass, bottom: pane.bottom + INSIDE, top: pane.top - INSIDE, material: "shower-glass", ...(curved ? { facet: true } : {}) });
+  if (front) {
+    const wide = front.x1 - front.x0;
+    const own = new StyledFrame([f.at(front.x0, 0), f.at(front.x1, 0), f.at(front.x1, depth), f.at(front.x0, depth)], wide, depth, floor + base);
+    const add = (mat: StyledMaterial, a: number, b: number, lo: number | Top, hi: number | Top, out: number): void => {
+      if (b - a > 1) parts.push(...boards(own, mat, a, b, lo, hi, -out, depth + out));
+    };
+    const rail = deco ? 23 : country ? 18 : 7;
+    const post = Math.min(wide / 4, deco ? 18 : country ? 15 : 5);
+    const sill = either(level(0, wide, rail), front.top, 0, wide, Math.min);
+    const head = either(line(rail), level(0, wide, rail), 0, wide, Math.max);
+    add("shower-glass", INSIDE, wide - INSIDE, INSIDE, line(INSIDE), 0);
+    add(finish, 0, wide, 0, sill, 4);
+    add(finish, 0, wide, head, front.top, 4);
+    if (deco) add("metal", 0, wide, line(45), line(40), 2);
+    for (const start of [0, wide - post]) add(finish, start, start + post, rail, head, 5);
+  } else parts.push({ ...pane, footprint: glass, bottom: pane.bottom + INSIDE, top: pane.top - INSIDE, material: "shower-glass", ...(curved ? { facet: true } : {}) });
   // Polished edge and sill channel. Keep the quadrant's arc continuous.
   const rail = deco ? 23 : country ? 18 : 7;
-  box(finish, 0, -4, width, depth + 4, base, base + rail);
-  box(finish, 0, -4, width, depth + 4, top - rail, top);
-  if (deco) box("metal", 0, -2, width, depth + 2, top - 45, top - 40);
-  if (!curved) {
+  if (!front) {
+    box(finish, 0, -4, width, depth + 4, base, base + rail);
+    box(finish, 0, -4, width, depth + 4, top - rail, top);
+    if (deco) box("metal", 0, -2, width, depth + 2, top - 45, top - 40);
+  }
+  if (!curved && !front) {
     const post = Math.min(width / 4, deco ? 18 : country ? 15 : 5);
     for (const start of [0, width - post]) box(finish, start, -5, start + post, depth + 5, base + rail, top - rail);
   }
   if (screen || width < 70) return;
-  if (slides) {
+  if (slides && !front) {
     box(finish, width / 2 - 6, -4, width / 2 + 6, depth + 4, base + rail, top - rail);
     for (const z of [base + rail, top - rail - 12]) box(finish, 0, -5, width, depth + 5, z, z + 12);
   }
   if (hinged && width > 220) {
-    for (const z of [base + 315, top - 320]) {
+    const upper = high(width - 59, width - 5) - 320;
+    for (const z of upper > base + 420 ? [base + 315, upper] : [base + 315]) {
       box(finish, width - 59, -5, width - 5, depth + 6, z - 35, z + 35, rounded(4));
       parts.push(f.ellipse(finish, width - 16, 6, 10, 10, z - 44, z + 44));
     }
@@ -392,12 +460,12 @@ function panel(
   for (const out of outside === "handle" ? [false, true] : [false]) {
     const across = (from: number, to: number): [number, number] => (out ? [depth - to, depth - from] : [from, to]);
     const [near, far] = across(-5, 52);
-    for (const z of [1040 - h, 1040 + h]) box(finish, u - 10, near, u + 10, far, z - 10, z + 10, roller, true);
+    for (const z of [grasp - h, grasp + h]) box(finish, u - 10, near, u + 10, far, z - 10, z + 10, roller, true);
     const [d0, d1] = across(38, 56);
     const middle = out ? depth - 46 : 46;
-    if (deco) box("metal", u - 9, d0, u + 9, d1, 1008 - h, 1072 + h, rounded(4));
-    else parts.push(f.ellipse(finish, u, middle, 10, 10, 1020 - h, 1060 + h));
-    if (country) parts.push(f.ellipse("sanitary", u, middle, 13, 13, 980, 1100));
+    if (deco) box("metal", u - 9, d0, u + 9, d1, grasp - 32 - h, grasp + 32 + h, rounded(4));
+    else parts.push(f.ellipse(finish, u, middle, 10, 10, grasp - 20 - h, grasp + 20 + h));
+    if (country) parts.push(f.ellipse("sanitary", u, middle, 13, 13, grasp - 60, grasp + 60));
   }
-  if (outside === "flush") box(finish, u - 14, -3, u + 14, 0, 970, 1110, rounded(3));
+  if (outside === "flush") box(finish, u - 14, -3, u + 14, 0, grasp - 70, grasp + 70, rounded(3));
 }

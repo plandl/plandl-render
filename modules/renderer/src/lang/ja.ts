@@ -7,6 +7,7 @@ export default addWords<DrawingWords>("ja", {
   stairUp: "UP",
   stairDown: "DN",
   openBelow: "吹き抜け",
+  corridor: "共用廊下",
   storeyCount: { other: "{n} 階建て" },
   metres: "{n} m",
   squareMetres: "{n} m²",

@@ -15,8 +15,9 @@ import { applianceParts, cabinetParts, cornerCabinet, cutCabinetParts } from "./
 import { accessories, fixtureTrim, mediaParts, mirrorParts } from "./fittings.js";
 import { rounded } from "./frame.js";
 import { bedding, bedside, cotParts, officeChair, seating, stool } from "./upholstery.js";
+import { cutParts, FIT, fits, lowestUnder, type Overhead } from "../overhead.js";
 import type { LoftSection } from "../scene.js";
-import type { Furnished, Point, StyledPart, StyledSolid, StyleName } from "./types.js";
+import type { Furnished, Point, StyledForm, StyledPart, StyledSolid, StyleName } from "./types.js";
 
 // Draws furniture and mats in a style: each kind in a file of its own, and here the dining chairs, tables, beds, sofas
 // and armchairs.
@@ -149,8 +150,46 @@ const BATHROOM: ReadonlySet<string | undefined> = new Set(["BIDET", "TOILET", "B
 
 const furnished = (s: StyledSolid): s is Furnished => s.parts !== undefined;
 
-/** What a style draws for a solid that has parts: its own shapes for furniture and mats, the parts as they are for the rest. */
+/**
+ * What a style draws for a solid that has parts: its own shapes for furniture and mats, the parts as they are for the rest.
+ * Under a stair or an attic's roof it draws a piece whole, and that is cut to what is over it as the scene cuts its own.
+ */
 export function furnitureParts(s: StyledSolid, style: StyleName): StyledPart[] {
+  const over = s.overhead;
+  if (!over || s.kind !== "furniture" || !furnished(s)) return design(s, style);
+  // The scene had no room for any of it.
+  if (s.whole && s.parts.length === 0) return [];
+  // A wardrobe's leaf has its design drawn to the slope itself.
+  const leaf = s.wardrobe && s.id.includes(":door:");
+  const { whole, ...rest } = s;
+  const piece: Furnished = whole && !leaf ? { ...rest, ...whole } : s;
+  const drawn = settled(design(piece, style), piece, over);
+  return cutParts(drawn, piece.top, piece.bottom, over, s.wardrobe && !leaf ? FIT : undefined);
+}
+
+/** What stands on a basin, a desk or a table, such as a tap, made lower to fit under what is over it, down to this share of its height. */
+const LOWEST_SHARE = 0.4;
+const STANDS_ON: ReadonlySet<string | undefined> = new Set(["SINK", "DESK", "TABLE", "CABINET", "TOILET", "BIDET"]);
+
+function settled(parts: StyledPart[], s: Furnished, over: readonly Overhead[]): StyledPart[] {
+  if (!STANDS_ON.has(s.fitting)) return parts;
+  const on = parts.filter((p) => p.bottom >= s.top - 1);
+  if (on.every((p) => fits(p, over))) return parts;
+  const high = Math.max(...on.map((p) => p.top)) - s.top;
+  const share = (Math.min(...on.map((p) => lowestUnder(over, p.footprint))) - FIT - s.top) / high;
+  if (share < LOWEST_SHARE || share >= 1) return parts;
+  const at = (z: number): number => s.top + (z - s.top) * share;
+  const lower = <P extends { z: number }>(p: P): P => ({ ...p, z: at(p.z) });
+  return parts.map((p) => {
+    if (!on.includes(p)) return p;
+    const form: StyledForm | undefined =
+      p.form?.shape === "hose" ? { ...p.form, knots: p.form.knots.map(lower) } : p.form?.shape === "skin" ? { ...p.form, rings: p.form.rings.map((ring) => ring.map(lower)) } : p.form;
+    return { ...p, bottom: at(p.bottom), top: at(p.top), ...(form ? { form } : {}), ...(p.faces ? { faces: p.faces.map((v, k) => (k % 3 === 2 ? at(v) : v)) } : {}) };
+  });
+}
+
+/** A piece as a style has it where there is room for all of it. */
+function design(s: StyledSolid, style: StyleName): StyledPart[] {
   if (s.kind === "mat") return entryMatParts(s, style);
   if (!furnished(s)) return [];
   const parts = s.parts;

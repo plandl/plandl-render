@@ -37,6 +37,8 @@ export default addWords<ViewerWords>("zh", {
   outdoors: "户外",
   outsideGate: "户外，院门前",
   outsideDoor: "户外，入户门前",
+  inCorridor: "公共走廊",
+  corridorDoor: "公共走廊，入户门前",
   options: "选项",
   optionsTitle: "选项：此平面图提供的不同方案，例如某个房间的家具或门廊",
   show: "在图纸上显示",
