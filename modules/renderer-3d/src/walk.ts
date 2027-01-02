@@ -22,6 +22,8 @@ export const EYE_HEIGHT = 1600;
 /** A person, as a cylinder: how wide round (the radius) and how tall, mm. */
 export const BODY_RADIUS = 150;
 export const BODY_HEIGHT = 1800;
+/** How far from the middle of an apartment's front door its doorway reaches, mm: half the widest door, and the wall. */
+const DOORWAY = 700;
 /** The highest step up that can be walked onto, and the deepest step down, mm: more than that is a wall or a drop. */
 export const STEP_UP = 300;
 export const STEP_DOWN = 600;
@@ -542,9 +544,11 @@ export class WalkWorld {
     return !this.scene.solids.some((solid) => solid.kind === "slab" && solid.material === "floor" && Math.abs(solid.top - z) < 1 && inside(solid.footprint, x, y));
   }
 
-  /** Whether a point is on the floor of the building's corridor, outside an apartment's front door. */
+  /** Whether a point is in the building's corridor, outside an apartment's front door, or in that door's own doorway. */
   inCorridor(x: number, y: number): boolean {
-    return this.scene.apartment !== undefined && this.scene.solids.some((solid) => solid.kind === "slab" && isCorridor(solid) && inside(solid.footprint, x, y));
+    if (!this.scene.apartment) return false;
+    if (this.scene.solids.some((solid) => solid.kind === "slab" && isCorridor(solid) && inside(solid.footprint, x, y))) return true;
+    return this.scene.entrances.some((door) => Math.hypot(x - door.x, y - door.y) < DOORWAY && this.outdoors(x, y, door.z));
   }
 
   /**

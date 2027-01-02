@@ -84,6 +84,8 @@ test("a walk starts in the corridor, facing the front door, and goes in through 
   assert.equal(start.x, 5550);
   assert.ok(Math.abs(start.heading + Math.PI / 2) < 1e-9);
   assert.equal(world.standAt(start.x, start.y, 0), 0);
+  // All the way in, the walker is in the corridor or in the apartment, never out of doors.
+  for (let y = start.y; y > 7000; y -= 25) assert.ok(world.inCorridor(start.x, y) !== !world.outdoors(start.x, y, 0), `at ${y}`);
   const entry = walkEntry(scene, world);
   assert.ok(entry.entry.y < scene.entrances[0].y - 500, JSON.stringify(entry));
   const walked = world.move(start, 0, entry.entry.y - start.y);
