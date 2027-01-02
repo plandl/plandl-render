@@ -18,6 +18,8 @@ export interface DrawingWords {
   stairDown: string;
   /** In a void, whose floor is the storey below. */
   openBelow: string;
+  /** On the piece of the building's corridor outside an apartment's front door. */
+  corridor: string;
   /** After a building's name on a plot, when it has two or more. */
   storeyCount: Plural;
   /** Lengths and areas; feet and inches are written ′ and ″ in every language. */
@@ -43,6 +45,7 @@ export const DRAWING_WORDS: DrawingWords = {
   stairUp: "UP",
   stairDown: "DN",
   openBelow: "open below",
+  corridor: "Corridor",
   storeyCount: { one: "{n} storey", other: "{n} storeys" },
   metres: "{n} m",
   squareMetres: "{n} m²",

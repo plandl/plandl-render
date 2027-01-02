@@ -161,6 +161,8 @@ const plans = [
 test("every example and test house gets a roof of every type, the same each time", () => {
   for (const url of plans) {
     const plan = load(url);
+    // An apartment has none (apartment.test.mjs).
+    if (plan.apartment) continue;
     for (const type of ["HIP", "GABLE", "SHED", "FLAT"]) {
       const first = buildRoofs(plan, { type });
       assert.deepEqual(first.failures, [], `${url.pathname} ${type}`);

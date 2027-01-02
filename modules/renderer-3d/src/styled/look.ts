@@ -44,8 +44,10 @@ import { sunVector } from "../sun.js";
 import { textureFor } from "../textures.js";
 import type { MovingPart } from "../transitions/paper.js";
 import type { ViewOptions, ViewSun } from "../viewer.js";
+import { cityHaze, corridorLamps, dropLamps, lightCorridor } from "../city-mesh.js";
 import { boundary } from "./boundary.js";
 import { bathroomModel } from "./bathroom.js";
+import { City } from "./city.js";
 import { LOOKS, NO_SHADOW, PLANT_ROLES } from "./catalog.js";
 import { coastLight } from "./coastal-sunset.js";
 import { elevations, exteriorWindows, reveals } from "./details.js";
@@ -166,6 +168,9 @@ export class StyledLook {
   reveals: InstancedMesh | undefined;
   life: Inhabited | undefined;
   street: Neighbourhood | undefined;
+  /** For an apartment: the city a walker sees from it, and the lamps of the corridor outside its door. */
+  city: City | undefined;
+  private corridor: ReturnType<typeof corridorLamps> = [];
   beams: Mesh | undefined;
   leaves: FallingLeaves | undefined;
   /** The chairs and cupboard doors a click moves, and those of the look before this one, of the same scene. */
@@ -292,6 +297,12 @@ export class StyledLook {
     this.ground.position.set((min.x + max.x) / 2000, (min.y + max.y) / 2000, 0);
     this.groundCut = undefined;
     this.shownSeason = undefined;
+    this.ground.material.setPlain(model.apartment !== undefined);
+    if (model.apartment) {
+      this.city = new City(model.apartment, style);
+      this.corridor = corridorLamps(model.apartment);
+      this.scene.add(this.city.group, ...this.corridor.flatMap(({ light, fitting }) => [light, fitting]));
+    }
     if (this.plan) this.dress(this.plan, model);
     // The styles' own trees carry the garden's lights on their own branches.
     const wound = this.trees?.lights ?? [];
@@ -303,24 +314,30 @@ export class StyledLook {
     const { style, scene } = this;
     this.lights.build(plan, model, style, this.motion);
     const elevation = elevations(plan, model);
-    this.lights.hangPorches(elevation.entries);
-    if (plan.plot || !plan.plans?.length) {
+    // An apartment has no porch, garden or street of its own: only the city.
+    const house = model.apartment === undefined;
+    if (house) this.lights.hangPorches(elevation.entries);
+    if (house && (plan.plot || !plan.plans?.length)) {
       this.garden = landscape({ model, plan, snowDepth: this.masks.snowDepth, elevation, region: this.region, mulch: this.library.get("soil").map });
       this.near = grove(this.garden.near, style, "near");
     }
     const windows = exteriorWindows(plan, model);
     this.reveals = reveals(windows, this.library.get("frame"));
-    const context = (this.context = surroundings(plan, style, model, this.region, this.library.get("water").userData.waveTime as { value: number }));
-    if (context.shore) {
-      context.shore.onAfterRender = (_renderer, _scene, camera, _geometry, material) => {
-        if (camera === this.camera && material === context.shore!.material && context.surfSeen(camera)) this.waterSeen = true;
-      };
+    if (house) {
+      const context = (this.context = surroundings(plan, style, model, this.region, this.library.get("water").userData.waveTime as { value: number }));
+      if (context.shore) {
+        context.shore.onAfterRender = (_renderer, _scene, camera, _geometry, material) => {
+          if (camera === this.camera && material === context.shore!.material && context.surfSeen(camera)) this.waterSeen = true;
+        };
+      }
+      scene.add(context.group);
+      this.ornaments = ornaments(windows, style, elevation);
+      scene.add(this.ornaments);
     }
     this.trees = grove(model.trees ?? [], style);
     this.decor = diningDecor(style, this.lights.uniforms, model.decor ?? [], model.artwork ?? []);
     this.trim = interior(plan, model, style, this.lights.uniforms);
-    this.ornaments = ornaments(windows, style, elevation);
-    scene.add(this.reveals, this.context.group, this.trees.group, this.decor, this.trim, this.ornaments);
+    scene.add(this.reveals, this.trees.group, this.decor, this.trim);
     if (this.garden && this.near) scene.add(this.garden.group, this.near.group);
   }
 
@@ -329,8 +346,10 @@ export class StyledLook {
     if (!this.plan || !this.model) return;
     this.life = inhabited(this.plan, this.model, this.lights.uniforms, fires as unknown as readonly Fire[], this.household);
     this.life.style(this.style);
+    this.scene.add(this.life.group);
+    if (this.model.apartment) return;
     this.street = neighbourhood(frontage(this.plan, this.model), this.model, fires);
-    this.scene.add(this.life.group, this.street.group);
+    this.scene.add(this.street.group);
   }
 
   /** Plants the trees of another place, round a house already built. */
@@ -425,11 +444,14 @@ export class StyledLook {
       bucket.mesh.visible = shown || !NO_SHADOW.has(bucket.material);
       if (changed) bucket.plant?.apply(season);
     }
-    if (changed) for (const scenery of [this.trees, this.near, this.context, this.garden]) scenery?.season(season);
+    if (changed) for (const scenery of [this.trees, this.near, this.context, this.garden, this.city]) scenery?.season(season);
     this.life?.show(cut);
     // From outside the whole house is seen, with what is round it; cut away, it stands alone, or in its garden on a plot.
     const whole = roof && cut >= model.storeys.length - 1;
     const soft = !options.sun;
+    // The city is for whoever stands inside: from above an apartment is laid on plain ground.
+    if (this.city) this.city.group.visible = walking;
+    this.ground.visible = !(this.city && walking);
     if (this.trees) this.trees.group.visible = cut >= level;
     for (const mesh of this.trim?.children ?? []) {
       mesh.visible = (roof || !mesh.userData.fixture) && solidShown(mesh.userData as { storey: number; ceiling?: boolean }, cut, roof);
@@ -461,6 +483,8 @@ export class StyledLook {
       this.beam.opacity = dusk * 0.6;
     }
     this.context?.evening(dusk);
+    this.city?.evening(dusk);
+    lightCorridor(this.corridor, walking, dusk);
     this.context?.setTreeShadows(soft);
     this.lights.update(dusk, cut, roof, model.bounds.max.z / 1000);
     this.light(sun, walking, roof);
@@ -495,7 +519,9 @@ export class StyledLook {
     this.context?.sunset(coastSun);
     (scene.background as Color).set(sky.background);
     this.ground.material.setHaze(sky.background);
-    scene.fog = roof ? new FogExp2(sky.background, Math.min(0.0065, 140 / Math.max(1, max.x - min.x, max.y - min.y))) : null;
+    const { city } = this;
+    const haze = city ? cityHaze(city.height) : Math.min(0.0065, 140 / Math.max(1, max.x - min.x, max.y - min.y));
+    scene.fog = roof ? new FogExp2(sky.background, haze) : null;
     renderer.toneMappingExposure = (walking ? 1.21 : roof ? 0.91 : 1.07) + (walking ? 0.23 : 0.32) * dusk;
     scene.environmentIntensity = sky.environment * (walking ? 1.45 : 1.07);
     fill.color
@@ -569,6 +595,8 @@ export class StyledLook {
         weather: options.weather ?? "clear",
         sun: options.sun !== undefined
       }) ?? false;
+    const traffic = this.city !== undefined && host.inside && !this.moving && this.city.seen(this.camera);
+    if (traffic && !still) this.city!.drive(now / 1000);
     const rain = this.weather.frame(water.value, still, this.moving);
     const twinkle = this.festive.frame(water.value, playing);
     const drifting = this.drift(water.value, still);
@@ -577,7 +605,7 @@ export class StyledLook {
       if (this.furnitureMoving) host.render();
       else if (this.model) this.lights.shade(this.model, this.style, this.motion);
     }
-    return { wants: playing && (alive || street || rain || twinkle || drifting), rain };
+    return { wants: playing && (alive || street || traffic || rain || twinkle || drifting), rain };
   }
 
   /** The autumn's leaves, seen from outside and by a walker; true while any is falling. */
@@ -632,8 +660,8 @@ export class StyledLook {
 
   /** What stands round the house or hangs in it, which shows once the house stands. */
   get setting(): Object3D[] {
-    const { trees, context, reveals, ornaments, near, street, festive, beams, lights, leaves } = this;
-    const objects = [trees?.group, context?.group, reveals, ornaments, near?.group, street?.group, festive.group, beams, leaves?.group];
+    const { trees, context, reveals, ornaments, near, street, city, festive, beams, lights, leaves } = this;
+    const objects = [city?.group, trees?.group, context?.group, reveals, ornaments, near?.group, street?.group, festive.group, beams, leaves?.group];
     return [...objects, ...lights.spills.map((spill) => spill.mesh), ...lights.lamps.map((lamp) => lamp.group)].filter(
       (object) => object !== undefined
     );
@@ -684,6 +712,10 @@ export class StyledLook {
       this.reveals.dispose();
       this.reveals.geometry.dispose();
     }
+    dropLamps(this.corridor);
+    this.corridor = [];
+    this.city?.dispose();
+    this.city = undefined;
     this.life = this.street = this.garden = this.near = this.trees = this.context = undefined;
     this.decor = this.trim = this.ornaments = this.reveals = this.beams = undefined;
   }

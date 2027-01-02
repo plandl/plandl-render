@@ -43,12 +43,14 @@ export function groundGeometry(holes: readonly (readonly Point[])[] = [], centre
 
 export class GroundMaterial extends MeshStandardMaterial {
   private readonly haze = { value: new Color("#dbe8f4") };
+  private readonly paper = { value: 0 };
 
   constructor(map: Texture | undefined) {
     super({ color: map ? "#ffffff" : "#a7b98a", roughness: 1, ...(map ? { map } : {}) });
     map?.repeat.set((2 * GROUND_REACH) / GRASS_SIZE, (2 * GROUND_REACH) / GRASS_SIZE);
     this.onBeforeCompile = (shader) => {
       shader.uniforms["hazeColour"] = this.haze;
+      shader.uniforms["paper"] = this.paper;
       shader.vertexShader = shader.vertexShader
         .replace("#include <common>", "#include <common>\nvarying vec2 vGround;")
         .replace("#include <uv_vertex>", `#include <uv_vertex>\nvGround = position.xy * ${(2 * GROUND_REACH).toFixed(1)};`);
@@ -57,6 +59,7 @@ export class GroundMaterial extends MeshStandardMaterial {
           "#include <common>",
           `#include <common>
 uniform vec3 hazeColour;
+uniform float paper;
 varying vec2 vGround;
 float groundHash(vec2 p) {
   vec3 q = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973));
@@ -78,6 +81,7 @@ float groundNoise(vec2 p) {
   float dry = smoothstep(0.55, 0.9, groundNoise(vGround / 41.0 + 5.0));
   diffuseColor.rgb *= mix(0.8, 1.12, broad);
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.18, 1.08, 0.72), dry * 0.55);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.64, 0.655), paper);
 }`
         )
         .replace(
@@ -89,6 +93,11 @@ float groundNoise(vec2 p) {
 #include <tonemapping_fragment>`
         );
     };
+  }
+
+  /** Plain grey instead of grass: what an apartment seen from above is laid on, which has no land. */
+  setPlain(on: boolean): void {
+    this.paper.value = Number(on);
   }
 
   /** The colour the far ground fades to: the sky's at the horizon. */

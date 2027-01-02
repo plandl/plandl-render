@@ -37,6 +37,8 @@ export default addWords<ViewerWords>("tr", {
   outdoors: "Dışarıda",
   outsideGate: "Dışarıda, bahçe kapısında",
   outsideDoor: "Dışarıda, giriş kapısında",
+  inCorridor: "Koridor",
+  corridorDoor: "Koridorda, giriş kapısında",
   options: "Seçenekler",
   optionsTitle: "Seçenekler: bu planın sunduğu alternatifler, örneğin bir odanın mobilyası ya da bir veranda",
   show: "Çizimde göster",

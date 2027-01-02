@@ -470,7 +470,8 @@ export class PlanStage {
    * Shows the model from outside it: 3D, straight down with the roofs off, or Outside, from the front left with them on.
    * Choosing it again puts its camera back; while walking it stops, flying out to it.
    */
-  private chooseLook(look: Look): void {
+  private chooseLook(wanted: Look): void {
+    const look = this.lookFor(wanted);
     if (this.landing) return this.afterLanding(() => this.chooseLook(look));
     this.closeStoreyMenu();
     // Outside, chosen, goes slowly round the house until the reader takes hold of the model.
@@ -499,6 +500,11 @@ export class PlanStage {
     };
     if (!this.viewer || this.pendingLook) show();
     else void this.busy.run("look", this.lookShown(), this.speech.t("updating"), show, () => this.picture());
+  }
+
+  /** How a plan can be seen: an apartment, which has no roof and nothing round it, from the top whatever was asked for. */
+  private lookFor(look: Look): Look {
+    return this.plan?.apartment ? "top" : look;
   }
 
   /** What is drawn for the first time with a look: the rooms from the top, the roofs from outside, and the weather. */
@@ -757,14 +763,16 @@ export class PlanStage {
       this.focusModel();
     };
     const house = this.currentHouse(plan);
-    const outdoors = this.viewer?.isOutdoors === true;
+    const { apartment } = plan;
+    // A balcony is part of its apartment's storey.
+    const outdoors = (apartment ? this.viewer?.isInCorridor : this.viewer?.isOutdoors) === true;
     const storey = outdoors ? undefined : this.currentStorey();
     const houses = walkHouses(plan).map(({ name, label }) => menuItem(label, name === house, go(() => this.walkInto(name, this.currentStorey()))));
     const storeys = walkStoreys(plan, house).map(({ index, label }) => menuItem(label, storey === index, go(() => this.walkInto(house, index))));
     if (storeys.length === 0) storeys.push(menuItem(this.speech.t("indoors"), !outdoors, go(() => this.walkInto(house, 0))));
     // At the way in of the house one is in, or with none on a site at its gate or any house's door.
     const gate = house === undefined && this.sceneOf(plan).entrances.some((entrance) => entrance.id.startsWith("gate@"));
-    const outside = [menuItem(this.speech.t(gate ? "outsideGate" : "outsideDoor"), outdoors, go(() => this.walkOutside(house)))];
+    const outside = [menuItem(this.speech.t(apartment ? "corridorDoor" : gate ? "outsideGate" : "outsideDoor"), outdoors, go(() => this.walkOutside(house)))];
     return [...menuSection(storeyMenu, this.speech.t("house"), houses), ...menuSection(storeyMenu, houses.length > 0 ? this.speech.t("storey") : undefined, storeys), ...menuSection(storeyMenu, undefined, outside)];
   }
 
@@ -795,7 +803,7 @@ export class PlanStage {
     const { speech } = this;
     const houses = plan ? walkHouses(plan) : [];
     const walked = plan ? [undefined, ...houses.map((house) => house.name)].flatMap((house) => walkStoreys(plan, house)) : [];
-    const names = [speech.t(choices.length > 1 ? "allStoreys" : "oneStorey"), speech.t("indoors"), speech.t("outdoors"), ...[...choices, ...houses, ...walked].map(({ label }) => label)];
+    const names = [speech.t(choices.length > 1 ? "allStoreys" : "oneStorey"), speech.t("indoors"), speech.t("outdoors"), ...(plan?.apartment ? [speech.t("inCorridor")] : []), ...[...choices, ...houses, ...walked].map(({ label }) => label)];
     const pen = (this.pen ??= document.createElement("canvas").getContext("2d"));
     if (!pen) return 0;
     const { fontFamily, fontSize, fontWeight } = getComputedStyle(text);
@@ -815,7 +823,7 @@ export class PlanStage {
     if (plan && walking) {
       const house = this.currentHouse(plan);
       const storeys = walkStoreys(plan, house);
-      name = this.viewer!.isOutdoors ? speech.t("outdoors") : storeys[this.currentStorey()]?.label ?? walkHouses(plan).find((candidate) => candidate.name === house)?.label ?? speech.t("indoors");
+      name = this.viewer!.isInCorridor ? speech.t("inCorridor") : this.viewer!.isOutdoors ? speech.t("outdoors") : storeys[this.currentStorey()]?.label ?? walkHouses(plan).find((candidate) => candidate.name === house)?.label ?? speech.t("indoors");
     } else if (choosable) name = choices.find((choice) => choice.value === this.shownStorey())?.label ?? speech.t("allStoreys");
     // A site's drawing shows its houses' ground floors.
     else if (choices.length > 1) name = choices[0]!.label;
@@ -952,8 +960,8 @@ export class PlanStage {
     this.pendingSpin = false;
     if (view.mode) this.setMode(view.mode);
     if (view.look) {
-      this.look = view.look;
-      if (this.mode === "3d") this.pendingLook = view.look;
+      this.look = this.lookFor(view.look);
+      if (this.mode === "3d") this.pendingLook = this.look;
     }
     if (view.model?.camera || view.model?.walk) this.pendingLook = undefined;
     this.showModes();
@@ -1121,8 +1129,8 @@ export class PlanStage {
         this.leaving = false;
       }
     } else {
-      this.look = look;
-      this.pendingLook = look;
+      this.look = this.lookFor(look);
+      this.pendingLook = this.look;
       this.box.style.height = `${this.modelHeight()}px`;
     }
     this.mode = mode;
@@ -1355,6 +1363,13 @@ export class PlanStage {
    */
   show(plan: ResolvedPlan, storey?: string, message?: string): void {
     this.plan = plan;
+    // An apartment is not seen from outside: in the playground a house may have become one.
+    this.parts.controls.outside.hidden = plan.apartment !== undefined;
+    if (this.look !== this.lookFor(this.look)) {
+      this.look = "top";
+      if (this.pendingLook) this.pendingLook = "top";
+      else if (this.mode === "3d" && !this.viewer?.isWalking) this.viewer?.topView();
+    }
     // A plot on the compass says where north starts; a plan alone has none of its own.
     this.panel.startNorth(plan.plot?.north);
     this.showTurns();
@@ -1531,7 +1546,7 @@ export class PlanStage {
       this.showZoom();
       return;
     }
-    const at = `${this.currentStorey()} ${this.viewer.isOutdoors} ${this.plan && this.currentHouse(this.plan)}`;
+    const at = `${this.currentStorey()} ${this.viewer.isOutdoors} ${this.viewer.isInCorridor} ${this.plan && this.currentHouse(this.plan)}`;
     if (at === this.walkerAt) return;
     this.walkerAt = at;
     this.showStorey();
@@ -1547,7 +1562,9 @@ export class PlanStage {
       const { weather } = this.panel.state();
       if (weather !== this.weather && weather !== "clear" && this.style !== "off" && this.viewer && !this.viewer.isWalking && this.look === "top" && !this.applying) {
         this.weather = weather;
-        this.chooseLook("outside");
+        // An apartment's is seen from its windows.
+        if (this.plan?.apartment) this.startWalking();
+        else this.chooseLook("outside");
         return;
       }
       const light = (): void => this.viewer?.set(this.viewOptions());

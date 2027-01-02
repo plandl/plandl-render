@@ -1,6 +1,6 @@
 # @plandl/3d
 
-3D models of [PlanDL](https://plandl.org) floor plans, and the [three.js](https://threejs.org) viewer plandl.org and plandl.com use: walls with their openings, floors and stairs, roofs, furniture, the garden, the sun's position for a place and a time and the sunlit floor through the windows, lamps after dark, doors that open, and walking through the house.
+3D models of [PlanDL](https://plandl.org) floor plans, and the [three.js](https://threejs.org) viewer plandl.org and plandl.com use: walls with their openings, floors and stairs, roofs, furniture, the garden, the sun's position for a place and a time and the sunlit floor through the windows, lamps after dark, doors that open, and walking through the house. An apartment is walked into from its building's corridor and has a made-up city outside its windows, seen from its storey.
 
 ```sh
 npm install @plandl/3d three

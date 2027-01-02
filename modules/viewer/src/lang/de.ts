@@ -37,6 +37,8 @@ export default addWords<ViewerWords>("de", {
   outdoors: "Draußen",
   outsideGate: "Draußen, am Tor",
   outsideDoor: "Draußen, an der Haustür",
+  inCorridor: "Hausflur",
+  corridorDoor: "Im Hausflur, an der Wohnungstür",
   options: "Optionen",
   optionsTitle: "Optionen: die Varianten dieses Plans, etwa die Möbel eines Raums oder eine Veranda",
   show: "In der Zeichnung zeigen",

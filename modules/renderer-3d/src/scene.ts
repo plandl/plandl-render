@@ -1,7 +1,9 @@
 import { allSpaces, storeyPlan } from "@plandl/core";
 import type { FurnitureType, Point, ResolvedColumn, ResolvedFurniture, ResolvedOpening, ResolvedPartition, ResolvedPlan, ResolvedRailing, ResolvedRoom, ResolvedShaft, ResolvedWall, RoomType } from "@plandl/core";
-import { spiralGeometry, STAIR_RAILING_HEIGHT, partitionBox, partitionSlats, OUTSIDE_WALL_HEIGHT, givenUp, lowCeilings, lowestOver, openingOutline, wallInStair, flightsAcross, wallUnderFlight, takenCells, band, convexPieces, attachedParts, CURTAIN_DEPTH, DEFAULT_STOREY_HEIGHT, DOOR_LEAF_THICKNESS, doorFrame, openingLeaves, glassSpans, MIN_FANLIGHT, spanAlong, SLIDING_DOOR_REACH, slidingLeaves, FENCE_POST_SPACING, FURNITURE_HEIGHTS, HOOD_BOTTOM, BIDET, BIDET_BOTTOM, bidetFrame, HOOKS_HEM, HEIGHT_DEFINITIONS, isDiagonal, FOOT_BENCH_HEIGHT, NIGHTSTAND_HEIGHT, openingHeights, opensToCeiling, openingInward, POOL_WATER_DROP, spaceContains, furnitureHeight, GROUND_LEVEL, groundBank, groundCuts, groundHoles, groundOver, groundPits, offsetRings, RAMP_WALL, wellWalls, TREE_FORMS, TREE_TRUNK, treeType, enclosedCourtyards, WALL_CABINET_BOTTOM, RAILING_HEIGHT, railingOutlines, openCorners, voidRailings, stepRailings, flightRailings, undersideAt as stairUndersideAt, railingSlats, SLAB_THICKNESS, STAIR_DEPTH, freeDepth, stairFrame, spaceOutline, shaftStacks, treadsPerFlight, wallPoints, windowGlass, defaultPitch, ROOF_OVERHANG, joinedTerraces, roofOutlines, terraceRoofs, VANITY_DESK, vanityMirror } from "@plandl/core/geometry";
+import { corridorDoors, spiralGeometry, STAIR_RAILING_HEIGHT, partitionBox, partitionSlats, OUTSIDE_WALL_HEIGHT, givenUp, lowCeilings, lowestOver, openingOutline, wallInStair, flightsAcross, wallUnderFlight, takenCells, band, convexPieces, attachedParts, CURTAIN_DEPTH, DEFAULT_STOREY_HEIGHT, DOOR_LEAF_THICKNESS, doorFrame, openingLeaves, glassSpans, MIN_FANLIGHT, spanAlong, SLIDING_DOOR_REACH, slidingLeaves, FENCE_POST_SPACING, FURNITURE_HEIGHTS, HOOD_BOTTOM, BIDET, BIDET_BOTTOM, bidetFrame, HOOKS_HEM, HEIGHT_DEFINITIONS, isDiagonal, FOOT_BENCH_HEIGHT, NIGHTSTAND_HEIGHT, openingHeights, opensToCeiling, openingInward, POOL_WATER_DROP, spaceContains, furnitureHeight, GROUND_LEVEL, groundBank, groundCuts, groundHoles, groundOver, groundPits, offsetRings, RAMP_WALL, wellWalls, TREE_FORMS, TREE_TRUNK, treeType, enclosedCourtyards, WALL_CABINET_BOTTOM, RAILING_HEIGHT, railingOutlines, openCorners, voidRailings, stepRailings, flightRailings, undersideAt as stairUndersideAt, railingSlats, SLAB_THICKNESS, STAIR_DEPTH, freeDepth, stairFrame, spaceOutline, shaftStacks, treadsPerFlight, wallPoints, windowGlass, defaultPitch, ROOF_OVERHANG, joinedTerraces, roofOutlines, terraceRoofs, VANITY_DESK, vanityMirror } from "@plandl/core/geometry";
 import type { TerraceRoofShape } from "@plandl/core/geometry";
+import { apartmentPlace, balconiesAbove, corridorFaces, corridorSolids, underBalcony } from "./apartment.js";
+import type { SceneApartment } from "./apartment.js";
 import { headlightPools } from "./car.js";
 import { chairsOf, furnitureParts, heightIn, LocalFrame, mirrorGlass, vanityGlass, vanityMirrorParts, type Headroom } from "./furniture.js";
 import { anticlockwise, area, clipConvex, EPSILON, rectangle, subtractConvex, tidy } from "./geometry.js";
@@ -20,6 +22,8 @@ import type { StairStep } from "./under-stair.js";
 //
 // Idea from @chanmeng666/archlang-3d (MIT): keep a plain scene description between the plan and the meshes, name each
 // solid for its plan element, and list every height the plan does not state as an assumption.
+
+export type { SceneApartment } from "./apartment.js";
 
 /** What a solid's surfaces are made of; the viewer picks a colour, and for some a texture, for each. */
 export type Material =
@@ -380,6 +384,8 @@ export interface Scene3D {
   festive: FestiveString[];
   bounds: { min: { x: number; y: number; z: number }; max: { x: number; y: number; z: number } };
   assumptions: Assumption[];
+  /** For an apartment: its place in its building, which the viewer draws with the city round it while walking. Omitted for a house. */
+  apartment?: SceneApartment;
   /**
    * The plan the model was built from, which the 3D view's styles (styles.ts) lay the rooms' lamps, tiles and garden out
    * by; without it they draw a house without them. Not enumerable: the model compares and serialises without it.
@@ -460,7 +466,7 @@ function roofOver(part: ResolvedPlan, shapes: readonly TerraceRoofShape[], store
  * (`low` undefined: up to the ceiling), the terrace's roof (its lowest underside there, and its slopes), or the sky (no
  * `regions`).
  */
-function overTerrace(partition: ResolvedPartition, part: ResolvedPlan, above: ResolvedPlan | undefined, shapes: readonly TerraceRoofShape[], reach: number): Array<{ footprint: Point[]; low?: number; regions?: RoofRegion[] }> {
+function overTerrace(partition: ResolvedPartition, part: ResolvedPlan, above: ResolvedPlan | undefined, shapes: readonly TerraceRoofShape[], reach: number, sheltered: boolean): Array<{ footprint: Point[]; low?: number; regions?: RoofRegion[] }> {
   const root = part.terraces.find((terrace) => terrace.name === partition.room)?.compound;
   const upstairs = above ? allSpaces(above).filter((space) => space.type !== "VOID")
     .map(({ bounds }) => rectangle(bounds.minX - reach, bounds.minY - reach, bounds.maxX + reach, bounds.maxY + reach)) : [];
@@ -475,7 +481,7 @@ function overTerrace(partition: ResolvedPartition, part: ResolvedPlan, above: Re
     open = open.flatMap((piece) => subtractConvex(piece, space)).filter((piece) => area(piece) > 100);
   }
   const own = shapes.filter((shape) => shape.terrace.name === root);
-  if (roof?.joined || (open.length === 0 && covered.length > 0)) return whole.map((footprint) => ({ footprint, regions: [] }));
+  if (sheltered || roof?.joined || (open.length === 0 && covered.length > 0)) return whole.map((footprint) => ({ footprint, regions: [] }));
   const under = own.map((shape) => shape.type === "FLAT" ? undefined : terraceRegion(shape)).filter((region) => region !== undefined);
   return [
     ...covered.map((footprint) => ({ footprint, regions: [] })),
@@ -1551,10 +1557,12 @@ function entrancesOf(plan: ResolvedPlan, part: ResolvedPlan, elevation: number):
   const rooms = new Map(part.rooms.filter((room) => room.type === "ROOM").map((room) => [room.name, room]));
   // A courtyard the house closes in is no way in from outside.
   const courtyards = enclosedCourtyards(plan);
+  // An apartment's are its doors to the building's corridor alone.
+  const corridor = plan.apartment && new Set(corridorDoors(plan).map((door) => door.location.line));
   const terraces = new Map(part.terraces.filter((terrace) => !courtyards.has(terrace.compound)).map((terrace) => [terrace.name, terrace]));
   const found: Array<Entrance & { order: number }> = [];
   part.openings.forEach((opening, order) => {
-    if (opening.type === "WINDOW") return;
+    if (opening.type === "WINDOW" || (corridor && !corridor.has(opening.location.line))) return;
     const connection = part.connections.find((candidate) => candidate.location.line === opening.location.line && candidate.type === opening.type);
     if (!connection) return;
     const [one, other] = connection.rooms;
@@ -2105,6 +2113,12 @@ function sceneOn(plan: ResolvedPlan, options: SceneOptions, land: number): Scene
   // The roofs over carports and covered terraces (ROOF OVER), with their heights (core terraceRoofs()).
   const coverShapes = terraceRoofs(plan);
 
+  // An apartment's piece of corridor, and the balconies above its own.
+  if (plan.apartment) {
+    corridorSolids(plan, groundIndex, levels[groundIndex]!, levels[groundIndex + 1]! - SLAB_THICKNESS).forEach(add);
+    storeys.forEach(({ part }, index) => balconiesAbove(plan, part.terraces, storeys[index + 1]?.part, index, levels[index + 1]! - SLAB_THICKNESS).forEach(add));
+  }
+
   storeys.forEach((storey, index) => {
     const L = storey.elevation;
     const top = levels[index + 1]! - SLAB_THICKNESS;
@@ -2269,7 +2283,12 @@ function sceneOn(plan: ResolvedPlan, options: SceneOptions, land: number): Scene
     const corners = openCorners(part);
     const filled = joins.filter((join) => !corners.some(({ at }) => inside(at, join.square)));
     // An outer wall's render shows only on its faces outdoors; the rest are painted inside, as the inner walls are.
-    const faces = outerFaces(walls);
+    const rendered = outerFaces(walls);
+    const inCorridor = corridorFaces(plan);
+    const faces: typeof rendered = (sides, footprint) => {
+      const own = rendered(sides, footprint);
+      return own.outdoors && plan.apartment ? { ...own, outdoors: own.outdoors.filter((point) => !inCorridor(point)) } : own;
+    };
     // The faces that look into a sauna are lined with boards; the other side of the same wall keeps its own finish.
     const lining = linedFaces(part.rooms);
     walls.forEach((wall, wallIndex) => {
@@ -2358,7 +2377,7 @@ function sceneOn(plan: ResolvedPlan, options: SceneOptions, land: number): Scene
     for (const partition of part.partitions ?? []) {
       if (partition.outside) {
         const over = storeys[index + 1]?.part;
-        overTerrace(partition, part, over, coverShapes.filter((shape) => shape.storey === index), plan.defaults.outerThickness - inset).forEach(({ footprint, regions, low: under }, piece) => {
+        overTerrace(partition, part, over, coverShapes.filter((shape) => shape.storey === index), plan.defaults.outerThickness - inset, underBalcony(plan)).forEach(({ footprint, regions, low: under }, piece) => {
           const written = L + (partition.height ?? Infinity);
           const low = Math.min(under ?? top, written, regions === undefined ? L + (partition.height ?? OUTSIDE_WALL_HEIGHT) : Infinity);
           const place = { id: `partition@${partition.location.line}:outside:${piece}`, kind: "post" as const, storey: index, footprint, bottom: L, top: low };
@@ -2983,6 +3002,8 @@ function sceneOn(plan: ResolvedPlan, options: SceneOptions, land: number): Scene
     if (indoors) continue;
     const deck = solids.find((solid) => solid.kind === "slab" && solid.storey === spill.storey && Math.abs(solid.top - spill.floor) < 1
       && (solid.material === "terrace" || solid.material === "lawn" || solid.material === "carport") && inside(centre, solid.footprint));
+    // Outside an apartment's other windows there is only the air.
+    if (plan.apartment && !deck) continue;
     glows.push({ footprint: spill.footprint, z: deck ? deck.top : -SLAB_THICKNESS, storey: spill.storey, window: spill.window });
   }
 
@@ -2990,7 +3011,8 @@ function sceneOn(plan: ResolvedPlan, options: SceneOptions, land: number): Scene
   // the height the rules ask (core shaftStacks), a little wider than the shaft so its faces never meet a wall's, with a
   // concrete cap; a chimney's clay pot over its flue, a vent's cap raised on corner posts. Hidden with the roof. One
   // that ends in a basement comes up through the ground and stands on it, part of the ground storey, roof or no roof.
-  for (const stack of shaftStacks(plan, options.roof === false ? false : options.roof ?? {})) {
+  // An apartment's go on up through the homes over it.
+  for (const stack of plan.apartment ? [] : shaftStacks(plan, options.roof === false ? false : options.roof ?? {})) {
     const { shaft } = stack;
     const last = shaft.storeys?.at(-1) ?? shaft.storey;
     const at = Math.max(0, storeys.findIndex((storey) => storey.name === last));
@@ -3159,7 +3181,8 @@ function sceneOn(plan: ResolvedPlan, options: SceneOptions, land: number): Scene
       min: { x: Math.min(...xs), y: Math.min(...ys), z: Math.min(...zs) },
       max: { x: Math.max(...xs), y: Math.max(...ys), z: Math.max(...zs) }
     },
-    assumptions: assumptions(plan, options)
+    assumptions: assumptions(plan, options),
+    ...(plan.apartment ? { apartment: apartmentPlace(plan, levels[groundIndex + 1]! - SLAB_THICKNESS, levels.at(-1)!)! } : {})
   };
 }
 

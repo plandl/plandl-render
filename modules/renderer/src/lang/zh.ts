@@ -7,6 +7,7 @@ export default addWords<DrawingWords>("zh", {
   stairUp: "上",
   stairDown: "下",
   openBelow: "挑空",
+  corridor: "公共走廊",
   storeyCount: { other: "{n} 层" },
   metres: "{n} m",
   squareMetres: "{n} m²",

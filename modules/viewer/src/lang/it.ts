@@ -37,6 +37,8 @@ export default addWords<ViewerWords>("it", {
   outdoors: "Fuori",
   outsideGate: "Fuori, al cancello",
   outsideDoor: "Fuori, alla porta d’ingresso",
+  inCorridor: "Corridoio",
+  corridorDoor: "Nel corridoio, alla porta d’ingresso",
   options: "Opzioni",
   optionsTitle: "Opzioni: le alternative offerte da questa planimetria, come gli arredi di una stanza o un portico",
   show: "Mostra sul disegno",

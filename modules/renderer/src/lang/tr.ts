@@ -7,6 +7,7 @@ export default addWords<DrawingWords>("tr", {
   stairUp: "ÇIKIŞ",
   stairDown: "İNİŞ",
   openBelow: "galeri boşluğu",
+  corridor: "Koridor",
   storeyCount: { other: "{n} kat" },
   metres: "{n} m",
   squareMetres: "{n} m²",

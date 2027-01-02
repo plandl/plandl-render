@@ -37,6 +37,8 @@ export default addWords<ViewerWords>("pl", {
   outdoors: "Na dworze",
   outsideGate: "Na dworze, przy bramie",
   outsideDoor: "Na dworze, przy drzwiach wejściowych",
+  inCorridor: "Korytarz",
+  corridorDoor: "Na korytarzu, przy drzwiach wejściowych",
   options: "Warianty",
   optionsTitle: "Warianty: co można wybrać w tym planie, na przykład meble w pokoju albo ganek",
   show: "Pokaż na rysunku",

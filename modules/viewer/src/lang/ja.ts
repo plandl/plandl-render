@@ -37,6 +37,8 @@ export default addWords<ViewerWords>("ja", {
   outdoors: "屋外",
   outsideGate: "屋外、門の前",
   outsideDoor: "屋外、玄関の前",
+  inCorridor: "共用廊下",
+  corridorDoor: "共用廊下、玄関の前",
   options: "オプション",
   optionsTitle: "オプション：部屋の家具やポーチなど、この間取り図で選べるもの",
   show: "図面に表示",

@@ -35,7 +35,7 @@ mountViewer(element, { source: planJson, style: "off", controls: { style: false 
 
 Work that blocks the page for longer than 0.4 s, such as loading the 3D view, putting on a style or building a changed plan's model, shows a pill over the plan that says so. The Sun's sliders, walking and plans given with `setSource` in quick succession, as while one is typed, never show it.
 
-A style given to `apply`, or in a view link, is shown without being remembered. `state()` has the style and, in one of the furnished ones, the weather. The view moves between the drawing, 3D and Outside, and as it turns or changes style; for a reader who asks their device for reduced motion it changes at once.
+A style given to `apply`, or in a view link, is shown without being remembered. `state()` has the style and, in one of the furnished ones, the weather. An apartment is not shown from outside: it has no Outside button, and `look: "outside"` shows it from the top. The view moves between the drawing, 3D and Outside, and as it turns or changes style; for a reader who asks their device for reduced motion it changes at once.
 
 More also has **Transitions**. Off, the drawing no longer stands up into the model and the camera no longer flies: another view, storey or style shows at once. It is kept and followed as the style is; `controls: { transitions: false }` hides the row. Where the reader's system asks for reduced motion, there are none.
 

@@ -7,6 +7,7 @@ export default addWords<DrawingWords>("ru", {
   stairUp: "ВВЕРХ",
   stairDown: "ВНИЗ",
   openBelow: "второй свет",
+  corridor: "Коридор",
   storeyCount: { one: "{n} этаж", few: "{n} этажа", many: "{n} этажей", other: "{n} этажа" },
   metres: "{n} m",
   squareMetres: "{n} m²",
